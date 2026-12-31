@@ -141,6 +141,9 @@ binds {
     Alt+F4         { close-window; }
     Mod+Minus      { move-window-to-workspace "minimized" focus=false; }
 
+    // Full-screen screenshot -> saved to ~/Pictures/Screenshots + copied to clipboard
+    Print          { spawn-sh "$HOME/data/Other/Modeling/METRO/concourse-niri/bin/screenshot.sh"; }
+
     // Planes
     Mod+1          { focus-workspace 1; }
     Mod+2          { focus-workspace 2; }

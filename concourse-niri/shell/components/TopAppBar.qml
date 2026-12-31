@@ -24,7 +24,14 @@ PanelWindow {
 
     readonly property var focusedWin: {
         if (!compositor || !compositor.openWindows) return null;
-        return compositor.openWindows.find(w => w.focused && !w.minimized) || null;
+        const foc = compositor.openWindows.find(w => w.focused && !w.minimized);
+        if (foc) return foc;
+        // Keep last active window steady while overlays (Deck/Search/Panorama) hold keyboard focus!
+        if (compositor.lastFocusedWinId > 0) {
+            const last = compositor.openWindows.find(w => w.id === compositor.lastFocusedWinId && !w.minimized);
+            if (last) return last;
+        }
+        return compositor.openWindows.find(w => !w.minimized) || null;
     }
 
     readonly property bool isConcourseApp: {
@@ -34,14 +41,16 @@ PanelWindow {
         return t.indexOf("— concourse") !== -1 || a.indexOf("concourse-") === 0;
     }
 
-    // Keep TopAppBar & exclusiveZone rock-steady so windows NEVER resize!
-    // Visually hide (opacity: 0) in overlays & empty desktop so those views stay full-bleed.
+    // Instant show/hide on 3rd-party apps ONLY:
+    //  - Completely gone (0px) on Metro apps & empty Desktop
+    //  - Stays mapped behind full-screen WlrLayer.Overlay views (Deck/Panorama/Search/All Apps)
+    //    so 3rd-party windows NEVER resize when opening/closing overlays!
     property bool barShown: true
-    visible: true
+    visible: barShown && focusedWin !== null && !isConcourseApp
     anchors { top: true; left: true; right: true }
     implicitHeight: 36
-    exclusiveZone: 36
-    color: "transparent"
+    exclusiveZone: visible ? 36 : 0
+    color: Theme.bgElev
     WlrLayershell.layer: WlrLayer.Top
 
     property string _lastTitle: "concourse"
@@ -65,8 +74,7 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Theme.bgElev
-        opacity: root.barShown ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        opacity: 1.0
         transform: Scale { origin.y: 0; yScale: root._barScaleY }
 
         // Bottom crisp hairline divider
@@ -84,9 +92,8 @@ PanelWindow {
             anchors.leftMargin: 16
             anchors.rightMargin: 0
             spacing: 14
-            opacity: root.barShown ? 1.0 : 0.0
+            opacity: 1.0
             enabled: root.barShown
-            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
             // App name (click or drag -> opens Panorama multitasking!)
             Text {
@@ -152,7 +159,7 @@ PanelWindow {
                 Rectangle {
                     width: 44; height: 35
                     color: minMa.containsMouse ? Theme.bgHover : "transparent"
-                    Text { anchors.centerIn: parent; text: "–"; color: minMa.containsMouse ? Theme.fg : Theme.fgMuted; font.pixelSize: 15 }
+                    Text { anchors.centerIn: parent; text: "–"; color: Theme.fg; font.pixelSize: 15 }
                     MouseArea {
                         id: minMa
                         anchors.fill: parent
@@ -169,7 +176,7 @@ PanelWindow {
                 Rectangle {
                     width: 44; height: 35
                     color: clsMa.containsMouse ? Theme.cCrimson : "transparent"
-                    Text { anchors.centerIn: parent; text: "×"; color: clsMa.containsMouse ? "#ffffff" : Theme.fgMuted; font.pixelSize: 16 }
+                    Text { anchors.centerIn: parent; text: "×"; color: clsMa.containsMouse ? "#ffffff" : Theme.fg; font.pixelSize: 16 }
                     MouseArea {
                         id: clsMa
                         anchors.fill: parent

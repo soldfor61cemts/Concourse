@@ -121,17 +121,34 @@ class TerminalView(QPlainTextEdit):
     def keyPressEvent(self, event) -> None:  # noqa: N802
         key = event.key()
         mods = event.modifiers()
-        if mods & Qt.KeyboardModifier.ControlModifier:
+        shift = bool(mods & Qt.KeyboardModifier.ShiftModifier)
+        ctrl = bool(mods & Qt.KeyboardModifier.ControlModifier)
+        if ctrl and shift:
+            if key == Qt.Key.Key_C:
+                self.copy()
+                event.accept()
+                return
+            if key == Qt.Key.Key_V:
+                txt = QApplication.clipboard().text()
+                if txt:
+                    self.send_bytes(txt.encode("utf-8"))
+                event.accept()
+                return
+        if ctrl:
             if key == Qt.Key.Key_C:
                 self.send_bytes(b"\x03")
+                event.accept()
                 return
             if key == Qt.Key.Key_D:
                 self.send_bytes(b"\x04")
+                event.accept()
                 return
             if key == Qt.Key.Key_L:
                 self.clear()
                 self.send_bytes(b"\x0c")
+                event.accept()
                 return
+        event.accept()
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.send_bytes(b"\r")
             return

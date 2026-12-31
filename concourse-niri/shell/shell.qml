@@ -112,6 +112,16 @@ ShellRoot {
             viewMode = "desktop";
             return;
         }
+        if (name === "tunnel") {
+            const cfg = "$HOME/data/Other/Modeling/METRO/concourse-niri/alacritty.toml";
+            Quickshell.execDetached([
+                "sh", "-c",
+                "if command -v alacritty >/dev/null 2>&1 && [ -f " + cfg + " ]; then exec alacritty --config-file " + cfg + "; " +
+                "else exec \"$HOME/data/Other/Modeling/METRO/apps/bin/launch-app.sh\" tunnel; fi"
+            ]);
+            viewMode = "desktop";
+            return;
+        }
         splashTitle = name;
         splashGlyph = m.g;
         splashColor = m.c;
@@ -414,6 +424,9 @@ ShellRoot {
         function releaseAltTab(): void {
             taskSwitcher.releaseAltTab();
         }
+        function pushNotification(title: string, body: string): void {
+            shellRoot.pushNotif(title, body);
+        }
         function toggleRail(): void {
             SoundEngine.play("toggle");
             shellRoot.railOpen = !shellRoot.railOpen;
@@ -466,7 +479,7 @@ ShellRoot {
         id: topAppBar
         compositor: compositor
         active: true
-        barShown: !shellRoot.deckOpen && !shellRoot.tasksOpen && !shellRoot.searchOpen && !shellRoot.appsOpen && !(shellRoot.desktopOpen && compositor.openWindows.filter(w => !w.minimized).length === 0)
+        barShown: !(shellRoot.desktopOpen && compositor.openWindows.filter(w => !w.minimized).length === 0)
         onOpenDeck: { SoundEngine.play("toggle"); shellRoot.viewMode = "deck"; }
         onOpenTasks: shellRoot.openTasks()
         onOpenSearch: { SoundEngine.play("toggle"); shellRoot.searchOpen = true; }
@@ -755,6 +768,7 @@ ShellRoot {
     // =========================================================
     PanelWindow {
         id: deckOverlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
         visible: shellRoot.deckOpen && !shellRoot.splashActive
         property int revealStep: 0
         onVisibleChanged: {
@@ -1750,6 +1764,7 @@ ShellRoot {
     // =========================================================
     PanelWindow {
         id: appsOverlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
         visible: shellRoot.appsOpen && !shellRoot.splashActive
         anchors {
             top: true

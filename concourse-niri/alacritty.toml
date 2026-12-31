@@ -1,18 +1,26 @@
-# Concourse-themed Alacritty config (full GPU TUI terminal for agy, vim, htop, sudo, dnf)
+# Concourse Tunnel (Alacritty backend) — Authentic Metro Palette & Clean Generous Padding
+[general]
+live_config_reload = true
+
 [window]
 decorations = "None"
-padding = { x = 18, y = 14 }
-opacity = 0.96
+padding = { x = 28, y = 20 }
+opacity = 0.98
 title = "tunnel"
+dynamic_title = true
+
+[cursor]
+style = { shape = "Block", blinking = "On" }
+blink_interval = 600
 
 [font]
-size = 11.0
+size = 12.0
 normal = { family = "Noto Sans Mono", style = "Regular" }
 bold = { family = "Noto Sans Mono", style = "Bold" }
 
 [colors.primary]
 background = "#050908"
-foreground = "#e8f0ec"
+foreground = "#eef4f1"
 
 [colors.cursor]
 text = "#050908"
@@ -23,7 +31,7 @@ text = "#ffffff"
 background = "#008a00"
 
 [colors.normal]
-black = "#101714"
+black = "#0d1512"
 red = "#e51400"
 green = "#008a00"
 yellow = "#d48800"
@@ -33,11 +41,26 @@ cyan = "#00aba9"
 white = "#d8e4df"
 
 [colors.bright]
-black = "#4f6058"
-red = "#ff3b2f"
-green = "#2db82d"
+black = "#5f7068"
+red = "#ff4236"
+green = "#26b826"
 yellow = "#f0a30a"
 blue = "#1ba1e2"
 magenta = "#e83c92"
 cyan = "#2ad1ce"
 white = "#ffffff"
+
+[[keyboard.bindings]]
+key = "C"
+mods = "Control|Shift"
+action = "Copy"
+
+[[keyboard.bindings]]
+key = "V"
+mods = "Control|Shift"
+action = "Paste"
+
+[[keyboard.bindings]]
+key = "T"
+mods = "Control|Shift"
+action = "CreateNewWindow"
