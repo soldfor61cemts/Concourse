@@ -146,10 +146,12 @@ PanelWindow {
                 }
             }
 
-            // Accent shell/cwd subtitle for Metro "tunnel"
+            // Accent shell/cwd subtitle for standalone Alacritty/Kitty (never duplicate "tunnel"!)
             Text {
-                visible: root.isTunnel && root.focusedWin !== null
-                text: root.focusedWin ? (root.focusedWin.title || "").toLowerCase() : ""
+                readonly property string rawSub: root.focusedWin ? (root.focusedWin.title || "").toString().trim() : ""
+                readonly property bool isDup: rawSub === "" || rawSub.toLowerCase() === "tunnel" || rawSub.toLowerCase() === "alacritty" || rawSub.toLowerCase() === "kitty"
+                visible: root.isTunnel && !isDup
+                text: rawSub.toLowerCase()
                 color: Theme.accent
                 font.family: Theme.fontDisplay
                 font.pixelSize: 11

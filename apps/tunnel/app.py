@@ -1,250 +1,1217 @@
 #!/usr/bin/env python3
-"""Concourse Tunnel — Standalone real-PTY terminal emulator (PyQt6, zero Quickshell deps)."""
+"""Concourse Tunnel — Native Metro Terminal Emulator (GTK3 + VTE 2.91).
+
+Visual and behavioral parity with Concourse Index / AppHeader:
+- 58px elevated glass header with lowercase Open Sans "tunnel" title,
+  live cwd subtitle, sharp "+ tab" / "clear" buttons, and flush top-right – / ×.
+- Click "tunnel" to slide open the 264px full-height left push drawer
+  (pushing terminal content right) with copy/paste/tab/font/index/about options.
+- Drag "tunnel" (>10px) or hold (260ms) to open Panorama multitasking.
+- Real VTE 2.91 xterm-256color/truecolor emulation (vim, btop, ssh, git, TUIs).
+- Output-only pw-play sounds (zero duplex audio / zero BT HFP mic autoswitch).
+- Sets app_id="concourse-tunnel" & title="tunnel — concourse" so TopAppBar hides.
+"""
 
 from __future__ import annotations
 
-import errno
-import fcntl
+import json
+import math
 import os
-import pty
-import re
-import signal
-import struct
+import shutil
+import subprocess
 import sys
-import termios
+import threading
+import urllib.parse
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gi
 
-from PyQt6.QtCore import QSocketNotifier, Qt
-from PyQt6.QtGui import QFont, QTextCursor
-from PyQt6.QtWidgets import QApplication, QMainWindow, QPlainTextEdit, QVBoxLayout, QWidget
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gio", "2.0")
+gi.require_version("GLib", "2.0")
+gi.require_version("Gtk", "3.0")
+gi.require_version("Pango", "1.0")
+gi.require_version("Vte", "2.91")
 
-from concourse_ui import sound
-from concourse_ui.theme import theme
-from concourse_ui.widgets import AppHeader, MetroButton
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte  # noqa: E402
 
-ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-B0-2]|\x1b[=>]")
+METRO_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_PATH = Path.home() / ".config" / "concourse" / "settings.json"
+SOUNDS_DIR = METRO_ROOT / "shared" / "sounds"
+LAUNCHER = str(METRO_ROOT / "apps" / "bin" / "launch-app.sh")
+SELF_PY = str(Path(__file__).resolve())
+
+ACCENTS: dict[str, str] = {
+    "cyan": "#1ba1e2",
+    "cobalt": "#0050ef",
+    "teal": "#00aba9",
+    "emerald": "#008a00",
+    "lime": "#8cbf26",
+    "amber": "#d48800",
+    "crimson": "#e51400",
+    "magenta": "#d80073",
+    "violet": "#6a00ff",
+    "steel": "#647687",
+}
+
+DEFAULT_SETTINGS = {
+    "theme_mode": "dark",
+    "accent_name": "emerald",
+    "glass_mode": True,
+    "sounds_enabled": True,
+}
+
+# Authentic Concourse Metro 16-color ANSI palette (dark & light variants)
+PALETTE_DARK = [
+    "#0d1512", "#e51400", "#008a00", "#d48800",
+    "#0089c7", "#d80073", "#00aba9", "#d8e4df",
+    "#5f7068", "#ff4236", "#26b826", "#f0a30a",
+    "#1ba1e2", "#e83c92", "#2ad1ce", "#ffffff",
+]
+
+PALETTE_LIGHT = [
+    "#111111", "#c50f00", "#006e00", "#a66900",
+    "#0066a3", "#a80058", "#007c7a", "#555555",
+    "#666666", "#e51400", "#008a00", "#d48800",
+    "#0089c7", "#d80073", "#00aba9", "#000000",
+]
 
 
-class TerminalView(QPlainTextEdit):
-    """QPlainTextEdit wired to a real controlling PTY master fd."""
+def rgba(hex_color: str) -> Gdk.RGBA:
+    c = Gdk.RGBA()
+    c.parse(hex_color)
+    return c
 
-    def __init__(self, cwd: str, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setReadOnly(False)
-        self.setUndoRedoEnabled(False)
-        self.setFont(QFont("Noto Sans Mono", 11))
-        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self.setCursorWidth(8)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        self.master_fd, self.slave_fd = pty.openpty()
-        self._set_pty_size(28, 96)
-        env = os.environ.copy()
-        env["TERM"] = "xterm-256color"
-        env["COLORTERM"] = "truecolor"
-        shell = env.get("SHELL", "/bin/bash")
-        slave_fd = self.slave_fd
+class TunnelTheme:
+    """Loads shared Concourse design tokens from ~/.config/concourse/settings.json."""
 
-        def _setup_ctty() -> None:
-            os.setsid()
-            fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
+    def __init__(self) -> None:
+        self.data = dict(DEFAULT_SETTINGS)
+        self.load()
 
-        import subprocess
-        self.child_proc = subprocess.Popen(
-            [shell, "-i"],
-            stdin=self.slave_fd,
-            stdout=self.slave_fd,
-            stderr=self.slave_fd,
-            cwd=cwd,
-            env=env,
-            preexec_fn=_setup_ctty,
-            close_fds=True,
+    def load(self) -> None:
+        try:
+            if CONFIG_PATH.exists():
+                loaded = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+                for key in DEFAULT_SETTINGS:
+                    if key in loaded:
+                        self.data[key] = loaded[key]
+        except Exception:
+            pass
+
+    @property
+    def is_dark(self) -> bool:
+        return self.data.get("theme_mode", "dark") == "dark"
+
+    @property
+    def glass_mode(self) -> bool:
+        return bool(self.data.get("glass_mode", True))
+
+    @property
+    def sounds_enabled(self) -> bool:
+        return bool(self.data.get("sounds_enabled", True))
+
+    @property
+    def accent(self) -> str:
+        return ACCENTS.get(str(self.data.get("accent_name", "emerald")), "#008a00")
+
+    @property
+    def bg(self) -> str:
+        return "#060b09" if (self.is_dark and self.glass_mode) else ("#000000" if self.is_dark else "#f4f4f4")
+
+    @property
+    def bg_elev(self) -> str:
+        return "#101714" if (self.is_dark and self.glass_mode) else ("#111111" if self.is_dark else "#ffffff")
+
+    @property
+    def bg_hover(self) -> str:
+        return "#1c2622" if (self.is_dark and self.glass_mode) else ("#222222" if self.is_dark else "#e0e0e0")
+
+    @property
+    def fg(self) -> str:
+        return "#ffffff" if self.is_dark else "#111111"
+
+    @property
+    def fg_muted(self) -> str:
+        return "#a0aba6" if self.is_dark else "#555555"
+
+    @property
+    def fg_dim(self) -> str:
+        return "#5e6a65" if self.is_dark else "#888888"
+
+    @property
+    def border(self) -> str:
+        return "#23302b" if (self.is_dark and self.glass_mode) else ("#2a2a2a" if self.is_dark else "#d0d0d0")
+
+    @property
+    def border_strong(self) -> str:
+        return "#384a42" if (self.is_dark and self.glass_mode) else ("#444444" if self.is_dark else "#a8a8a8")
+
+    def build_css(self) -> str:
+        sheen = (
+            "linear-gradient(to bottom, rgba(255,255,255,0.075), rgba(255,255,255,0.0))"
+            if self.glass_mode
+            else "none"
         )
-        self.child_pid = self.child_proc.pid
+        return f"""
+        window, #tunnelRoot {{
+            background-color: {self.bg};
+            color: {self.fg};
+            font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
+            border-radius: 0px;
+        }}
+        * {{
+            border-radius: 0px;
+            box-shadow: none;
+            text-shadow: none;
+            -gtk-icon-shadow: none;
+        }}
+        #appHeader {{
+            background-color: {self.bg_elev};
+            background-image: {sheen};
+            border-bottom: 1px solid {self.border};
+            min-height: 57px;
+        }}
+        #titleBtn {{
+            background: transparent;
+            border: none;
+            color: {self.fg};
+            font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
+            font-size: 28px;
+            font-weight: 300;
+            letter-spacing: -1px;
+            padding: 0px 6px 0px 0px;
+            min-height: 0px;
+            min-width: 0px;
+        }}
+        #titleBtn:hover, #titleBtn:active {{
+            color: {self.accent};
+            background: transparent;
+        }}
+        #subtitleLbl {{
+            color: {self.fg_muted};
+            font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
+            font-size: 12px;
+            font-weight: 400;
+            padding-top: 3px;
+        }}
+        .headerAction {{
+            background: transparent;
+            color: {self.fg_muted};
+            border: 1px solid {self.border_strong};
+            font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
+            font-size: 12px;
+            font-weight: 400;
+            padding: 0px 14px;
+            min-height: 30px;
+        }}
+        .headerAction:hover {{
+            background: {self.bg_hover};
+            color: {self.fg};
+            border-color: {self.accent};
+        }}
+        .headerPrimary {{
+            background: {self.accent};
+            color: #ffffff;
+            border: 1px solid {self.accent};
+            font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
+            font-size: 12px;
+            font-weight: 400;
+            padding: 0px 14px;
+            min-height: 30px;
+        }}
+        .headerPrimary:hover {{
+            background: {self.accent};
+            border-color: {self.fg};
+            color: #ffffff;
+        }}
+        .winCtrl {{
+            background: transparent;
+            color: {self.fg_muted};
+            border: none;
+            font-family: "Open Sans", sans-serif;
+            font-size: 15px;
+            padding: 0px;
+            min-width: 44px;
+            min-height: 34px;
+        }}
+        #btnMin:hover {{
+            background: {self.bg_hover};
+            color: {self.fg};
+        }}
+        #btnClose:hover {{
+            background: #e51400;
+            color: #ffffff;
+        }}
+        #pushDrawer {{
+            background-color: {self.bg_elev};
+            border-right: 1px solid {self.border_strong};
+            min-width: 264px;
+        }}
+        .drawerRow {{
+            background: transparent;
+            border: none;
+            color: {self.fg};
+            font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
+            font-size: 18px;
+            font-weight: 300;
+            padding: 0px 24px;
+            min-height: 48px;
+        }}
+        .drawerRow:hover {{
+            background-color: {self.accent};
+            color: #ffffff;
+        }}
+        .drawerSep {{
+            background-color: {self.border_strong};
+            min-height: 1px;
+            margin: 8px 20px;
+        }}
+        #tabStrip {{
+            background-color: {self.bg_elev};
+            border-bottom: 1px solid {self.border};
+            min-height: 34px;
+        }}
+        .tabItem {{
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            padding: 0px 4px 0px 14px;
+            color: {self.fg_muted};
+            min-height: 32px;
+        }}
+        .tabItemActive {{
+            background: {self.bg};
+            border: none;
+            border-bottom: 2px solid {self.accent};
+            padding: 0px 4px 0px 14px;
+            color: {self.fg};
+            min-height: 32px;
+        }}
+        .tabLabel {{
+            font-family: "Open Sans", sans-serif;
+            font-size: 12px;
+            color: inherit;
+        }}
+        .tabClose {{
+            background: transparent;
+            border: none;
+            color: {self.fg_dim};
+            font-size: 13px;
+            padding: 0px 8px;
+            min-width: 22px;
+            min-height: 22px;
+        }}
+        .tabClose:hover {{
+            color: #ffffff;
+            background: #e51400;
+        }}
+        #termWrap, #termPadBox {{
+            background-color: {self.bg};
+        }}
+        scrolledwindow, scrolledwindow viewport {{
+            background-color: {self.bg};
+        }}
+        scrollbar {{
+            background: transparent;
+            border: none;
+        }}
+        scrollbar slider {{
+            background-color: {self.border_strong};
+            min-width: 6px;
+            min-height: 24px;
+            border: none;
+            margin: 0px;
+        }}
+        scrollbar slider:hover {{
+            background-color: {self.accent};
+        }}
+        scrollbar trough {{
+            background: transparent;
+            border: none;
+            min-width: 6px;
+        }}
+        menu {{
+            background-color: {self.bg_elev};
+            border: 1px solid {self.border_strong};
+            padding: 6px 0px;
+        }}
+        menuitem {{
+            background: transparent;
+            color: {self.fg};
+            font-family: "Open Sans", sans-serif;
+            font-size: 13px;
+            padding: 8px 20px;
+        }}
+        menuitem:hover {{
+            background-color: {self.accent};
+            color: #ffffff;
+        }}
+        separator {{
+            background-color: {self.border};
+            min-height: 1px;
+            margin: 4px 12px;
+        }}
+        #aboutCard {{
+            background-color: {self.bg_elev};
+            border: 2px solid {self.accent};
+        }}
+        #aboutKicker {{
+            color: {self.accent};
+            font-family: "Noto Sans Mono", monospace;
+            font-size: 10px;
+        }}
+        #aboutTitle {{
+            color: {self.fg};
+            font-family: "Open Sans", sans-serif;
+            font-size: 36px;
+            font-weight: 300;
+            letter-spacing: -1px;
+        }}
+        #aboutVer {{
+            color: {self.fg_dim};
+            font-family: "Noto Sans Mono", monospace;
+            font-size: 11px;
+        }}
+        #aboutDesc {{
+            color: {self.fg_muted};
+            font-family: "Open Sans", sans-serif;
+            font-size: 13px;
+        }}
+        """
 
-        os.close(self.slave_fd)
-        flags = fcntl.fcntl(self.master_fd, fcntl.F_GETFL)
-        fcntl.fcntl(self.master_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
 
-        self.notifier = QSocketNotifier(self.master_fd, QSocketNotifier.Type.Read, self)
-        self.notifier.activated.connect(self._on_read)
+def play_sound(theme: TunnelTheme, name: str) -> None:
+    """Output-only sound playback using pw-play/paplay/aplay (never touches mic/HFP)."""
+    if not theme.sounds_enabled:
+        return
+    path = SOUNDS_DIR / f"{name}.wav"
+    if not path.exists():
+        return
+    if shutil.which("pw-play"):
+        cmd = ["pw-play", str(path)]
+    elif shutil.which("paplay"):
+        cmd = ["paplay", str(path)]
+    elif shutil.which("aplay"):
+        cmd = ["aplay", "-q", str(path)]
+    else:
+        return
 
-    def _set_pty_size(self, rows: int, cols: int) -> None:
+    def _run() -> None:
         try:
-            winsize = struct.pack("HHHH", max(4, rows), max(20, cols), 0, 0)
-            fcntl.ioctl(self.master_fd, termios.TIOCSWINSZ, winsize)
-        except OSError:
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+                close_fds=True,
+            )
+            proc.wait(timeout=5)
+        except Exception:
             pass
 
-    def resizeEvent(self, event) -> None:  # noqa: N802
-        super().resizeEvent(event)
-        fm = self.fontMetrics()
-        cols = max(20, self.viewport().width() // max(1, fm.horizontalAdvance("M")))
-        rows = max(4, self.viewport().height() // max(1, fm.height()))
-        self._set_pty_size(rows, cols)
-
-    def _on_read(self) -> None:
-        try:
-            data = os.read(self.master_fd, 8192)
-        except OSError as exc:
-            if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
-                return
-            self.notifier.setEnabled(False)
-            return
-        if not data:
-            self.notifier.setEnabled(False)
-            return
-        text = ANSI_RE.sub("", data.decode("utf-8", errors="replace")).replace("\r\n", "\n")
-        cursor = self.textCursor()
-        cursor.movePosition(QTextCursor.MoveOperation.End)
-        for ch in text:
-            if ch == "\b":
-                cursor.deletePreviousChar()
-            elif ch == "\r":
-                continue
-            elif ch == "\x0c":
-                self.clear()
-                cursor = self.textCursor()
-            else:
-                cursor.insertText(ch)
-        self.setTextCursor(cursor)
-        self.ensureCursorVisible()
-
-    def send_bytes(self, payload: bytes) -> None:
-        try:
-            os.write(self.master_fd, payload)
-        except OSError:
-            pass
-
-    def keyPressEvent(self, event) -> None:  # noqa: N802
-        key = event.key()
-        mods = event.modifiers()
-        shift = bool(mods & Qt.KeyboardModifier.ShiftModifier)
-        ctrl = bool(mods & Qt.KeyboardModifier.ControlModifier)
-        if ctrl and shift:
-            if key == Qt.Key.Key_C:
-                self.copy()
-                event.accept()
-                return
-            if key == Qt.Key.Key_V:
-                txt = QApplication.clipboard().text()
-                if txt:
-                    self.send_bytes(txt.encode("utf-8"))
-                event.accept()
-                return
-        if ctrl:
-            if key == Qt.Key.Key_C:
-                self.send_bytes(b"\x03")
-                event.accept()
-                return
-            if key == Qt.Key.Key_D:
-                self.send_bytes(b"\x04")
-                event.accept()
-                return
-            if key == Qt.Key.Key_L:
-                self.clear()
-                self.send_bytes(b"\x0c")
-                event.accept()
-                return
-        event.accept()
-        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.send_bytes(b"\r")
-            return
-        if key == Qt.Key.Key_Backspace:
-            self.send_bytes(b"\x7f")
-            return
-        if key == Qt.Key.Key_Tab:
-            self.send_bytes(b"\t")
-            return
-        if key == Qt.Key.Key_Up:
-            self.send_bytes(b"\x1b[A")
-            return
-        if key == Qt.Key.Key_Down:
-            self.send_bytes(b"\x1b[B")
-            return
-        if key == Qt.Key.Key_Right:
-            self.send_bytes(b"\x1b[C")
-            return
-        if key == Qt.Key.Key_Left:
-            self.send_bytes(b"\x1b[D")
-            return
-        txt = event.text()
-        if txt:
-            self.send_bytes(txt.encode("utf-8"))
-
-    def shutdown(self) -> None:
-        self.notifier.setEnabled(False)
-        for sig in (signal.SIGHUP, signal.SIGKILL):
-            try:
-                os.killpg(os.getpgid(self.child_pid), sig)
-            except OSError:
-                try:
-                    os.kill(self.child_pid, sig)
-                except OSError:
-                    pass
-        try:
-            os.close(self.master_fd)
-        except OSError:
-            pass
+    threading.Thread(target=_run, daemon=True).start()
 
 
-class TunnelWindow(QMainWindow):
-    def __init__(self, start_dir: str | None = None) -> None:
-        super().__init__()
-        self.setWindowTitle("tunnel — concourse")
-        self.resize(960, 620)
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+def shorten_path(path: str) -> str:
+    if not path:
+        return ""
+    home = str(Path.home())
+    if path == home:
+        return "~"
+    if path.startswith(home + "/"):
+        return "~" + path[len(home):]
+    return path
 
-        cwd = start_dir if (start_dir and os.path.isdir(start_dir)) else str(Path.home())
 
-        central = QWidget()
-        self.setCentralWidget(central)
-        layout = QVBoxLayout(central)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+class TunnelWindow(Gtk.Window):
+    DEFAULT_FONT_SIZE = 11.5
 
-        self.header = AppHeader(
-            "tunnel",
-            cwd,
-            window=self,
-            description="Native PTY-backed terminal emulator supporting interactive shells, sudo, and dnf.",
+    def __init__(self, initial_cwd: str) -> None:
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.theme = TunnelTheme()
+        self.font_size = self.DEFAULT_FONT_SIZE
+        self.force_tab_bar = False
+        self.drawer_open = False
+        self.tabs: list[dict] = []
+        self.active_idx = -1
+        self._press_pos: tuple[float, float] | None = None
+        self._hold_fired = False
+        self._squeeze_source: int = 0
+        self._initial_cwd = initial_cwd if os.path.isdir(initial_cwd) else str(Path.home())
+
+        self.set_title("tunnel — concourse")
+        self.set_decorated(False)
+        self.set_default_size(1120, 720)
+
+        # Install dynamic CSS provider
+        self.css_provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            self.css_provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
         )
-        self.header.add_menu_item("clear screen", lambda: self.term.clear())
-        self.header.add_menu_item("go to home", lambda: self.term.send_bytes(b"cd ~\n"))
-        self.header.add_menu_item("send ctrl+c", lambda: self.term.send_bytes(b"\x03"))
-        btn_clear = MetroButton("clear")
-        btn_clear.clicked.connect(lambda: (sound.play("tick"), self.term.clear()))
-        self.header.add_action(btn_clear)
-        layout.addWidget(self.header)
 
-        self.term = TerminalView(cwd)
-        layout.addWidget(self.term, 1)
-        self.term.setFocus()
+        # Build UI hierarchy matching AppHeader + _PushSideDrawer
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        root.set_name("tunnelRoot")
+        self.add(root)
+
+        root.pack_start(self._build_header(), False, False, 0)
+
+        split_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        root.pack_start(split_row, True, True, 0)
+
+        # Full-height LEFT push side drawer (slides in & pushes terminal content right!)
+        self.drawer_revealer = Gtk.Revealer()
+        self.drawer_revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_RIGHT)
+        self.drawer_revealer.set_transition_duration(220)
+        self.drawer_revealer.set_reveal_child(False)
+        self.drawer_box = self._build_drawer()
+        self.drawer_revealer.add(self.drawer_box)
+        split_row.pack_start(self.drawer_revealer, False, False, 0)
+
+        # Right side: optional tab strip + stacked VTE terminal panes
+        main_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        main_col.set_name("termWrap")
+        split_row.pack_start(main_col, True, True, 0)
+
+        self.tab_strip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.tab_strip.set_name("tabStrip")
+        self.tab_strip.set_no_show_all(True)
+        main_col.pack_start(self.tab_strip, False, False, 0)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(90)
+        main_col.pack_start(self.stack, True, True, 0)
 
         self.apply_theme()
-        theme.changed.connect(self.apply_theme)
+        self._watch_settings()
+        self.connect("key-press-event", self._on_window_key)
+        self.connect("destroy", self._on_destroy)
+        self.connect("size-allocate", self._on_resize)
 
-    def apply_theme(self) -> None:
-        self.setStyleSheet(theme.base_qss())
-        self.term.setStyleSheet(
-            f"QPlainTextEdit {{ background: {'#050908' if theme.is_dark else '#f8f9f9'}; "
-            f"color: {theme.fg}; border: none; padding: 16px 20px; "
-            f"font-family: 'Noto Sans Mono', monospace; font-size: 13px; }}"
+        self.add_tab(self._initial_cwd)
+        self.show_all()
+        self._sync_tab_strip()
+        self._focus_active_term()
+
+    # ── Header (exact 58px AppHeader parity) ──────────────────────────────────
+
+    def _build_header(self) -> Gtk.Widget:
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        hdr.set_name("appHeader")
+        hdr.set_size_request(-1, 58)
+
+        left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        left.set_margin_start(22)
+        left.set_valign(Gtk.Align.CENTER)
+        hdr.pack_start(left, True, True, 0)
+
+        self.title_btn = Gtk.Button(label="tunnel")
+        self.title_btn.set_name("titleBtn")
+        self.title_btn.set_can_focus(False)
+        self.title_btn.set_relief(Gtk.ReliefStyle.NONE)
+        self.title_btn.set_tooltip_text("Click: tunnel menu  ·  Drag: panorama multitasking")
+        self.title_btn.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.BUTTON_RELEASE_MASK
+            | Gdk.EventMask.POINTER_MOTION_MASK
+            | Gdk.EventMask.ENTER_NOTIFY_MASK
+        )
+        self.title_btn.connect("enter-notify-event", self._on_hand_cursor)
+        self.title_btn.connect("button-press-event", self._on_title_press)
+        self.title_btn.connect("motion-notify-event", self._on_title_motion)
+        self.title_btn.connect("button-release-event", self._on_title_release)
+        left.pack_start(self.title_btn, False, False, 0)
+
+        self.subtitle_lbl = Gtk.Label(label=shorten_path(self._initial_cwd))
+        self.subtitle_lbl.set_name("subtitleLbl")
+        self.subtitle_lbl.set_halign(Gtk.Align.START)
+        self.subtitle_lbl.set_ellipsize(Pango.EllipsizeMode.START)
+        left.pack_start(self.subtitle_lbl, True, True, 0)
+
+        # Action buttons matching index's "+ new" / "list"
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        actions.set_valign(Gtk.Align.CENTER)
+        actions.set_margin_end(14)
+
+        btn_new_tab = Gtk.Button(label="+ tab")
+        btn_new_tab.get_style_context().add_class("headerPrimary")
+        btn_new_tab.set_can_focus(False)
+        btn_new_tab.connect("enter-notify-event", self._on_hand_cursor)
+        btn_new_tab.connect("clicked", lambda _b: self.add_tab(self._current_cwd()))
+        actions.pack_start(btn_new_tab, False, False, 0)
+
+        btn_clear = Gtk.Button(label="clear")
+        btn_clear.get_style_context().add_class("headerAction")
+        btn_clear.set_can_focus(False)
+        btn_clear.connect("enter-notify-event", self._on_hand_cursor)
+        btn_clear.connect("clicked", lambda _b: self.clear_active())
+        actions.pack_start(btn_clear, False, False, 0)
+
+        hdr.pack_start(actions, False, False, 0)
+
+        # Flush top-right minimize (–) and close (×) ONLY
+        ctrls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        ctrls.set_valign(Gtk.Align.START)
+
+        btn_min = Gtk.Button(label="–")
+        btn_min.set_name("btnMin")
+        btn_min.get_style_context().add_class("winCtrl")
+        btn_min.set_can_focus(False)
+        btn_min.connect("enter-notify-event", self._on_hand_cursor)
+        btn_min.connect("clicked", self._on_minimize)
+        ctrls.pack_start(btn_min, False, False, 0)
+
+        btn_close = Gtk.Button(label="×")
+        btn_close.set_name("btnClose")
+        btn_close.get_style_context().add_class("winCtrl")
+        btn_close.set_can_focus(False)
+        btn_close.connect("enter-notify-event", self._on_hand_cursor)
+        btn_close.connect("clicked", self._on_close)
+        ctrls.pack_start(btn_close, False, False, 0)
+
+        hdr.pack_start(ctrls, False, False, 0)
+        return hdr
+
+    # ── Push side drawer (exact 264px _PushSideDrawer parity) ──────────────────
+
+    def _build_drawer(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        box.set_name("pushDrawer")
+        box.set_size_request(264, -1)
+
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        inner.set_margin_top(22)
+        inner.set_margin_bottom(20)
+        box.pack_start(inner, True, True, 0)
+        self._drawer_inner = inner
+        self._rebuild_drawer_items()
+        return box
+
+    def _add_drawer_row(self, label: str, callback) -> None:
+        btn = Gtk.Button()
+        btn.get_style_context().add_class("drawerRow")
+        btn.set_can_focus(False)
+        btn.set_relief(Gtk.ReliefStyle.NONE)
+        lbl = Gtk.Label(label=label)
+        lbl.set_halign(Gtk.Align.START)
+        lbl.set_xalign(0.0)
+        btn.add(lbl)
+        btn.connect("enter-notify-event", self._on_hand_cursor)
+        btn.connect("clicked", lambda _b, cb=callback: (play_sound(self.theme, "press"), self.close_drawer(), cb()))
+        self._drawer_inner.pack_start(btn, False, False, 0)
+
+    def _add_drawer_sep(self) -> None:
+        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        sep.get_style_context().add_class("drawerSep")
+        self._drawer_inner.pack_start(sep, False, False, 0)
+
+    def _rebuild_drawer_items(self) -> None:
+        for child in self._drawer_inner.get_children():
+            self._drawer_inner.remove(child)
+
+        self._add_drawer_row("new tab", lambda: self.add_tab(self._current_cwd()))
+        self._add_drawer_row("new window", self.new_window)
+        self._add_drawer_row("copy", self.copy_selection)
+        self._add_drawer_row("paste", self.paste_clipboard)
+        self._add_drawer_row("clear screen", self.clear_active)
+        self._add_drawer_row("reset terminal", self.reset_active)
+
+        self._add_drawer_sep()
+        self._add_drawer_row("go to home", self.cd_home)
+        self._add_drawer_row("open in index", self.open_in_index)
+
+        self._add_drawer_sep()
+        self._add_drawer_row("font larger", lambda: self.adjust_font(1.0))
+        self._add_drawer_row("font smaller", lambda: self.adjust_font(-1.0))
+        self._add_drawer_row("font reset", lambda: self.set_font_size(self.DEFAULT_FONT_SIZE))
+        tab_prefix = "✓  " if self.force_tab_bar else "○  "
+        self._add_drawer_row(f"{tab_prefix}show tab bar", self.toggle_tab_bar)
+
+        spacer = Gtk.Box()
+        self._drawer_inner.pack_start(spacer, True, True, 0)
+        self._add_drawer_sep()
+        self._add_drawer_row("about", self.show_about)
+        self._drawer_inner.show_all()
+
+    def toggle_drawer(self) -> None:
+        play_sound(self.theme, "toggle")
+        self.drawer_open = not self.drawer_open
+        if self.drawer_open:
+            self._rebuild_drawer_items()
+        self.drawer_revealer.set_reveal_child(self.drawer_open)
+        if not self.drawer_open:
+            self._focus_active_term()
+
+    def close_drawer(self) -> None:
+        if self.drawer_open:
+            self.drawer_open = False
+            self.drawer_revealer.set_reveal_child(False)
+            self._focus_active_term()
+
+    # ── Tabs & VTE terminal management ────────────────────────────────────────
+
+    def add_tab(self, cwd: str) -> None:
+        play_sound(self.theme, "tick")
+        term = Vte.Terminal()
+        term.set_scrollback_lines(10000)
+        term.set_allow_hyperlink(True)
+        term.set_mouse_autohide(True)
+        term.set_audible_bell(False)
+        term.set_cursor_shape(Vte.CursorShape.BLOCK)
+        term.set_cursor_blink_mode(Vte.CursorBlinkMode.ON)
+        term.set_bold_is_bright(True)
+        term.set_scroll_on_output(False)
+        term.set_scroll_on_keystroke(True)
+        term.set_word_char_exceptions("-./?%&#:_~@=+")
+
+        self._apply_term_theme(term)
+
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled.set_overlay_scrolling(True)
+        scrolled.set_margin_start(28)
+        scrolled.set_margin_end(24)
+        scrolled.set_margin_top(20)
+        scrolled.set_margin_bottom(18)
+        scrolled.add(term)
+
+        pad_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        pad_box.set_name("termPadBox")
+        pad_box.pack_start(scrolled, True, True, 0)
+
+        tab_id = f"tab-{id(term)}"
+        entry = {"id": tab_id, "term": term, "widget": pad_box, "cwd": cwd}
+        self.tabs.append(entry)
+        self.stack.add_named(pad_box, tab_id)
+        pad_box.show_all()
+
+        term.connect("child-exited", self._on_child_exited, entry)
+        term.connect("window-title-changed", self._on_term_title_changed, entry)
+        term.connect("current-directory-uri-changed", self._on_term_cwd_changed, entry)
+        term.connect("button-press-event", self._on_term_button_press, entry)
+
+        shell = os.environ.get("SHELL") or "/bin/bash"
+        env_list = [f"{k}={v}" for k, v in os.environ.items() if k not in ("TERM", "COLORTERM")]
+        env_list.extend(["TERM=xterm-256color", "COLORTERM=truecolor"])
+
+        term.spawn_async(
+            Vte.PtyFlags.DEFAULT,
+            cwd if os.path.isdir(cwd) else str(Path.home()),
+            [shell, "-i"],
+            env_list,
+            GLib.SpawnFlags.DEFAULT,
+            None,
+            None,
+            -1,
+            None,
+            None,
+            None,
         )
 
-    def closeEvent(self, event) -> None:  # noqa: N802
-        self.term.shutdown()
-        super().closeEvent(event)
+        self.select_tab(len(self.tabs) - 1)
+
+    def select_tab(self, idx: int) -> None:
+        if not self.tabs:
+            return
+        idx = max(0, min(idx, len(self.tabs) - 1))
+        self.active_idx = idx
+        entry = self.tabs[idx]
+        self.stack.set_visible_child(entry["widget"])
+        self._update_subtitle()
+        self._sync_tab_strip()
+        self._focus_active_term()
+
+    def close_tab(self, idx: int) -> None:
+        if idx < 0 or idx >= len(self.tabs):
+            return
+        entry = self.tabs.pop(idx)
+        self.stack.remove(entry["widget"])
+        if not self.tabs:
+            self._on_close()
+            return
+        new_idx = min(self.active_idx, len(self.tabs) - 1)
+        self.select_tab(new_idx)
+
+    def _sync_tab_strip(self) -> None:
+        show = self.force_tab_bar or len(self.tabs) > 1
+        for child in self.tab_strip.get_children():
+            self.tab_strip.remove(child)
+        if not show:
+            self.tab_strip.hide()
+            return
+        for idx, entry in enumerate(self.tabs):
+            item = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+            item.get_style_context().add_class("tabItemActive" if idx == self.active_idx else "tabItem")
+
+            label_text = shorten_path(entry.get("cwd", "")) or f"tab {idx + 1}"
+            if len(label_text) > 26:
+                label_text = "…" + label_text[-25:]
+            sel_btn = Gtk.Button(label=label_text)
+            sel_btn.get_style_context().add_class("tabLabel")
+            sel_btn.set_relief(Gtk.ReliefStyle.NONE)
+            sel_btn.set_can_focus(False)
+            sel_btn.connect("enter-notify-event", self._on_hand_cursor)
+            sel_btn.connect("clicked", lambda _b, i=idx: self.select_tab(i))
+            item.pack_start(sel_btn, False, False, 0)
+
+            cls_btn = Gtk.Button(label="×")
+            cls_btn.get_style_context().add_class("tabClose")
+            cls_btn.set_relief(Gtk.ReliefStyle.NONE)
+            cls_btn.set_can_focus(False)
+            cls_btn.connect("enter-notify-event", self._on_hand_cursor)
+            cls_btn.connect("clicked", lambda _b, i=idx: self.close_tab(i))
+            item.pack_start(cls_btn, False, False, 0)
+
+            self.tab_strip.pack_start(item, False, False, 0)
+        self.tab_strip.show_all()
+
+    def _active_entry(self) -> dict | None:
+        if 0 <= self.active_idx < len(self.tabs):
+            return self.tabs[self.active_idx]
+        return None
+
+    def _active_term(self) -> Vte.Terminal | None:
+        e = self._active_entry()
+        return e["term"] if e else None
+
+    def _term_cwd_uri(self, term: Vte.Terminal) -> str:
+        try:
+            return term.get_property("current-directory-uri") or ""
+        except Exception:
+            return ""
+
+    def _term_title(self, term: Vte.Terminal) -> str:
+        try:
+            return (term.get_property("window-title") or "").strip()
+        except Exception:
+            return ""
+
+    def _current_cwd(self) -> str:
+        e = self._active_entry()
+        if e:
+            uri = self._term_cwd_uri(e["term"])
+            if uri and uri.startswith("file://"):
+                parsed = urllib.parse.urlparse(uri)
+                path = urllib.parse.unquote(parsed.path)
+                if os.path.isdir(path):
+                    return path
+            if os.path.isdir(e.get("cwd", "")):
+                return e["cwd"]
+        return str(Path.home())
+
+    def _update_subtitle(self) -> None:
+        e = self._active_entry()
+        if not e:
+            self.subtitle_lbl.set_text("")
+            return
+        cwd = self._current_cwd()
+        short = shorten_path(cwd)
+        raw_title = self._term_title(e["term"])
+        if raw_title and raw_title.lower() not in ("tunnel", "tunnel — concourse", "terminal"):
+            text = raw_title
+            if text.lower().startswith("tunnel"):
+                text = short
+        else:
+            text = short
+        self.subtitle_lbl.set_text(text)
+
+    def _focus_active_term(self) -> None:
+        term = self._active_term()
+        if term is not None:
+            GLib.idle_add(lambda: (term.grab_focus(), False)[1])
+
+    # ── Actions (exposed in drawer, shortcuts, header, context menu) ──────────
+
+    def copy_selection(self) -> None:
+        term = self._active_term()
+        if term is not None:
+            term.copy_clipboard_format(Vte.Format.TEXT)
+            self._focus_active_term()
+
+    def paste_clipboard(self) -> None:
+        term = self._active_term()
+        if term is not None:
+            term.paste_clipboard()
+            self._focus_active_term()
+
+    def select_all(self) -> None:
+        term = self._active_term()
+        if term is not None:
+            term.select_all()
+
+    def clear_active(self) -> None:
+        term = self._active_term()
+        if term is not None:
+            play_sound(self.theme, "tick")
+            term.reset(True, True)
+            term.feed_child(b"\x0c")
+            self._focus_active_term()
+
+    def reset_active(self) -> None:
+        term = self._active_term()
+        if term is not None:
+            play_sound(self.theme, "tick")
+            term.reset(True, True)
+            self._focus_active_term()
+
+    def cd_home(self) -> None:
+        term = self._active_term()
+        if term is not None:
+            term.feed_child(b"cd ~\r")
+            self._focus_active_term()
+
+    def new_window(self) -> None:
+        cwd = self._current_cwd()
+        subprocess.Popen(
+            [sys.executable, SELF_PY, cwd],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+        )
+
+    def open_in_index(self) -> None:
+        cwd = self._current_cwd()
+        cmd = [LAUNCHER, "index", cwd] if os.path.isfile(LAUNCHER) else [sys.executable, str(METRO_ROOT / "apps" / "index" / "app.py"), cwd]
+        subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+        )
+
+    def adjust_font(self, delta: float) -> None:
+        self.set_font_size(self.font_size + delta)
+
+    def set_font_size(self, size: float) -> None:
+        self.font_size = max(8.0, min(28.0, size))
+        for entry in self.tabs:
+            self._apply_term_font(entry["term"])
+        self._focus_active_term()
+
+    def toggle_tab_bar(self) -> None:
+        self.force_tab_bar = not self.force_tab_bar
+        self._sync_tab_strip()
+
+    def show_about(self) -> None:
+        play_sound(self.theme, "toggle")
+        dlg = Gtk.Dialog(transient_for=self, modal=True)
+        dlg.set_decorated(False)
+        dlg.set_default_size(360, -1)
+        area = dlg.get_content_area()
+        area.set_border_width(0)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        card.set_name("aboutCard")
+        card.set_margin_start(0)
+        card.set_border_width(26)
+        area.add(card)
+
+        kicker = Gtk.Label(label="concourse suite")
+        kicker.set_name("aboutKicker")
+        kicker.set_halign(Gtk.Align.START)
+        card.pack_start(kicker, False, False, 0)
+
+        title = Gtk.Label(label="tunnel")
+        title.set_name("aboutTitle")
+        title.set_halign(Gtk.Align.START)
+        card.pack_start(title, False, False, 0)
+
+        ver = Gtk.Label(label="version 0.2.0 · vte 2.91")
+        ver.set_name("aboutVer")
+        ver.set_halign(Gtk.Align.START)
+        card.pack_start(ver, False, False, 0)
+
+        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        sep.get_style_context().add_class("drawerSep")
+        card.pack_start(sep, False, False, 4)
+
+        desc = Gtk.Label(
+            label="metro terminal emulator with full xterm-256color/truecolor support, tabs, clipboard, and push drawer options."
+        )
+        desc.set_name("aboutDesc")
+        desc.set_line_wrap(True)
+        desc.set_halign(Gtk.Align.START)
+        desc.set_xalign(0.0)
+        card.pack_start(desc, False, False, 0)
+
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        btn_row.set_margin_top(10)
+        ok_btn = Gtk.Button(label="close")
+        ok_btn.get_style_context().add_class("headerPrimary")
+        ok_btn.connect("enter-notify-event", self._on_hand_cursor)
+        ok_btn.connect("clicked", lambda _b: dlg.response(Gtk.ResponseType.OK))
+        btn_row.pack_end(ok_btn, False, False, 0)
+        card.pack_start(btn_row, False, False, 0)
+
+        dlg.show_all()
+        dlg.run()
+        dlg.destroy()
+        self._focus_active_term()
+
+    # ── Theme application & live settings watcher ─────────────────────────────
+
+    def _apply_term_font(self, term: Vte.Terminal) -> None:
+        desc = Pango.FontDescription.from_string(f"Noto Sans Mono {self.font_size:.1f}")
+        term.set_font(desc)
+
+    def _apply_term_theme(self, term: Vte.Terminal) -> None:
+        pal_hex = PALETTE_DARK if self.theme.is_dark else PALETTE_LIGHT
+        palette = [rgba(c) for c in pal_hex]
+        fg = rgba("#eef4f1" if self.theme.is_dark else "#111111")
+        bg = rgba(self.theme.bg)
+        term.set_colors(fg, bg, palette)
+        term.set_color_cursor(rgba(self.theme.accent))
+        term.set_color_cursor_foreground(rgba(self.theme.bg))
+        term.set_color_highlight(rgba(self.theme.accent))
+        term.set_color_highlight_foreground(rgba("#ffffff"))
+        self._apply_term_font(term)
+
+    def apply_theme(self) -> None:
+        css = self.theme.build_css()
+        self.css_provider.load_from_data(css.encode("utf-8"))
+        for entry in self.tabs:
+            self._apply_term_theme(entry["term"])
+        if self.drawer_open:
+            self._rebuild_drawer_items()
+        self._sync_tab_strip()
+
+    def _watch_settings(self) -> None:
+        try:
+            gfile = Gio.File.new_for_path(str(CONFIG_PATH))
+            self._monitor = gfile.monitor_file(Gio.FileMonitorFlags.NONE, None)
+            self._monitor.connect("changed", self._on_settings_file_changed)
+        except Exception:
+            self._monitor = None
+
+    def _on_settings_file_changed(self, _mon, _f, _of, event_type) -> None:
+        if event_type in (
+            Gio.FileMonitorEvent.CHANGED,
+            Gio.FileMonitorEvent.CHANGES_DONE_HINT,
+            Gio.FileMonitorEvent.CREATED,
+        ):
+            GLib.timeout_add(60, self._reload_theme)
+
+    def _reload_theme(self) -> bool:
+        self.theme.load()
+        self.apply_theme()
+        return False
+
+    # ── Events: title drag/hold → Panorama, click → drawer, shortcuts ─────────
+
+    def _on_hand_cursor(self, widget: Gtk.Widget, _event) -> bool:
+        win = widget.get_window()
+        if win is not None:
+            cursor = Gdk.Cursor.new_from_name(widget.get_display(), "pointer")
+            win.set_cursor(cursor)
+        return False
+
+    def _on_title_press(self, _widget, event) -> bool:
+        if event.button != 1:
+            return False
+        self._press_pos = (event.x, event.y)
+        self._hold_fired = False
+        if self._squeeze_source:
+            GLib.source_remove(self._squeeze_source)
+        self._squeeze_source = GLib.timeout_add(260, self._fire_panorama_squeeze)
+        return True
+
+    def _on_title_motion(self, _widget, event) -> bool:
+        if self._press_pos is None or self._hold_fired:
+            return False
+        dx = event.x - self._press_pos[0]
+        dy = event.y - self._press_pos[1]
+        if math.hypot(dx, dy) > 10.0:
+            if self._squeeze_source:
+                GLib.source_remove(self._squeeze_source)
+                self._squeeze_source = 0
+            self._hold_fired = True
+            self._press_pos = None
+            self._trigger_panorama()
+            return True
+        return False
+
+    def _on_title_release(self, _widget, event) -> bool:
+        if event.button != 1:
+            return False
+        if self._squeeze_source:
+            GLib.source_remove(self._squeeze_source)
+            self._squeeze_source = 0
+        was_hold = self._hold_fired
+        self._press_pos = None
+        self._hold_fired = False
+        if not was_hold:
+            self.toggle_drawer()
+        return True
+
+    def _fire_panorama_squeeze(self) -> bool:
+        self._squeeze_source = 0
+        if self._hold_fired:
+            return False
+        self._hold_fired = True
+        self._press_pos = None
+        self.set_opacity(0.76)
+        self._trigger_panorama()
+        GLib.timeout_add(260, lambda: (self.set_opacity(1.0), False)[1])
+        return False
+
+    def _trigger_panorama(self) -> None:
+        play_sound(self.theme, "plane")
+        shell_dir = os.environ.get("CONCOURSE_SHELL")
+        if not shell_dir:
+            cand = METRO_ROOT / "concourse-niri" / "shell"
+            shell_dir = str(cand if cand.is_dir() else METRO_ROOT / "shell")
+        if shutil.which("quickshell"):
+            subprocess.Popen(
+                ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleTasks"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+                close_fds=True,
+            )
+
+    def _on_term_button_press(self, _term, event, _entry) -> bool:
+        if event.button == 3:
+            menu = Gtk.Menu()
+            items = [
+                ("copy", self.copy_selection),
+                ("paste", self.paste_clipboard),
+                ("select all", self.select_all),
+                None,
+                ("new tab", lambda: self.add_tab(self._current_cwd())),
+                ("clear screen", self.clear_active),
+                ("open in index", self.open_in_index),
+                None,
+                ("options drawer", self.toggle_drawer),
+            ]
+            for it in items:
+                if it is None:
+                    menu.append(Gtk.SeparatorMenuItem())
+                else:
+                    label, cb = it
+                    mi = Gtk.MenuItem(label=label)
+                    mi.connect("activate", lambda _m, fn=cb: fn())
+                    menu.append(mi)
+            menu.show_all()
+            menu.popup_at_pointer(event)
+            return True
+        return False
+
+    def _on_term_title_changed(self, _term, entry) -> None:
+        if entry is self._active_entry():
+            self._update_subtitle()
+
+    def _on_term_cwd_changed(self, term, entry) -> None:
+        uri = self._term_cwd_uri(term)
+        if uri and uri.startswith("file://"):
+            path = urllib.parse.unquote(urllib.parse.urlparse(uri).path)
+            if os.path.isdir(path):
+                entry["cwd"] = path
+        if entry is self._active_entry():
+            self._update_subtitle()
+        if self.force_tab_bar or len(self.tabs) > 1:
+            self._sync_tab_strip()
+
+    def _on_child_exited(self, _term, _status, entry) -> None:
+        if entry in self.tabs:
+            self.close_tab(self.tabs.index(entry))
+
+    def _on_window_key(self, _widget, event) -> bool:
+        state = event.state & Gtk.accelerator_get_default_mod_mask()
+        ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
+        shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
+        kv = event.keyval
+
+        if ctrl and shift:
+            if kv in (Gdk.KEY_C, Gdk.KEY_c):
+                self.copy_selection()
+                return True
+            if kv in (Gdk.KEY_V, Gdk.KEY_v):
+                self.paste_clipboard()
+                return True
+            if kv in (Gdk.KEY_T, Gdk.KEY_t):
+                self.add_tab(self._current_cwd())
+                return True
+            if kv in (Gdk.KEY_W, Gdk.KEY_w):
+                self.close_tab(self.active_idx)
+                return True
+            if kv in (Gdk.KEY_N, Gdk.KEY_n):
+                self.new_window()
+                return True
+            if kv in (Gdk.KEY_A, Gdk.KEY_a):
+                self.select_all()
+                return True
+            if kv in (Gdk.KEY_K, Gdk.KEY_k):
+                self.clear_active()
+                return True
+            if kv == Gdk.KEY_ISO_Left_Tab and len(self.tabs) > 1:
+                self.select_tab((self.active_idx - 1) % len(self.tabs))
+                return True
+        if ctrl and not shift:
+            if kv in (Gdk.KEY_plus, Gdk.KEY_equal):
+                self.adjust_font(1.0)
+                return True
+            if kv in (Gdk.KEY_minus, Gdk.KEY_underscore):
+                self.adjust_font(-1.0)
+                return True
+            if kv == Gdk.KEY_0:
+                self.set_font_size(self.DEFAULT_FONT_SIZE)
+                return True
+            if kv == Gdk.KEY_Tab and len(self.tabs) > 1:
+                self.select_tab((self.active_idx + 1) % len(self.tabs))
+                return True
+        if ctrl and shift and kv in (Gdk.KEY_plus, Gdk.KEY_equal):
+            self.adjust_font(1.0)
+            return True
+        if kv == Gdk.KEY_Escape and self.drawer_open:
+            self.close_drawer()
+            return True
+        return False
+
+    def _on_resize(self, _widget, alloc) -> None:
+        self.subtitle_lbl.set_visible(alloc.width >= 540)
+
+    def _on_minimize(self, _btn=None) -> None:
+        play_sound(self.theme, "toggle")
+        if os.environ.get("NIRI_SOCKET") and shutil.which("niri"):
+            subprocess.Popen(
+                ["niri", "msg", "action", "move-window-to-workspace", "minimized", "--focus", "false"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+                close_fds=True,
+            )
+        else:
+            self.iconify()
+
+    def _on_close(self, _btn=None) -> None:
+        play_sound(self.theme, "toggle")
+        self.destroy()
+
+    def _on_destroy(self, _widget) -> None:
+        Gtk.main_quit()
 
 
 def main() -> int:
-    app = QApplication(sys.argv)
-    start_dir = sys.argv[1] if len(sys.argv) > 1 else None
-    win = TunnelWindow(start_dir)
-    win.show()
-    return app.exec()
+    GLib.set_prgname("concourse-tunnel")
+    GLib.set_application_name("tunnel")
+    cwd = sys.argv[1] if len(sys.argv) > 1 else str(Path.home())
+    if not os.path.isdir(cwd):
+        cwd = str(Path.home())
+    TunnelWindow(cwd)
+    Gtk.main()
+    return 0
 
 
 if __name__ == "__main__":

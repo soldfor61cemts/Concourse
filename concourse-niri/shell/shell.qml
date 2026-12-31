@@ -112,16 +112,6 @@ ShellRoot {
             viewMode = "desktop";
             return;
         }
-        if (name === "tunnel") {
-            const cfg = "$HOME/data/Other/Modeling/METRO/concourse-niri/alacritty.toml";
-            Quickshell.execDetached([
-                "sh", "-c",
-                "if command -v alacritty >/dev/null 2>&1 && [ -f " + cfg + " ]; then exec alacritty --config-file " + cfg + "; " +
-                "else exec \"$HOME/data/Other/Modeling/METRO/apps/bin/launch-app.sh\" tunnel; fi"
-            ]);
-            viewMode = "desktop";
-            return;
-        }
         splashTitle = name;
         splashGlyph = m.g;
         splashColor = m.c;
