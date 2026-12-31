@@ -53,11 +53,22 @@ PanelWindow {
     color: Theme.bgElev
     WlrLayershell.layer: WlrLayer.Top
 
+    property int _lastWinId: -1
     property string _lastTitle: "concourse"
+    readonly property bool isTunnel: focusedWin !== null && (
+        (focusedWin.appId || "").toLowerCase().indexOf("alacritty") !== -1
+        || (focusedWin.appId || "").toLowerCase().indexOf("kitty") !== -1
+        || (focusedWin.title || "").toLowerCase() === "tunnel"
+    )
+
     onFocusedWinChanged: {
-        if (focusedWin) {
-            _lastTitle = (focusedWin.title || focusedWin.appId || "app").toLowerCase();
-            _barScaleY = 0.82;
+        if (!focusedWin) return;
+        const newTitle = (focusedWin.title || focusedWin.appId || "app").toLowerCase();
+        if (newTitle !== _lastTitle) _lastTitle = newTitle;
+        // ONLY animate when the actual window ID changes — NEVER on 1.2s JSON refresh polls!
+        if (focusedWin.id !== _lastWinId) {
+            _lastWinId = focusedWin.id;
+            _barScaleY = 0.90;
             barExpandAnim.restart();
         }
     }
@@ -77,6 +88,16 @@ PanelWindow {
         opacity: 1.0
         transform: Scale { origin.y: 0; yScale: root._barScaleY }
 
+        // Smooth glass sheen matching Concourse PyQt6 AppHeader!
+        Rectangle {
+            visible: Theme.glassMode
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#14ffffff" }
+                GradientStop { position: 1.0; color: "#00000000" }
+            }
+        }
+
         // Bottom crisp hairline divider
         Rectangle {
             anchors.bottom: parent.bottom
@@ -89,20 +110,21 @@ PanelWindow {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 16
+            anchors.leftMargin: 20
             anchors.rightMargin: 0
             spacing: 14
             opacity: 1.0
             enabled: root.barShown
 
-            // App name (click or drag -> opens Panorama multitasking!)
+            // App name (renders bold Metro "tunnel" header for Alacritty!)
             Text {
                 id: nameTxt
-                text: root.focusedWin ? (root.focusedWin.title || root.focusedWin.appId || "app").toLowerCase() : root._lastTitle
+                text: root.isTunnel ? "tunnel" : (root.focusedWin ? (root.focusedWin.title || root.focusedWin.appId || "app").toLowerCase() : root._lastTitle)
                 color: nameMa.containsMouse ? Theme.accent : Theme.fg
                 font.family: Theme.fontDisplay
-                font.pixelSize: 16
-                font.weight: Font.Light
+                font.pixelSize: root.isTunnel ? 22 : 16
+                font.weight: Font.ExtraLight
+                font.letterSpacing: root.isTunnel ? -0.8 : 0.0
                 elide: Text.ElideRight
                 Layout.maximumWidth: 420
                 Behavior on color { ColorAnimation { duration: 120 } }
@@ -122,6 +144,17 @@ PanelWindow {
                     }
                     onClicked: root.openTasks()
                 }
+            }
+
+            // Accent shell/cwd subtitle for Metro "tunnel"
+            Text {
+                visible: root.isTunnel && root.focusedWin !== null
+                text: root.focusedWin ? (root.focusedWin.title || "").toLowerCase() : ""
+                color: Theme.accent
+                font.family: Theme.fontDisplay
+                font.pixelSize: 11
+                elide: Text.ElideRight
+                Layout.maximumWidth: 260
             }
 
             Rectangle { width: 1; height: 14; color: Theme.borderStrong }
