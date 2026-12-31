@@ -1,0 +1,201 @@
+"""Shared Concourse design tokens and persistent preferences (~/.config/concourse/settings.json)."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from PyQt6.QtCore import QObject, pyqtSignal
+
+ACCENTS: dict[str, str] = {
+    "cyan": "#1ba1e2",
+    "cobalt": "#0050ef",
+    "teal": "#00aba9",
+    "emerald": "#008a00",
+    "lime": "#8cbf26",
+    "amber": "#d48800",
+    "crimson": "#e51400",
+    "magenta": "#d80073",
+    "violet": "#6a00ff",
+    "steel": "#647687",
+}
+
+CONFIG_PATH = Path.home() / ".config" / "concourse" / "settings.json"
+METRO_ROOT = Path(__file__).resolve().parents[2]
+SOUNDS_DIR = METRO_ROOT / "shared" / "sounds"
+
+
+class Theme(QObject):
+    changed = pyqtSignal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.theme_mode: str = "dark"
+        self.accent_name: str = "emerald"
+        self.glass_mode: bool = True
+        self.dense: bool = False
+        self.reduce_motion: bool = False
+        self.sounds_enabled: bool = True
+        self.wallpaper_path: str = ""
+        self.bar_mode: str = "overlay"
+        self.bar_visibility: str = "deck"
+        self.lock_timeout: str = "15m"
+        self.sleep_timeout: str = "30m"
+        self.splash_duration_ms: int = 460
+        self.last_manifest_file: str = str(Path.home() / "manifest-notes.md")
+        self.custom_icons: dict[str, str] = {}
+        self.dev_swap_ctrl_super: bool = False
+        self.pinned_folders: list[str] = [
+            str(Path.home()),
+            str(Path.home() / "Desktop"),
+            str(Path.home() / "Documents"),
+            str(Path.home() / "Downloads"),
+            str(Path.home() / "Pictures"),
+            str(Path.home() / "Music"),
+        ]
+        self.load()
+
+    def load(self) -> None:
+        try:
+            if CONFIG_PATH.exists():
+                data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+                for key in (
+                    "theme_mode", "accent_name", "glass_mode", "dense",
+                    "reduce_motion", "sounds_enabled", "wallpaper_path",
+                    "bar_mode", "bar_visibility", "lock_timeout",
+                    "sleep_timeout", "splash_duration_ms", "last_manifest_file",
+                    "custom_icons", "dev_swap_ctrl_super", "pinned_folders",
+                ):
+                    if key in data:
+                        setattr(self, key, data[key])
+        except Exception:
+            pass
+
+    def save(self) -> None:
+        try:
+            CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            CONFIG_PATH.write_text(
+                json.dumps(
+                    {
+                        "theme_mode": self.theme_mode,
+                        "accent_name": self.accent_name,
+                        "glass_mode": self.glass_mode,
+                        "dense": self.dense,
+                        "reduce_motion": self.reduce_motion,
+                        "sounds_enabled": self.sounds_enabled,
+                        "wallpaper_path": self.wallpaper_path,
+                        "bar_mode": self.bar_mode,
+                        "bar_visibility": self.bar_visibility,
+                        "lock_timeout": self.lock_timeout,
+                        "sleep_timeout": self.sleep_timeout,
+                        "splash_duration_ms": self.splash_duration_ms,
+                        "last_manifest_file": self.last_manifest_file,
+                        "custom_icons": self.custom_icons,
+                        "dev_swap_ctrl_super": self.dev_swap_ctrl_super,
+                        "pinned_folders": self.pinned_folders,
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+        self.changed.emit()
+
+    @property
+    def is_dark(self) -> bool:
+        return self.theme_mode == "dark"
+
+    @property
+    def accent(self) -> str:
+        return ACCENTS.get(self.accent_name, "#008a00")
+
+    @property
+    def bg(self) -> str:
+        return "#060b09" if (self.is_dark and self.glass_mode) else ("#000000" if self.is_dark else "#f4f4f4")
+
+    @property
+    def bg_elev(self) -> str:
+        return "#101714" if (self.is_dark and self.glass_mode) else ("#111111" if self.is_dark else "#ffffff")
+
+    @property
+    def bg_hover(self) -> str:
+        return "#1c2622" if (self.is_dark and self.glass_mode) else ("#222222" if self.is_dark else "#e0e0e0")
+
+    @property
+    def tile_neutral(self) -> str:
+        return "#141d1a" if (self.is_dark and self.glass_mode) else ("#1b1b1b" if self.is_dark else "#e6e6e6")
+
+    @property
+    def fg(self) -> str:
+        return "#ffffff" if self.is_dark else "#111111"
+
+    @property
+    def fg_muted(self) -> str:
+        return "#a0aba6" if self.is_dark else "#555555"
+
+    @property
+    def fg_dim(self) -> str:
+        return "#5e6a65" if self.is_dark else "#888888"
+
+    @property
+    def border(self) -> str:
+        return "#23302b" if (self.is_dark and self.glass_mode) else ("#2a2a2a" if self.is_dark else "#d0d0d0")
+
+    @property
+    def border_strong(self) -> str:
+        return "#384a42" if (self.is_dark and self.glass_mode) else ("#444444" if self.is_dark else "#a8a8a8")
+
+    @property
+    def font_display(self) -> str:
+        return '"Selawik", "Segoe UI Light", "Noto Sans", sans-serif'
+
+    @property
+    def font_ui(self) -> str:
+        return '"Open Sans", "Cantarell", "Noto Sans", sans-serif'
+
+    @property
+    def font_mono(self) -> str:
+        return '"Open Sans", "Noto Sans", sans-serif'
+
+    def base_qss(self) -> str:
+        return f"""
+        QWidget {{
+            background-color: transparent;
+            color: {self.fg};
+            font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
+            border-radius: 0px;
+        }}
+        QMainWindow, QDialog {{
+            background-color: {self.bg};
+        }}
+        QScrollBar:vertical {{
+            background: transparent;
+            width: 6px;
+            margin: 0px;
+        }}
+        QScrollBar::handle:vertical {{
+            background: {self.border_strong};
+            min-height: 24px;
+        }}
+        QScrollBar::handle:vertical:hover {{
+            background: {self.accent};
+        }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+            height: 0px;
+        }}
+        QLineEdit, QTextEdit, QPlainTextEdit {{
+            background-color: {self.bg_elev};
+            color: {self.fg};
+            border: 1px solid {self.border_strong};
+            selection-background-color: {self.accent};
+            selection-color: #ffffff;
+            padding: 6px 10px;
+        }}
+        QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {{
+            border: 1px solid {self.accent};
+        }}
+        """
+
+
+theme = Theme()

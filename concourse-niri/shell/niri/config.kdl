@@ -1,0 +1,153 @@
+// Concourse Desktop Environment — Stripped Pure Niri Configuration
+// Zero Niri quirks: no startup hotkey overlay, no rounded corners, no shadows,
+// no gaps, no CSD, no distracting bounce animations. Concourse shell owns the UX.
+
+prefer-no-csd
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+gestures {
+    // Disable Niri's hot-corner overview so only Concourse controls multitasking
+    hot-corners {
+        off
+    }
+}
+
+overview {
+    backdrop-color "#040d08"
+    workspace-shadow {
+        off
+    }
+}
+
+// Note: Vertical drag-up/down desktop gesture is noted in concourse-niri/TODO.md (disabled for now).
+
+input {
+    // Explicit Super on bare-metal SDDM sessions; Alt only when nested inside KDE
+    mod-key "Super"
+    mod-key-nested "Alt"
+
+    keyboard {
+        xkb {}
+        numlock
+    }
+
+    touchpad {
+        tap
+        natural-scroll
+    }
+
+    mouse {}
+}
+
+layout {
+    // Pure sharp edge-to-edge Metro geometry
+    gaps 0
+    center-focused-column "never"
+
+    preset-column-widths {
+        proportion 0.5
+        proportion 1.0
+    }
+
+    // One app, one screen by default.
+    // Hold app title (50/50 + mini dock) or Panorama Enter to split.
+    default-column-width { proportion 1.0; }
+
+    focus-ring {
+        width 2
+        active-color "#008a00"
+        inactive-color "#283831"
+    }
+
+    border { off; }
+    shadow { off; }
+}
+
+// Keep motion crisp and instant — Concourse Quickshell handles its own animations
+animations {
+    window-open {
+        duration-ms 120
+        curve "ease-out-expo"
+    }
+    window-close {
+        duration-ms 60
+        curve "ease-out-cubic"
+    }
+    window-resize {
+        duration-ms 100
+        curve "ease-out-cubic"
+    }
+    horizontal-view-movement { off; }
+    workspace-switch { off; }
+    window-movement { off; }
+}
+
+// Export Wayland/D-Bus env & start KDE Wallet so agy and browsers keep existing logins!
+spawn-sh-at-startup "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP NIRI_SOCKET >/dev/null 2>&1 || true"
+spawn-sh-at-startup "command -v kwalletd6 >/dev/null 2>&1 && exec kwalletd6 || true"
+
+// Launch Concourse Niri-only shell + optional single/double-tap Super/Ctrl daemon
+spawn-sh-at-startup "pkill -x quickshell 2>/dev/null || true; if [ -d /mnt/metro/concourse-niri/shell ]; then exec quickshell -p /mnt/metro/concourse-niri/shell; else exec quickshell -p \"$HOME/data/Other/Modeling/METRO/concourse-niri/shell\"; fi"
+spawn-sh-at-startup "if [ -x \"$HOME/data/Other/Modeling/METRO/concourse-niri/bin/mod-tap-daemon.py\" ]; then exec python3 \"$HOME/data/Other/Modeling/METRO/concourse-niri/bin/mod-tap-daemon.py\"; fi"
+
+// Clean sharp window geometry for every app
+window-rule {
+    geometry-corner-radius 0
+    clip-to-geometry true
+}
+
+window-rule {
+    match title="— concourse$"
+    draw-border-with-background false
+}
+
+// Named Concourse Planes + parked minimized workspace
+workspace "1"
+workspace "2"
+workspace "3"
+workspace "minimized"
+
+binds {
+    // Pure Concourse bindings — Niri's own tiling/overview binds removed so nothing conflicts!
+    Mod+D          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro toggleDeck"; }
+    Mod+Shift+D    { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro toggleDesktop"; }
+    Mod+Space      { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro toggleSearch"; }
+    Ctrl+Alt+Space { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro toggleSearch"; }
+    Mod+Tab        { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro toggleTasks"; }
+    Alt+Tab        { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro quickAltTab"; }
+
+    // Concourse apps
+    Mod+T          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openTunnel"; }
+    Mod+Return     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openTunnel"; }
+    Mod+E          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openIndex"; }
+    Mod+N          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openManifest"; }
+    Mod+P          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openLens"; }
+    Mod+M          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openPulse"; }
+    Mod+Comma      { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openControl"; }
+
+    // Windowed / nested fallbacks
+    Ctrl+Alt+D     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro toggleDeck"; }
+    Ctrl+Alt+S     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro toggleSearch"; }
+    Ctrl+Alt+T     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openTunnel"; }
+    Ctrl+Alt+E     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openIndex"; }
+    Ctrl+Alt+N     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro openManifest"; }
+    Ctrl+Alt+Tab   { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/concourse-niri/shell}\" ipc call metro toggleTasks"; }
+
+    // Minimal window control (includes universal Alt+F4 escape from 3rd-party apps!)
+    Mod+Q          { close-window; }
+    Alt+F4         { close-window; }
+    Mod+Minus      { move-window-to-workspace "minimized" focus=false; }
+
+    // Planes
+    Mod+1          { focus-workspace 1; }
+    Mod+2          { focus-workspace 2; }
+    Mod+3          { focus-workspace 3; }
+    Mod+Shift+1    { move-column-to-workspace 1; }
+    Mod+Shift+2    { move-column-to-workspace 2; }
+    Mod+Shift+3    { move-column-to-workspace 3; }
+
+    Mod+Shift+E    { quit; }
+}

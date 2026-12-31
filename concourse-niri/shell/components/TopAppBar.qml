@@ -1,0 +1,188 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import "."
+
+/*
+ * TopAppBar.qml
+ * Universal Concourse top bar automatically shown for 3rd-party (non-Concourse) apps!
+ * - Reserves 36px (exclusiveZone: 36) so Niri tiles every 3rd-party window right below it
+ * - Auto-hides on Deck, Desktop, Panorama, Search, All Apps, and Concourse native apps (no double bars!)
+ * - Left: clickable/draggable app name (opens Panorama or menu) + deck / tasks / search links
+ * - Top-right flush: minimize (–) and close (×) ONLY
+ */
+PanelWindow {
+    id: root
+
+    property var compositor: null
+    property bool active: false
+
+    signal openDeck()
+    signal openTasks()
+    signal openSearch()
+
+    readonly property var focusedWin: {
+        if (!compositor || !compositor.openWindows) return null;
+        return compositor.openWindows.find(w => w.focused && !w.minimized) || null;
+    }
+
+    readonly property bool isConcourseApp: {
+        if (!focusedWin) return false;
+        const t = (focusedWin.title || "").toString();
+        const a = (focusedWin.appId || "").toString();
+        return t.indexOf("— concourse") !== -1 || a.indexOf("concourse-") === 0;
+    }
+
+    // Keep TopAppBar & exclusiveZone rock-steady so windows NEVER resize!
+    // Visually hide (opacity: 0) in overlays & empty desktop so those views stay full-bleed.
+    property bool barShown: true
+    visible: true
+    anchors { top: true; left: true; right: true }
+    implicitHeight: 36
+    exclusiveZone: 36
+    color: "transparent"
+    WlrLayershell.layer: WlrLayer.Top
+
+    property string _lastTitle: "concourse"
+    onFocusedWinChanged: {
+        if (focusedWin) {
+            _lastTitle = (focusedWin.title || focusedWin.appId || "app").toLowerCase();
+            _barScaleY = 0.82;
+            barExpandAnim.restart();
+        }
+    }
+    NumberAnimation {
+        id: barExpandAnim
+        target: root
+        property: "_barScaleY"
+        to: 1.0
+        duration: 180
+        easing.type: Easing.OutCubic
+    }
+
+    property real _barScaleY: 1.0
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.bgElev
+        opacity: root.barShown ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        transform: Scale { origin.y: 0; yScale: root._barScaleY }
+
+        // Bottom crisp hairline divider
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 1
+            color: Theme.accent
+            opacity: 0.75
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 16
+            anchors.rightMargin: 0
+            spacing: 14
+            opacity: root.barShown ? 1.0 : 0.0
+            enabled: root.barShown
+            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+            // App name (click or drag -> opens Panorama multitasking!)
+            Text {
+                id: nameTxt
+                text: root.focusedWin ? (root.focusedWin.title || root.focusedWin.appId || "app").toLowerCase() : root._lastTitle
+                color: nameMa.containsMouse ? Theme.accent : Theme.fg
+                font.family: Theme.fontDisplay
+                font.pixelSize: 16
+                font.weight: Font.Light
+                elide: Text.ElideRight
+                Layout.maximumWidth: 420
+                Behavior on color { ColorAnimation { duration: 120 } }
+
+                MouseArea {
+                    id: nameMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    property real px: 0
+                    property real py: 0
+                    onPressed: (m) => { px = m.x; py = m.y; }
+                    onPositionChanged: (m) => {
+                        if (pressed && Math.hypot(m.x - px, m.y - py) > 10) {
+                            root.openTasks();
+                        }
+                    }
+                    onClicked: root.openTasks()
+                }
+            }
+
+            Rectangle { width: 1; height: 14; color: Theme.borderStrong }
+
+            // Quick universal escape links (always 1 click away from any 3rd-party app!)
+            Text {
+                text: "deck"
+                color: deckMa.containsMouse ? Theme.accent : Theme.fgMuted
+                font.family: Theme.fontDisplay
+                font.pixelSize: 12
+                MouseArea { id: deckMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openDeck() }
+            }
+            Text {
+                text: "tasks"
+                color: tasksMa.containsMouse ? Theme.accent : Theme.fgMuted
+                font.family: Theme.fontDisplay
+                font.pixelSize: 12
+                MouseArea { id: tasksMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openTasks() }
+            }
+            Text {
+                text: "search"
+                color: srchMa.containsMouse ? Theme.accent : Theme.fgMuted
+                font.family: Theme.fontDisplay
+                font.pixelSize: 12
+                MouseArea { id: srchMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openSearch() }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            // Flush top-right minimize (–) and close (×) ONLY (exact match to Concourse AppHeader!)
+            Row {
+                spacing: 0
+                Layout.fillHeight: true
+
+                Rectangle {
+                    width: 44; height: 35
+                    color: minMa.containsMouse ? Theme.bgHover : "transparent"
+                    Text { anchors.centerIn: parent; text: "–"; color: minMa.containsMouse ? Theme.fg : Theme.fgMuted; font.pixelSize: 15 }
+                    MouseArea {
+                        id: minMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.focusedWin && root.compositor) {
+                                root.compositor.minimizeWindow(root.focusedWin.id);
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 44; height: 35
+                    color: clsMa.containsMouse ? Theme.cCrimson : "transparent"
+                    Text { anchors.centerIn: parent; text: "×"; color: clsMa.containsMouse ? "#ffffff" : Theme.fgMuted; font.pixelSize: 16 }
+                    MouseArea {
+                        id: clsMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.focusedWin && root.compositor) {
+                                root.compositor.closeWindow(root.focusedWin.id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

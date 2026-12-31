@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Index
+GenericName=File Manager
+Comment=Concourse tile/list file manager
+Exec=@ROOT@/apps/bin/launch-app.sh index
+Terminal=false
+Categories=System;FileManager;

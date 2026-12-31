@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Chronos
+Comment=Concourse Clock, Alarms, Timer & Stopwatch
+Exec=/home/voidxd/data/Other/Modeling/METRO/apps/bin/launch-app.sh chronos
+Icon=preferences-system-time
+Type=Application
+Categories=Utility;Clock;

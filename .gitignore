@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Rust / Smithay build artifacts
+compositor/target/
+
+# Runtime / temp / editor files
+*.log
+*.sock
+*.swp
+*~
+.DS_Store

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tunnel
+GenericName=Terminal
+Comment=Concourse terminal emulator
+Exec=@ROOT@/apps/bin/launch-app.sh tunnel
+Terminal=false
+Categories=System;TerminalEmulator;

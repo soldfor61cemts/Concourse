@@ -1,0 +1,183 @@
+// Concourse Desktop Environment — Niri Compositor Configuration
+// Primary long-term Wayland backend for Concourse (Smithay-based native scrolling strip).
+// Sharp 0px Metro geometry, emerald #008a00 accent, Turnstile-style spring motion,
+// full Quickshell IPC integration, and native xwayland-satellite support.
+
+prefer-no-csd
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+input {
+    keyboard {
+        xkb {
+            // Default layout follows system locale
+        }
+        numlock
+    }
+
+    touchpad {
+        tap
+        natural-scroll
+    }
+
+    mouse {
+        // Standard wheel matches Concourse Deck/Panorama scrolling
+    }
+
+    focus-follows-mouse max-scroll-amount="0%"
+}
+
+layout {
+    gaps 0
+    center-focused-column "never"
+
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.62
+        proportion 0.84
+        proportion 1.0
+    }
+
+    // Default matches Concourse single-app workflow: open 100% fullscreen.
+    // Use hold-title (classic 50/50 + mini dock) or Panorama Enter to split!
+    default-column-width { proportion 1.0; }
+
+    focus-ring {
+        width 2
+        active-color "#008a00"
+        inactive-color "#283831"
+    }
+
+    border {
+        off
+    }
+
+    shadow {
+        off
+    }
+}
+
+animations {
+    // Crisp Zune / Windows Phone Turnstile feel
+    slowdown 0.85
+
+    workspace-switch {
+        spring damping-ratio=0.92 stiffness=900 epsilon=0.0001
+    }
+
+    window-open {
+        duration-ms 220
+        curve "ease-out-expo"
+    }
+
+    // Instant close feel (especially responsive in VM software rendering)
+    window-close {
+        duration-ms 60
+        curve "ease-out-cubic"
+    }
+
+    horizontal-view-movement {
+        off
+    }
+
+    window-movement {
+        spring damping-ratio=0.92 stiffness=850 epsilon=0.0001
+    }
+
+    window-resize {
+        spring damping-ratio=0.94 stiffness=950 epsilon=0.0001
+    }
+}
+
+// Launch Concourse Quickshell shell (works in both VM /mnt/metro and host workspace)
+spawn-sh-at-startup "pkill -x quickshell 2>/dev/null || true; if [ -d /mnt/metro/shell ]; then exec quickshell -p /mnt/metro/shell; else exec quickshell -p \"$HOME/data/Other/Modeling/METRO/shell\"; fi"
+
+// Sharp Concourse app rules — no double borders or rounded corners
+window-rule {
+    geometry-corner-radius 0
+    clip-to-geometry true
+}
+
+window-rule {
+    match title="— concourse$"
+    draw-border-with-background false
+}
+
+// Keep browser & media apps comfortable at full width by default
+window-rule {
+    match app-id=r#"^(firefox|org\.mozilla\.firefox|chromium)$"#
+    default-column-width { proportion 1.0; }
+}
+
+// Named Concourse Planes
+workspace "1"
+workspace "2"
+workspace "3"
+// Dedicated parked workspace used for Concourse AppHeader minimize (–)
+workspace "minimized"
+
+binds {
+    // Help overlay
+    Mod+Shift+Slash { show-hotkey-overlay; }
+
+    // Concourse Shell Views (works on bare-metal Mod=Super + nested Alt fallbacks)
+    Mod+D          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleDeck"; }
+    Mod+Shift+D    { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleDesktop"; }
+    Mod+Space      { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleSearch"; }
+    Mod+Tab        { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleTasks"; }
+    Alt+Tab        { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleTasks"; }
+    Mod+O          { toggle-overview; }
+    Mod+R          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleRail"; }
+    Mod+S          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openCompactDeck"; }
+
+    // Concourse Standalone Apps
+    Mod+T          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openTunnel"; }
+    Mod+Return     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openTunnel"; }
+    Mod+E          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openIndex"; }
+    Mod+N          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openManifest"; }
+    Mod+P          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openLens"; }
+    Mod+M          { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openPulse"; }
+    Mod+Comma      { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openControl"; }
+
+    // Windowed-VM / nested fallback shortcuts (Ctrl+Alt)
+    Ctrl+Alt+D     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleDeck"; }
+    Ctrl+Alt+S     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleSearch"; }
+    Ctrl+Alt+T     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openTunnel"; }
+    Ctrl+Alt+E     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openIndex"; }
+    Ctrl+Alt+N     { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro openManifest"; }
+    Ctrl+Alt+Tab   { spawn-sh "quickshell -p \"${CONCOURSE_SHELL:-$HOME/data/Other/Modeling/METRO/shell}\" ipc call metro toggleTasks"; }
+
+    // Native Niri Panorama Scrolling & Ratios
+    Mod+Q          { close-window; }
+    Mod+Left       { focus-column-left; }
+    Mod+Right      { focus-column-right; }
+    Mod+H          { focus-column-left; }
+    Mod+L          { focus-column-right; }
+    Mod+Shift+Left  { move-column-left; }
+    Mod+Shift+Right { move-column-right; }
+    Mod+BracketLeft  { set-column-width "-10%"; }
+    Mod+BracketRight { set-column-width "+10%"; }
+    Mod+F          { maximize-column; }
+    Mod+Shift+F    { fullscreen-window; }
+    Mod+C          { center-column; }
+    Mod+Minus      { move-window-to-workspace "minimized" focus=false; }
+
+    // Concourse Planes (01, 02, 03)
+    Mod+1          { focus-workspace 1; }
+    Mod+2          { focus-workspace 2; }
+    Mod+3          { focus-workspace 3; }
+    Mod+Shift+1    { move-column-to-workspace 1; }
+    Mod+Shift+2    { move-column-to-workspace 2; }
+    Mod+Shift+3    { move-column-to-workspace 3; }
+    Mod+9          { focus-workspace "minimized"; }
+
+    // Natural strip scrolling
+    Mod+WheelScrollDown      cooldown-ms=120 { focus-column-right; }
+    Mod+WheelScrollUp        cooldown-ms=120 { focus-column-left; }
+
+    // Session exit
+    Mod+Shift+E    { quit; }
+}

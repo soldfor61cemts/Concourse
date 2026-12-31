@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Manifest
+GenericName=Notes & Editor
+Comment=Concourse minimalist notes and text editor
+Exec=@ROOT@/apps/bin/launch-app.sh manifest
+Terminal=false
+Categories=Utility;TextEditor;

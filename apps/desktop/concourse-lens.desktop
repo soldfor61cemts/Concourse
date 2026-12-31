@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Lens
+GenericName=Image Viewer
+Comment=Concourse photo viewer
+Exec=@ROOT@/apps/bin/launch-app.sh lens
+Terminal=false
+Categories=Graphics;Viewer;

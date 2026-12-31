@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Concourse
+Comment=Concourse Metro/Panorama Desktop Environment (Niri)
+Exec=/home/voidxd/data/Other/Modeling/METRO/concourse-niri/launch.sh
+Type=Application
+DesktopNames=Concourse;niri

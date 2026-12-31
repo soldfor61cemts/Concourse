@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pulse
+GenericName=Music Player
+Comment=Concourse Zune-inspired audio player
+Exec=@ROOT@/apps/bin/launch-app.sh pulse
+Terminal=false
+Categories=AudioVideo;Audio;Player;

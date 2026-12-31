@@ -1,0 +1,80 @@
+pragma Singleton
+import QtQuick
+
+QtObject {
+    id: root
+
+    // Live user-adjustable preferences
+    property string themeMode: "dark"      // "dark" | "light"
+    property string accentName: "emerald"  // cyan, cobalt, teal, emerald, lime, amber, crimson, magenta, violet, steel
+    property bool dense: false
+    property bool reduceMotion: false
+    property bool soundsEnabled: true
+    property bool glassMode: true          // Refined glossy/aero-meets-metro sheen
+    property string wallpaperPath: ""      // Optional user wallpaper path for General Desktop
+    // Top bar / dock behavior ("overlay" = full-bleed screen, floats on top; "push" = reserves 36px)
+    property string barMode: "overlay"
+    // "deck" = visible on Deck/Desktop + top-edge hover; "always" = always visible
+    property string barVisibility: "deck"
+
+    // Tile geometry
+    readonly property int tileUnit: dense ? 68 : 82
+    readonly property int tileGap: dense ? 6 : 8
+
+    // Typography
+    readonly property string fontDisplay: "Selawik"
+    readonly property string fontUi: "Noto Sans"
+    readonly property string fontMono: "JetBrains Mono"
+
+    // Metro accent map
+    readonly property var accents: [
+        { id: "cyan",    hex: "#1ba1e2" },
+        { id: "cobalt",  hex: "#0050ef" },
+        { id: "teal",    hex: "#00aba9" },
+        { id: "emerald", hex: "#008a00" },
+        { id: "lime",    hex: "#8cbf26" },
+        { id: "amber",   hex: "#f0a30a" },
+        { id: "crimson", hex: "#e51400" },
+        { id: "magenta", hex: "#d80073" },
+        { id: "violet",  hex: "#6a00ff" },
+        { id: "steel",   hex: "#647687" }
+    ]
+
+    readonly property color accent: {
+        for (let i = 0; i < accents.length; i++) {
+            if (accents[i].id === accentName) return accents[i].hex;
+        }
+        return "#1ba1e2";
+    }
+
+    // Surface palette (authentic WP/Zune pure black or crisp light)
+    readonly property bool isDark: themeMode === "dark"
+    readonly property color bg: isDark ? "#000000" : "#f4f4f4"
+    readonly property color bgElev: isDark ? "#111111" : "#ffffff"
+    readonly property color bgHover: isDark ? "#222222" : "#dcdcdc"
+    readonly property color barBg: isDark ? "#e6000000" : "#e6f4f4f4"
+    readonly property color fg: isDark ? "#ffffff" : "#111111"
+    readonly property color fgMuted: isDark ? "#9a9a9a" : "#555555"
+    readonly property color fgDim: isDark ? "#555555" : "#888888"
+    readonly property color border: isDark ? "#2a2a2a" : "#d0d0d0"
+    readonly property color borderStrong: isDark ? "#444444" : "#a8a8a8"
+    readonly property color watermark: isDark ? "#0dffffff" : "#0b000000"
+    readonly property color tileNeutral: isDark ? "#1b1b1b" : "#e2e2e2"
+    readonly property color tileOutline: isDark ? "#33ffffff" : "#26000000"
+
+    // Fixed semantic tile colors
+    readonly property color cCobalt: "#0050ef"
+    readonly property color cTeal: "#00aba9"
+    readonly property color cEmerald: "#008a00"
+    readonly property color cAmber: "#b87300"
+    readonly property color cCrimson: "#e51400"
+    readonly property color cMagenta: "#d80073"
+    readonly property color cViolet: "#6a00ff"
+    readonly property color cSteel: "#647687"
+    readonly property color cLime: "#5a7d00"
+
+    // Animation durations (Zune/WP feel)
+    readonly property int speedFast: reduceMotion ? 0 : 150
+    readonly property int speedMed: reduceMotion ? 0 : 300
+    readonly property int speedSlow: reduceMotion ? 0 : 480
+}

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Control
+GenericName=Settings
+Comment=Concourse desktop and system settings
+Exec=@ROOT@/apps/bin/launch-app.sh control
+Terminal=false
+Categories=Settings;System;

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="cyan">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>metro — desktop concept</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Subtle ambient parallax wordmark (Zune/WP Panorama feel) -->
+  <div class="panorama-watermark" id="panoramaWatermark" aria-hidden="true">metro</div>
+
+  <!-- Minimal WP-inspired status bar -->
+  <header class="status-bar" id="statusBar">
+    <div class="status-left">
+      <button class="status-btn workspace-pill" id="btnStart" title="Start Screen (Esc)">
+        <span class="metro-flag" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>start</span>
+      </button>
+      <div class="workspace-switcher" id="workspaceSwitcher" role="tablist" aria-label="Workspaces">
+        <button class="ws-btn active" data-ws="1" title="Workspace 1 (1)">1</button>
+        <button class="ws-btn" data-ws="2" title="Workspace 2 (2)">2</button>
+        <button class="ws-btn" data-ws="3" title="Workspace 3 (3)">3</button>
+      </div>
+    </div>
+    <div class="status-right">
+      <button class="status-btn" id="btnApps" title="All Apps (A)">apps</button>
+      <button class="status-btn" id="btnSearch" title="Search (/)">search</button>
+      <button class="status-btn" id="btnCharms" title="Charms (C)">charms</button>
+      <span class="status-icons" aria-hidden="true">
+        <span class="sig-bars"><i></i><i></i><i></i><i></i></span>
+        <span class="bat-icon"><i></i></span>
+      </span>
+      <span class="status-clock" id="statusClock">14:53</span>
+    </div>
+  </header>
+
+  <!-- Left hot-edge app switcher -->
+  <div class="hot-edge-left" id="hotEdgeLeft" aria-hidden="true"></div>
+  <aside class="app-switcher" id="appSwitcher" aria-label="Open apps">
+    <div class="switcher-title">open</div>
+    <div class="switcher-list" id="switcherList"></div>
+  </aside>
+
+  <!-- Main viewport: switches between Start Screen, All Apps, and App Shell -->
+  <main class="viewport" id="viewport">
+    <!-- START SCREEN (Horizontal Panorama) -->
+    <section class="view view-start active" id="viewStart" aria-label="Start Screen">
+      <div class="start-scroll" id="startScroll">
+        <div class="start-header">
+          <h1 class="display-title">start</h1>
+          <div class="start-meta">
+            <button class="meta-action" id="btnEditTiles">customize</button>
+            <span class="meta-sep">·</span>
+            <button class="meta-action" id="btnJumpApps">all apps ↗</button>
+          </div>
+          <div class="start-profile">
+            <div class="profile-info">
+              <div class="profile-name">voidxd</div>
+              <div class="profile-sub" id="profileSub">workspace 1 · arch linux</div>
+            </div>
+            <div class="profile-avatar" aria-hidden="true">V</div>
+          </div>
+        </div>
+
+        <div class="tile-panorama" id="tilePanorama">
+          <!-- Populated dynamically by app.js -->
+        </div>
+      </div>
+
+      <!-- Subtle bottom scroll hint / group navigator -->
+      <div class="panorama-nav" id="panoramaNav">
+        <button class="pnav-item active" data-group="0">essentials</button>
+        <button class="pnav-item" data-group="1">system</button>
+        <button class="pnav-item" data-group="2">media &amp; work</button>
+      </div>
+    </section>
+
+    <!-- ALL APPS (Alphabetical WP jump list) -->
+    <section class="view view-apps" id="viewApps" aria-label="All Apps">
+      <div class="apps-header">
+        <button class="back-btn" id="btnAppsBack" title="Back to Start">←</button>
+        <h1 class="display-title">apps</h1>
+        <input
+          type="text"
+          class="metro-input apps-filter"
+          id="appsFilter"
+          placeholder="filter apps..."
+          autocomplete="off"
+        />
+      </div>
+      <div class="apps-grid" id="appsGrid"></div>
+    </section>
+
+    <!-- APP SHELL (Active App + optional Snap View) -->
+    <section class="view view-app" id="viewApp" aria-label="Active Application">
+      <div class="snap-container" id="snapContainer">
+        <div class="app-pane primary" id="primaryPane">
+          <div class="pane-chrome">
+            <button class="pane-btn" id="btnPrimaryBack" title="Back to Start (Esc)">← start</button>
+            <div class="pane-chrome-title" id="primaryChromeTitle"></div>
+            <div class="pane-chrome-actions">
+              <button class="pane-btn" id="btnToggleSnap" title="Snap second app side-by-side">snap</button>
+              <button class="pane-btn danger" id="btnClosePrimary" title="Close app">✕</button>
+            </div>
+          </div>
+          <div class="pane-body" id="primaryBody"></div>
+        </div>
+
+        <div class="snap-divider" id="snapDivider" title="Drag to resize split"></div>
+
+        <div class="app-pane secondary" id="secondaryPane">
+          <div class="pane-chrome">
+            <div class="pane-chrome-title" id="secondaryChromeTitle">snapped</div>
+            <div class="pane-chrome-actions">
+              <button class="pane-btn" id="btnSwapSnap" title="Swap panes">⇄</button>
+              <button class="pane-btn danger" id="btnCloseSecondary" title="Close snapped app">✕</button>
+            </div>
+          </div>
+          <div class="pane-body" id="secondaryBody"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Right hot-edge trigger for Charms Bar -->
+  <div class="hot-edge-right" id="hotEdgeRight" aria-hidden="true"></div>
+
+  <!-- CHARMS BAR (Windows 8 signature right overlay) -->
+  <aside class="charms-bar" id="charmsBar" aria-label="Charms Bar">
+    <div class="charms-clock" id="charmsClock">
+      <div class="cc-time" id="ccTime">14:53</div>
+      <div class="cc-date" id="ccDate">thursday, december 31</div>
+    </div>
+    <nav class="charms-list">
+      <button class="charm-item" data-charm="search">
+        <span class="charm-glyph">⌕</span>
+        <span class="charm-label">search</span>
+      </button>
+      <button class="charm-item" data-charm="apps">
+        <span class="charm-glyph">▤</span>
+        <span class="charm-label">apps</span>
+      </button>
+      <button class="charm-item" data-charm="start">
+        <span class="charm-glyph">⊞</span>
+        <span class="charm-label">start</span>
+      </button>
+      <button class="charm-item" data-charm="devices">
+        <span class="charm-glyph">◎</span>
+        <span class="charm-label">devices</span>
+      </button>
+      <button class="charm-item" data-charm="settings">
+        <span class="charm-glyph">⚙</span>
+        <span class="charm-label">settings</span>
+      </button>
+    </nav>
+  </aside>
+
+  <!-- SIDE OVERLAY (Search / Devices / Quick Settings) -->
+  <aside class="side-overlay" id="sideOverlay" aria-hidden="true">
+    <div class="overlay-header">
+      <button class="back-btn small" id="btnCloseOverlay">→</button>
+      <h2 class="overlay-title" id="overlayTitle">search</h2>
+    </div>
+    <div class="overlay-body" id="overlayBody"></div>
+  </aside>
+
+  <!-- Context Menu for customizing tiles -->
+  <div class="tile-menu" id="tileMenu" role="menu">
+    <div class="tile-menu-title" id="tileMenuTitle">tile</div>
+    <button class="tm-btn" data-action="size-small">size: small (1×1)</button>
+    <button class="tm-btn" data-action="size-medium">size: medium (2×2)</button>
+    <button class="tm-btn" data-action="size-wide">size: wide (4×2)</button>
+    <button class="tm-btn" data-action="size-large">size: large (4×4)</button>
+    <div class="tm-sep"></div>
+    <button class="tm-btn" data-action="toggle-accent">toggle accent tint</button>
+    <button class="tm-btn" data-action="snap-open">open in snap view</button>
+    <div class="tm-sep"></div>
+    <button class="tm-btn danger" data-action="unpin">unpin from start</button>
+  </div>
+
+  <!-- Toast notification (Metro banner) -->
+  <div class="toast-banner" id="toastBanner" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
