@@ -344,8 +344,50 @@ Item {
         showOsd("sun", b, "");
     }
 
+    property bool _wifiTarget: false
+    property bool _btTarget: false
+    property string _wifiErr: ""
+    property string _btErr: ""
+
+    Process {
+        id: wifiToggleProc
+        stderr: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => { root._wifiErr = (chunk || "").trim(); }
+        }
+        onExited: (exitCode) => {
+            if (exitCode !== 0) {
+                root.wifiOn = !root._wifiTarget;
+                SoundEngine.play("error");
+                root.showToast("wi-fi toggle failed", root._wifiErr || ("exit code " + exitCode));
+            } else if (root._wifiTarget) {
+                root.airplaneMode = false;
+                SoundEngine.play("wifi-connected");
+            }
+            root._wifiErr = "";
+        }
+    }
+
+    Process {
+        id: btToggleProc
+        stderr: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => { root._btErr = (chunk || "").trim(); }
+        }
+        onExited: (exitCode) => {
+            if (exitCode !== 0) {
+                root.btOn = !root._btTarget;
+                SoundEngine.play("error");
+                root.showToast("bluetooth toggle failed", root._btErr || ("exit code " + exitCode));
+            } else {
+                if (root._btTarget) root.airplaneMode = false;
+                SoundEngine.play(root._btTarget ? "device-connect" : "device-disconnect");
+            }
+            root._btErr = "";
+        }
+    }
+
     function toggleQuick(key) {
-        SoundEngine.play("tick");
         if (key === "air") {
             airplaneMode = !airplaneMode;
             if (airplaneMode) {
@@ -367,14 +409,19 @@ Item {
                 showOsd("air", 0, "airplane mode off");
             }
         } else if (key === "wifi") {
-            wifiOn = !wifiOn;
-            if (wifiOn) { airplaneMode = false; SoundEngine.play("wifi-connected"); }
-            Quickshell.execDetached(["nmcli", "radio", "wifi", wifiOn ? "on" : "off"]);
+            if (wifiToggleProc.running) return;
+            _wifiTarget = !wifiOn;
+            wifiOn = _wifiTarget;
+            _wifiErr = "";
+            wifiToggleProc.command = ["nmcli", "radio", "wifi", _wifiTarget ? "on" : "off"];
+            wifiToggleProc.running = true;
         } else if (key === "bt") {
-            btOn = !btOn;
-            if (btOn) { airplaneMode = false; SoundEngine.play("device-connect"); }
-            else SoundEngine.play("device-disconnect");
-            Quickshell.execDetached(["bluetoothctl", "power", btOn ? "on" : "off"]);
+            if (btToggleProc.running) return;
+            _btTarget = !btOn;
+            btOn = _btTarget;
+            _btErr = "";
+            btToggleProc.command = ["bluetoothctl", "power", _btTarget ? "on" : "off"];
+            btToggleProc.running = true;
         } else if (key === "night") {
             nightLightOn = !nightLightOn;
         } else if (key === "dnd") {
