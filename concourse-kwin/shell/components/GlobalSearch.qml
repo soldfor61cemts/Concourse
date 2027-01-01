@@ -489,11 +489,11 @@ PanelWindow {
                     text: "esc / scroll up ↑"
                     color: Theme.fgMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                 }
                 Rectangle {
                     width: 34; height: 30; color: "transparent"; border.width: 1; border.color: Theme.borderStrong
-                    Text { anchors.centerIn: parent; text: "×"; color: Theme.fg; font.pixelSize: 16 }
+                    Text { anchors.centerIn: parent; text: "×"; color: Theme.fg; font.pixelSize: 14 }
                     MouseArea {
                         anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                         onClicked: { SoundEngine.play("toggle"); root.dismissed(); }
@@ -518,7 +518,7 @@ PanelWindow {
                         text: searchInput.text + root.autofillTail
                         color: Theme.isDark ? "#66ffffff" : "#66000000"
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 18
+                        font.pixelSize: 20
                         font.weight: Font.Light
                     }
 
@@ -528,7 +528,7 @@ PanelWindow {
                         verticalAlignment: TextInput.AlignVCenter
                         color: Theme.fg
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 18
+                        font.pixelSize: 20
                         font.weight: Font.Light
                         selectionColor: Theme.accent
                         selectedTextColor: "#ffffff"
@@ -549,7 +549,7 @@ PanelWindow {
                             text: "apps, files, 24*7, 100 km to mi, or > commands..."
                             color: Theme.fgDim
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 15
+                            font.pixelSize: 14
                             font.weight: Font.ExtraLight
                             anchors.verticalCenter: parent.verticalCenter
                         }
@@ -585,7 +585,7 @@ PanelWindow {
                             text: modelData.sub
                             color: Theme.fgDim
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                             elide: Text.ElideRight
                         }
                     }

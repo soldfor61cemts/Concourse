@@ -26,6 +26,13 @@ QtObject {
     readonly property string fontUi: "Open Sans"
     readonly property string fontMono: "Open Sans"
 
+    // Consistent type scale (nothing under 12px)
+    readonly property int typeSm: 12
+    readonly property int typeMd: 14
+    readonly property int typeLg: 20
+    readonly property int typeXl: 28
+    readonly property int typeDisplay: 64
+
     // Metro accent map
     readonly property var accents: [
         { id: "cyan",    hex: "#1ba1e2" },

@@ -91,7 +91,7 @@ Rectangle {
                     text: root.isSplit ? "hold → full" : "hold → split"
                     color: Theme.fgDim
                     font.family: Theme.fontMono
-                    font.pixelSize: 9
+                    font.pixelSize: 12
                 }
             }
 
@@ -132,7 +132,7 @@ Rectangle {
                 text: root.subtitle
                 color: Theme.accent
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: 12
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
             }
@@ -146,7 +146,7 @@ Rectangle {
                 width: 28; height: 26
                 color: mMa.containsMouse ? Theme.bgHover : "transparent"
                 border.width: 1; border.color: Theme.borderStrong
-                Text { anchors.centerIn: parent; text: "–"; color: Theme.fgMuted; font.pixelSize: 13 }
+                Text { anchors.centerIn: parent; text: "–"; color: Theme.fgMuted; font.pixelSize: 14 }
                 MouseArea {
                     id: mMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: { SoundEngine.play("toggle"); root.minimizeRequested(); }
@@ -156,7 +156,7 @@ Rectangle {
                 width: 28; height: 26
                 color: cMa.containsMouse ? Theme.cCrimson : "transparent"
                 border.width: 1; border.color: cMa.containsMouse ? Theme.cCrimson : Theme.borderStrong
-                Text { anchors.centerIn: parent; text: "×"; color: cMa.containsMouse ? "#ffffff" : Theme.fgMuted; font.pixelSize: 13 }
+                Text { anchors.centerIn: parent; text: "×"; color: cMa.containsMouse ? "#ffffff" : Theme.fgMuted; font.pixelSize: 14 }
                 MouseArea {
                     id: cMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: { SoundEngine.play("toggle"); root.closeRequested(); }

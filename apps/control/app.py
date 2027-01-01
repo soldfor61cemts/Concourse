@@ -139,7 +139,7 @@ class WifiPasswordDialog(QDialog):
         lay.setContentsMargins(26, 22, 26, 22)
         lay.setSpacing(12)
         t = QLabel(ssid)
-        t.setStyleSheet(f"color: {theme.fg}; font-size: 24px; font-weight: 200; border: none;")
+        t.setStyleSheet(f"color: {theme.fg}; font-size: 20px; font-weight: 200; border: none;")
         lay.addWidget(t)
         self.pw_inp = QLineEdit()
         self.pw_inp.setPlaceholderText("wi-fi password")
@@ -258,7 +258,7 @@ class ControlWindow(QMainWindow):
                 f"QPushButton {{ background: {theme.bg_hover if on else 'transparent'}; "
                 f"color: {theme.accent if on else theme.fg_muted}; border: none; "
                 f"border-left: 3px solid {theme.accent if on else 'transparent'}; "
-                f"text-align: left; padding-left: 22px; font-size: 13px; }}"
+                f"text-align: left; padding-left: 22px; font-size: 14px; }}"
                 f"QPushButton:hover {{ color: {theme.fg}; }}"
             )
 
@@ -268,13 +268,13 @@ class ControlWindow(QMainWindow):
         l.setContentsMargins(36, 28, 36, 36)
         l.setSpacing(15)
         hdr = QLabel(title)
-        hdr.setStyleSheet(f"color: {theme.fg}; font-size: 32px; font-weight: 200; letter-spacing: -0.8px;")
+        hdr.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 200; letter-spacing: -0.8px;")
         l.addWidget(hdr)
         return w, l
 
     def _cap(self, text: str) -> QLabel:
         l = QLabel(text)
-        l.setStyleSheet(f"color: {theme.accent_text}; font-size: 10px; font-weight: 600; letter-spacing: 0.9px;")
+        l.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px; font-weight: 600; letter-spacing: 0.9px;")
         return l
 
     def _build_appearance(self) -> QWidget:
@@ -324,7 +324,7 @@ class ControlWindow(QMainWindow):
             sb = QPushButton(name)
             sb.setMinimumHeight(40)
             sb.setCursor(Qt.CursorShape.PointingHandCursor)
-            sb.setStyleSheet(f"background: {hex_c}; color: #ffffff; border: {'2px solid #ffffff' if theme.accent_name == name else 'none'}; font-size: 11px;")
+            sb.setStyleSheet(f"background: {hex_c}; color: #ffffff; border: {'2px solid #ffffff' if theme.accent_name == name else 'none'}; font-size: 12px;")
             sb.clicked.connect(lambda _=False, n=name: (sound.play("tick"), setattr(theme, "accent_name", n), theme.save()))
             ag.addWidget(sb, i // 5, i % 5)
         dl.addLayout(ag)
@@ -389,7 +389,7 @@ class ControlWindow(QMainWindow):
         wl.addWidget(wp_scroll, 1)
 
         wp_status = QLabel("")
-        wp_status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 11px;")
+        wp_status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
         wl.addWidget(wp_status)
 
         wp_exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -555,7 +555,7 @@ class ControlWindow(QMainWindow):
         )
         self.vol_lbl = QLabel(f"{vol_pct}%" + (" (muted)" if muted else ""))
         self.vol_lbl.setFixedWidth(96)
-        self.vol_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 16px; font-weight: 300;")
+        self.vol_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 14px; font-weight: 300;")
         btn_mute = MetroButton("unmute" if muted else "mute", primary=muted)
 
         def _set_vol(val: int) -> None:
@@ -690,7 +690,7 @@ class ControlWindow(QMainWindow):
                 cl.setContentsMargins(16, 10, 16, 10)
                 badge = "connected" if active else (f"locked ({sec})" if secured else "open")
                 lbl = QLabel(f"{ssid}\n{sig}% signal  ·  {badge}")
-                lbl.setStyleSheet(f"color: {theme.accent if active else theme.fg}; font-size: 13px; border: none;")
+                lbl.setStyleSheet(f"color: {theme.accent if active else theme.fg}; font-size: 14px; border: none;")
                 cl.addWidget(lbl, 1)
                 if not active:
                     cb = MetroButton("connect", primary=True)
@@ -780,8 +780,8 @@ class ControlWindow(QMainWindow):
             cl = QVBoxLayout(card)
             cl.setContentsMargins(16, 12, 16, 12)
             c_lbl = QLabel(label_txt)
-            c_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-size: 11px; border: none;")
-            val_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 22px; font-weight: 200; border: none;")
+            c_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px; border: none;")
+            val_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 20px; font-weight: 200; border: none;")
             cl.addWidget(c_lbl)
             cl.addWidget(val_lbl)
             stats_row.addWidget(card, 1)
@@ -828,7 +828,7 @@ class ControlWindow(QMainWindow):
             l.addWidget(self._cap("POWER PROFILE"))
             pr = QHBoxLayout()
             p_status = QLabel(f"active: {active_prof}" if active_prof else "")
-            p_status.setStyleSheet(f"color: {theme.accent_text}; font-size: 11px;")
+            p_status.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px;")
             for label, prof in pp_profiles:
                 pb = MetroButton(label, primary=(prof == active_prof))
                 pb.clicked.connect(lambda _=False, cmd=pp_cmd, pf=prof, lbl=label: (
@@ -873,7 +873,7 @@ class ControlWindow(QMainWindow):
         av.setStyleSheet(f"background: {theme.accent}; color: #ffffff; font-size: 28px; font-weight: 300;")
         row.addWidget(av)
         nm = QLabel(f"{getpass.getuser()}\nlocal account · concourse suite")
-        nm.setStyleSheet(f"color: {theme.fg}; font-size: 16px;")
+        nm.setStyleSheet(f"color: {theme.fg}; font-size: 14px;")
         row.addWidget(nm)
         row.addStretch(1)
         l.addLayout(row)
@@ -1021,7 +1021,7 @@ class ControlWindow(QMainWindow):
                 cl = QHBoxLayout(card)
                 cl.setContentsMargins(16, 12, 16, 12)
                 lbl = QLabel(f"{name.lower()}\n{mac}  ·  {'connected' if connected else 'paired'}")
-                lbl.setStyleSheet(f"color: {theme.accent if connected else theme.fg}; font-size: 13px; border: none;")
+                lbl.setStyleSheet(f"color: {theme.accent if connected else theme.fg}; font-size: 14px; border: none;")
                 cl.addWidget(lbl, 1)
                 action_btn = MetroButton("disconnect" if connected else "connect", primary=not connected)
                 if connected:

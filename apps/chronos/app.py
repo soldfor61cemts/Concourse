@@ -407,14 +407,14 @@ class ChronosWindow(QMainWindow):
     def apply_theme(self) -> None:
         self.setStyleSheet(theme.base_qss())
         self.clk_time.setStyleSheet(f"color: {theme.fg}; font-size: 118px; font-weight: 200; letter-spacing: -4px;")
-        self.clk_secs.setStyleSheet(f"color: {theme.accent_text}; font-size: 36px; font-weight: 200; padding-bottom: 18px;")
-        self.clk_date.setStyleSheet(f"color: {theme.fg_muted}; font-size: 22px; font-weight: 200;")
+        self.clk_secs.setStyleSheet(f"color: {theme.accent_text}; font-size: 28px; font-weight: 200; padding-bottom: 18px;")
+        self.clk_date.setStyleSheet(f"color: {theme.fg_muted}; font-size: 20px; font-weight: 200;")
         self.tm_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 108px; font-weight: 200; letter-spacing: -3px;")
         self.sw_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 92px; font-weight: 200; letter-spacing: -2px;")
         self.alarm_status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
         for w in (self.alarm_list, self.sw_list):
             w.setStyleSheet(
-                f"QListWidget {{ background: {theme.bg_elev}; border: 1px solid {theme.border}; color: {theme.fg}; font-size: 18px; font-weight: 200; }}"
+                f"QListWidget {{ background: {theme.bg_elev}; border: 1px solid {theme.border}; color: {theme.fg}; font-size: 20px; font-weight: 200; }}"
                 f"QListWidget::item {{ padding: 14px 18px; border-bottom: 1px solid {theme.border}; }}"
                 f"QListWidget::item:selected {{ background: {theme.accent}; color: #ffffff; }}"
             )

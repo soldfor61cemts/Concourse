@@ -31,15 +31,15 @@ class AboutDialog(QDialog):
         lay.setSpacing(12)
 
         kicker = QLabel("concourse suite")
-        kicker.setStyleSheet(f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 10px; border: none;")
+        kicker.setStyleSheet(f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 12px; border: none;")
         lay.addWidget(kicker)
 
         title = QLabel(app_name)
-        title.setStyleSheet(f"color: {theme.fg}; font-size: 36px; font-weight: 200; letter-spacing: -1px; border: none;")
+        title.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 200; letter-spacing: -1px; border: none;")
         lay.addWidget(title)
 
         ver = QLabel(f"version {version}")
-        ver.setStyleSheet(f"color: {theme.fg_dim}; font-family: 'JetBrains Mono', monospace; font-size: 11px; border: none;")
+        ver.setStyleSheet(f"color: {theme.fg_dim}; font-family: 'JetBrains Mono', monospace; font-size: 12px; border: none;")
         lay.addWidget(ver)
 
         line = QWidget()
@@ -49,7 +49,7 @@ class AboutDialog(QDialog):
 
         desc = QLabel(description)
         desc.setWordWrap(True)
-        desc.setStyleSheet(f"color: {theme.fg_muted}; font-size: 13px; border: none;")
+        desc.setStyleSheet(f"color: {theme.fg_muted}; font-size: 14px; border: none;")
         lay.addWidget(desc)
 
         lay.addSpacing(8)
@@ -317,14 +317,14 @@ class AppHeader(QWidget):
             f"QPushButton:hover {{ color: {theme.accent_text}; }}"
         )
         self.subtitle_lbl.setStyleSheet(
-            f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 11px; border: none; background: transparent;"
+            f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 12px; border: none; background: transparent;"
         )
         self.btn_min.setStyleSheet(
-            f"QPushButton {{ background: transparent; color: {theme.fg_muted}; border: none; font-size: 15px; padding: 0px; }}"
+            f"QPushButton {{ background: transparent; color: {theme.fg_muted}; border: none; font-size: 14px; padding: 0px; }}"
             f"QPushButton:hover {{ background: {theme.bg_hover}; color: {theme.fg}; }}"
         )
         self.btn_close.setStyleSheet(
-            f"QPushButton {{ background: transparent; color: {theme.fg_muted}; border: none; font-size: 15px; padding: 0px; }}"
+            f"QPushButton {{ background: transparent; color: {theme.fg_muted}; border: none; font-size: 14px; padding: 0px; }}"
             f"QPushButton:hover {{ background: #e51400; color: #ffffff; }}"
         )
         self.update()
@@ -385,7 +385,7 @@ class _PushSideDrawer(QWidget):
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.setStyleSheet(
             f"QPushButton {{ background: transparent; color: {theme.accent if accent else theme.fg}; "
-            f"border: none; text-align: left; padding: 0px 24px; font-size: 18px; font-weight: 300; }}"
+            f"border: none; text-align: left; padding: 0px 24px; font-size: 20px; font-weight: 300; }}"
             f"QPushButton:hover {{ background: {theme.accent}; color: #ffffff; }}"
         )
         b.clicked.connect(lambda _=False, cb=callback: (sound.play("press"), self.close_drawer(), cb()))

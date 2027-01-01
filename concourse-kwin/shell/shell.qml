@@ -600,7 +600,7 @@ ShellRoot {
                     text: "authentication required"
                     color: Theme.fg
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 24
+                    font.pixelSize: 20
                     font.weight: Font.ExtraLight
                 }
                 Text {
@@ -609,7 +609,7 @@ ShellRoot {
                     text: polkitAgent.flow ? (polkitAgent.flow.message || polkitAgent.flow.actionId || "") : ""
                     color: Theme.fgMuted
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                 }
                 Text {
                     visible: polkitAgent.flow && polkitAgent.flow.supplementaryMessage && polkitAgent.flow.supplementaryMessage.length > 0
@@ -910,7 +910,7 @@ ShellRoot {
                         text: shellRoot.localUser.charAt(0).toUpperCase()
                         color: "#ffffff"
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                         font.weight: Font.Medium
                     }
                     MouseArea {
@@ -949,7 +949,7 @@ ShellRoot {
                           : shellRoot.localUser
                     color: shellRoot.notifications.length > 0 ? Theme.cAmber : Theme.fg
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                 }
             }
 
@@ -1009,7 +1009,7 @@ ShellRoot {
                             text: "0" + modelData
                             color: compositor.activeWorkspace === modelData ? "#ffffff" : Theme.fgDim
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                             font.weight: compositor.activeWorkspace === modelData ? Font.DemiBold : Font.Normal
                         }
                         MouseArea {
@@ -1048,7 +1048,7 @@ ShellRoot {
                     }
                     color: shellRoot.splitMode ? Theme.accent : Theme.fgDim
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     elide: Text.ElideRight
                 }
 
@@ -1458,7 +1458,7 @@ ShellRoot {
                         text: "search ↗"
                         color: greetMa.containsMouse ? Theme.accentText : Theme.fgDim
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
@@ -1527,7 +1527,7 @@ ShellRoot {
                                         text: "built-in terminal · zero flicker"
                                         color: Theme.fgMuted
                                         font.family: Theme.fontMono
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
                                     }
                                 }
                             }
@@ -1543,8 +1543,8 @@ ShellRoot {
                                     }
                                     Column {
                                         spacing: 2
-                                        Text { text: "open tasks"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 10 }
-                                        Text { text: String(compositor.openWindows.length); color: Theme.accentText; font.family: Theme.fontDisplay; font.pixelSize: 48; font.weight: Font.ExtraLight }
+                                        Text { text: "open tasks"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                        Text { text: String(compositor.openWindows.length); color: Theme.accentText; font.family: Theme.fontDisplay; font.pixelSize: 64; font.weight: Font.ExtraLight }
                                     }
                                 }
                                 LiveTile {
@@ -1599,14 +1599,14 @@ ShellRoot {
                                             text: "cpu · ram " + sysMon.ramPercent + "%"
                                             color: "#ddffffff"
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 11
+                                            font.pixelSize: 12
                                         }
                                         Item { Layout.fillWidth: true }
                                         Text {
                                             text: sysMon.cpuPercent + "%"
                                             color: "#ffffff"
                                             font.family: Theme.fontDisplay
-                                            font.pixelSize: 32
+                                            font.pixelSize: 28
                                             font.weight: Font.ExtraLight
                                         }
                                     }
@@ -1681,8 +1681,8 @@ ShellRoot {
                                 useBorder: true
                                 Column {
                                     spacing: 2
-                                    Text { text: shellRoot.dateStr; color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 11 }
-                                    Text { text: shellRoot.timeStr; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 56; font.weight: Font.ExtraLight }
+                                    Text { text: shellRoot.dateStr; color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                    Text { text: shellRoot.timeStr; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 64; font.weight: Font.ExtraLight }
                                 }
                             }
                             Row {
@@ -1828,7 +1828,7 @@ ShellRoot {
                                 onClicked: shellRoot.searchOpen = true
                                 Column {
                                     spacing: 4
-                                    Text { text: "universal search"; color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 11 }
+                                    Text { text: "universal search"; color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 12 }
                                     Text { text: "apps · files · math"; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 28; font.weight: Font.ExtraLight }
                                 }
                             }
@@ -1951,7 +1951,7 @@ ShellRoot {
                     text: shellRoot.localUser.charAt(0).toUpperCase()
                     color: "#ffffff"
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 18
+                    font.pixelSize: 20
                     font.weight: Font.Light
                 }
                 MouseArea {
@@ -2014,7 +2014,7 @@ ShellRoot {
                     text: modelData.label
                     color: blMa.containsMouse ? Theme.accentText : Theme.fgMuted
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     MouseArea {
                         id: blMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
@@ -2086,7 +2086,7 @@ ShellRoot {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10
                                 text: modelData.label; color: pmiMa.containsMouse ? "#ffffff" : Theme.fg
-                                font.family: Theme.fontMono; font.pixelSize: 11
+                                font.family: Theme.fontMono; font.pixelSize: 12
                             }
                             MouseArea {
                                 id: pmiMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -2247,7 +2247,7 @@ ShellRoot {
                     width: 44; height: 44
                     color: "transparent"
                     border.width: 2; border.color: Theme.fg
-                    Text { anchors.centerIn: parent; text: "←"; color: Theme.fg; font.pixelSize: 22 }
+                    Text { anchors.centerIn: parent; text: "←"; color: Theme.fg; font.pixelSize: 20 }
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
@@ -2263,7 +2263,7 @@ ShellRoot {
                     text: "apps"
                     color: Theme.fg
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 56
+                    font.pixelSize: 64
                     font.weight: Font.ExtraLight
                 }
 
@@ -2335,7 +2335,7 @@ ShellRoot {
                                 text: (modelData.name || "?").charAt(0).toUpperCase()
                                 color: "#ffffff"
                                 font.family: Theme.fontDisplay
-                                font.pixelSize: 18
+                                font.pixelSize: 20
                                 font.weight: Font.Light
                             }
                         }
@@ -2345,7 +2345,7 @@ ShellRoot {
                             text: (modelData.name || "").toLowerCase()
                             color: Theme.fg
                             font.family: Theme.fontUi
-                            font.pixelSize: 15
+                            font.pixelSize: 14
                             font.weight: Font.Light
                             elide: Text.ElideRight
                             width: 180
@@ -2406,7 +2406,7 @@ ShellRoot {
                 Layout.leftMargin: 12
                 spacing: 4
                 Text { text: shellRoot.timeStr; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 28; font.weight: Font.ExtraLight }
-                Text { text: shellRoot.dateStr; color: "#999999"; font.family: Theme.fontMono; font.pixelSize: 9; wrapMode: Text.WordWrap; width: 82 }
+                Text { text: shellRoot.dateStr; color: "#999999"; font.family: Theme.fontMono; font.pixelSize: 12; wrapMode: Text.WordWrap; width: 82 }
             }
 
             Item { Layout.fillHeight: true }
@@ -2428,7 +2428,7 @@ ShellRoot {
                         anchors.centerIn: parent
                         spacing: 4
                         Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.glyph; color: "#ffffff"; font.pixelSize: 20 }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; color: "#e6e6e6"; font.family: Theme.fontMono; font.pixelSize: 10 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; color: "#e6e6e6"; font.family: Theme.fontMono; font.pixelSize: 12 }
                     }
                     MouseArea {
                         id: cMa
@@ -2541,12 +2541,12 @@ ShellRoot {
                 spacing: 12
                 Rectangle {
                     width: 44; height: 44; color: Theme.accent
-                    Text { anchors.centerIn: parent; text: shellRoot.localUser.charAt(0).toUpperCase(); color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 22; font.weight: Font.Light }
+                    Text { anchors.centerIn: parent; text: shellRoot.localUser.charAt(0).toUpperCase(); color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 20; font.weight: Font.Light }
                 }
                 Column {
                     Layout.fillWidth: true
                     Text { text: shellRoot.localUser; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 20; font.weight: Font.Light }
-                    Text { text: "concourse session"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 10 }
+                    Text { text: "concourse session"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 12 }
                 }
                 Rectangle {
                     width: 28; height: 28; color: "transparent"; border.width: 1; border.color: Theme.borderStrong
@@ -2560,17 +2560,17 @@ ShellRoot {
             // Notifications section
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "notifications (" + shellRoot.notifications.length + ")"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 10 }
+                Text { text: "notifications (" + shellRoot.notifications.length + ")"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 12 }
                 Item { Layout.fillWidth: true }
                 Text {
                     text: "test"
-                    color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 10
+                    color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 12
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: shellRoot.pushNotif("test alert", "concourse notification chime") }
                 }
                 Text {
                     visible: shellRoot.notifications.length > 0
                     text: "clear"
-                    color: Theme.fgDim; font.family: Theme.fontMono; font.pixelSize: 10
+                    color: Theme.fgDim; font.family: Theme.fontMono; font.pixelSize: 12
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { SoundEngine.play("tick"); shellRoot.notifications = []; } }
                 }
             }
@@ -2591,9 +2591,9 @@ ShellRoot {
                         RowLayout {
                             width: parent.width
                             Text { text: modelData.title; color: Theme.fg; font.pixelSize: 12; font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideRight }
-                            Text { text: modelData.time; color: Theme.fgDim; font.family: Theme.fontMono; font.pixelSize: 9 }
+                            Text { text: modelData.time; color: Theme.fgDim; font.family: Theme.fontMono; font.pixelSize: 12 }
                         }
-                        Text { text: modelData.body; color: Theme.fgMuted; font.pixelSize: 11; elide: Text.ElideRight; width: parent.width }
+                        Text { text: modelData.body; color: Theme.fgMuted; font.pixelSize: 12; elide: Text.ElideRight; width: parent.width }
                     }
                 }
             }
@@ -2601,7 +2601,7 @@ ShellRoot {
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
             // Power Options
-            Text { text: "power & session"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 10 }
+            Text { text: "power & session"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 12 }
             Grid {
                 columns: 2
                 spacing: 6
@@ -2618,7 +2618,7 @@ ShellRoot {
                         width: 136; height: 34
                         color: pwMa.containsMouse ? (modelData.id === "shutdown" ? Theme.cCrimson : Theme.accent) : Theme.tileNeutral
                         border.width: 1; border.color: Theme.border
-                        Text { anchors.centerIn: parent; text: modelData.label; color: pwMa.containsMouse ? "#ffffff" : Theme.fg; font.family: Theme.fontMono; font.pixelSize: 10 }
+                        Text { anchors.centerIn: parent; text: modelData.label; color: pwMa.containsMouse ? "#ffffff" : Theme.fg; font.family: Theme.fontMono; font.pixelSize: 12 }
                         MouseArea {
                             id: pwMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
@@ -2812,7 +2812,7 @@ ShellRoot {
                 text: shellRoot.dateStr
                 color: "#d8ffffff"
                 font.family: Theme.fontDisplay
-                font.pixelSize: 22
+                font.pixelSize: 20
                 font.weight: Font.Light
             }
         }
@@ -2864,7 +2864,7 @@ ShellRoot {
                     text: "desktop"
                     color: Theme.fg
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 56
+                    font.pixelSize: 64
                     font.weight: Font.ExtraLight
                     font.letterSpacing: -2.0
                 }
@@ -2872,7 +2872,7 @@ ShellRoot {
                     visible: desktopOverlay.editMode
                     width: 82; height: 28
                     color: Theme.accentText
-                    Text { anchors.centerIn: parent; text: "done"; color: "#ffffff"; font.family: Theme.fontMono; font.pixelSize: 10 }
+                    Text { anchors.centerIn: parent; text: "done"; color: "#ffffff"; font.family: Theme.fontMono; font.pixelSize: 12 }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { SoundEngine.play("toggle"); desktopOverlay.editMode = false; } }
                 }
             }
@@ -2880,7 +2880,7 @@ ShellRoot {
                 text: "home / desktop  ·  " + desktopOverlay.desktopItems.length + " items" + (desktopOverlay.editMode ? "  ·  drag tiles to move or resize" : "  ·  hold tile to edit")
                 color: desktopOverlay.editMode ? Theme.accentText : Theme.fgMuted
                 font.family: Theme.fontMono
-                font.pixelSize: 10
+                font.pixelSize: 12
             }
         }
 
@@ -2909,7 +2909,7 @@ ShellRoot {
                         anchors.right: parent.right; anchors.rightMargin: 12
                         spacing: 3
                         Text { text: modelData.name; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Light; elide: Text.ElideRight; width: parent.width }
-                        Text { text: modelData.isDir ? "folder" : (modelData.isDesktop ? "app shortcut" : "file"); color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 9 }
+                        Text { text: modelData.isDir ? "folder" : (modelData.isDesktop ? "app shortcut" : "file"); color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 12 }
                     }
                     MouseArea {
                         id: diMa
@@ -2969,7 +2969,7 @@ ShellRoot {
                     Column {
                         anchors.centerIn: parent
                         spacing: 6
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.glyph; color: "#ffffff"; font.pixelSize: 24 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.glyph; color: "#ffffff"; font.pixelSize: 20 }
                         Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; color: "#eeffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12; font.weight: Font.Light }
                     }
 
@@ -3047,7 +3047,7 @@ ShellRoot {
                         anchors.bottom: parent.bottom
                         width: 18; height: 18
                         color: rszMa.containsMouse ? Theme.accent : "#cc000000"
-                        Text { anchors.centerIn: parent; text: "◢"; color: "#ffffff"; font.pixelSize: 10 }
+                        Text { anchors.centerIn: parent; text: "◢"; color: "#ffffff"; font.pixelSize: 12 }
                         MouseArea {
                             id: rszMa
                             anchors.fill: parent
@@ -3209,7 +3209,7 @@ ShellRoot {
                     text: shellRoot.splashTitle
                     color: "#eeffffff"
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 42
+                    font.pixelSize: 28
                     font.weight: Font.ExtraLight
                     font.letterSpacing: -1.5
                 }

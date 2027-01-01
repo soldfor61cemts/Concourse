@@ -220,7 +220,7 @@ PanelWindow {
                                 text: modelData.label
                                 color: rowMa.containsMouse ? "#ffffff" : Theme.fg
                                 font.family: Theme.fontDisplay
-                                font.pixelSize: 18
+                                font.pixelSize: 20
                                 font.weight: Font.Light
                             }
                             MouseArea {
@@ -271,7 +271,7 @@ PanelWindow {
                                 text: modelData.label
                                 color: wMa.containsMouse ? "#ffffff" : Theme.fg
                                 font.family: Theme.fontDisplay
-                                font.pixelSize: 18
+                                font.pixelSize: 20
                                 font.weight: Font.Light
                             }
                             MouseArea {
@@ -322,7 +322,7 @@ PanelWindow {
                     text: "about"
                     color: aboutMa.containsMouse ? "#ffffff" : Theme.fg
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 18
+                    font.pixelSize: 20
                     font.weight: Font.Light
                 }
                 MouseArea {

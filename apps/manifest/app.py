@@ -47,7 +47,7 @@ class UnsavedChangesDialog(QDialog):
 
         msg = QLabel(f"save changes to {filename} before continuing?")
         msg.setWordWrap(True)
-        msg.setStyleSheet(f"color: {theme.fg_muted}; font-size: 13px; border: none;")
+        msg.setStyleSheet(f"color: {theme.fg_muted}; font-size: 14px; border: none;")
         lay.addWidget(msg)
 
         br = QHBoxLayout()
@@ -247,13 +247,13 @@ class ManifestWindow(QMainWindow):
         self.setStyleSheet(theme.base_qss())
         self.editor.setStyleSheet(
             f"QPlainTextEdit {{ background: {theme.bg}; color: {theme.fg}; border: none; "
-            f"padding: 24px 32px; font-family: 'JetBrains Mono', monospace; font-size: 13px; }}"
+            f"padding: 24px 32px; font-family: 'JetBrains Mono', monospace; font-size: 14px; }}"
         )
         self.footer.setStyleSheet(
             f"background: {theme.bg_elev}; border-top: 1px solid {theme.border};"
         )
-        self.stats_lbl.setStyleSheet(f"color: {theme.fg_dim}; font-family: 'JetBrains Mono', monospace; font-size: 10px;")
-        self.status_lbl.setStyleSheet(f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 10px;")
+        self.stats_lbl.setStyleSheet(f"color: {theme.fg_dim}; font-family: 'JetBrains Mono', monospace; font-size: 12px;")
+        self.status_lbl.setStyleSheet(f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 12px;")
 
 
 def main() -> int:

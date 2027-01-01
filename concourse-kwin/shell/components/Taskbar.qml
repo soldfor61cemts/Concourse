@@ -834,7 +834,7 @@ Item {
                         text: "apps"
                         color: "#ffffff"
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                         font.weight: root.activePanel === "tasks" ? Font.Normal : Font.Light
                     }
                     MouseArea {
@@ -856,7 +856,7 @@ Item {
                         text: "deck"
                         color: deckBtnMa.containsMouse ? "#ffffff" : "#999999"
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                         font.weight: Font.Light
                     }
                     MouseArea {
@@ -900,7 +900,7 @@ Item {
                                     text: modelData.name + (modelData.winCount > 1 ? (" · " + modelData.winCount) : "")
                                     color: modelData.focused ? "#ffffff" : (modelData.running ? "#e0e0e0" : "#888888")
                                     font.family: Theme.fontDisplay
-                                    font.pixelSize: 13
+                                    font.pixelSize: 14
                                     font.weight: modelData.focused ? Font.Normal : Font.Light
                                     elide: Text.ElideRight
                                     horizontalAlignment: Text.AlignHCenter
@@ -1007,13 +1007,13 @@ Item {
                             text: root.airplaneMode ? "✈" : (root.wifiOn ? "wifi" : "off")
                             color: root.activePanel === "quick" ? "#ffffff" : "#bbbbbb"
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                         }
                         Text {
                             text: (root.muted || root.volumePct === 0) ? "mute" : (root.volumePct + "%")
                             color: root.activePanel === "quick" ? "#ffffff" : "#bbbbbb"
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                         }
                         // Crisp Metro battery bar glyph (hidden cleanly on desktops with no battery)
                         Row {
@@ -1039,7 +1039,7 @@ Item {
                             text: (root.onAcPower ? "+" : "") + root.batteryPct + "%"
                             color: root.activePanel === "quick" ? "#ffffff" : "#cccccc"
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                         }
                     }
                     MouseArea {
@@ -1068,7 +1068,7 @@ Item {
                             text: root.timeStr
                             color: "#ffffff"
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                             font.weight: Font.Normal
                         }
                         Text {
@@ -1076,7 +1076,7 @@ Item {
                             text: root.dateStr
                             color: root.activePanel === "center" ? "#ffffff" : "#888888"
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                         }
                     }
                     MouseArea {
@@ -1102,7 +1102,7 @@ Item {
                             text: String(root.notifications.length)
                             color: root.activePanel === "center" ? Theme.accent : "#ffffff"
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                         }
                     }
                     MouseArea {
@@ -1270,7 +1270,7 @@ Item {
                         verticalAlignment: TextInput.AlignVCenter
                         color: "#ffffff"
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                         Keys.onEscapePressed: root.activePanel = ""
                         Text {
                             visible: parent.text.length === 0
@@ -1278,7 +1278,7 @@ Item {
                             text: "type to filter apps…"
                             color: "#777777"
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                         }
                     }
                 }
@@ -1311,7 +1311,7 @@ Item {
                                     text: modelData.title
                                     color: "#888888"
                                     font.family: Theme.fontMono
-                                    font.pixelSize: 10
+                                    font.pixelSize: 12
                                 }
 
                                 Repeater {
@@ -1352,7 +1352,7 @@ Item {
                                                     text: modelData.desc + (modelData.running ? " · running" : "")
                                                     color: "#777777"
                                                     font.family: Theme.fontMono
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 12
                                                 }
                                             }
 
@@ -1366,7 +1366,7 @@ Item {
                                                     text: modelData.pinned ? "unpin" : "pin"
                                                     color: modelData.pinned || pinMa.containsMouse ? "#ffffff" : "#888888"
                                                     font.family: Theme.fontMono
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 12
                                                 }
                                                 MouseArea {
                                                     id: pinMa
@@ -1387,7 +1387,7 @@ Item {
                                                     anchors.centerIn: parent
                                                     text: "×"
                                                     color: clsMa.containsMouse ? "#ffffff" : "#888888"
-                                                    font.pixelSize: 16
+                                                    font.pixelSize: 14
                                                 }
                                                 MouseArea {
                                                     id: clsMa
@@ -1479,9 +1479,9 @@ Item {
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 10
-                                Text { text: modelData.glyph; color: "#ffffff"; font.pixelSize: 16 }
+                                Text { text: modelData.glyph; color: "#ffffff"; font.pixelSize: 14 }
                                 Item { Layout.fillHeight: true }
-                                Text { text: modelData.label; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { text: modelData.label; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
                             }
                             MouseArea {
                                 id: tMa
@@ -1503,7 +1503,7 @@ Item {
                         text: root.muted ? "mute" : "vol"
                         color: root.muted ? Theme.cCrimson : "#bbbbbb"
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMute() }
                     }
                     Rectangle {
@@ -1538,7 +1538,7 @@ Item {
                         text: String(root.volumePct)
                         color: "#ffffff"
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                     }
                 }
 
@@ -1551,7 +1551,7 @@ Item {
                         text: "bri"
                         color: "#bbbbbb"
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                     }
                     Rectangle {
                         id: briTrack
@@ -1585,7 +1585,7 @@ Item {
                         text: String(root.brightnessPct)
                         color: "#ffffff"
                         font.family: Theme.fontMono
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                     }
                 }
 
@@ -1620,23 +1620,23 @@ Item {
                                 text: (mprisBox.activePlayer && mprisBox.activePlayer.trackArtist) ? mprisBox.activePlayer.trackArtist : ((mprisBox.activePlayer && mprisBox.activePlayer.identity) || "")
                                 color: "#888888"
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 elide: Text.ElideRight
                             }
                         }
                         Rectangle {
                             width: 30; height: 28; color: "#222222"
-                            Text { anchors.centerIn: parent; text: "‹"; color: "#ffffff"; font.pixelSize: 16 }
+                            Text { anchors.centerIn: parent; text: "‹"; color: "#ffffff"; font.pixelSize: 14 }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (mprisBox.activePlayer && mprisBox.activePlayer.canGoPrevious) mprisBox.activePlayer.previous(); } }
                         }
                         Rectangle {
                             width: 34; height: 28; color: Theme.accent
-                            Text { anchors.centerIn: parent; text: (mprisBox.activePlayer && mprisBox.activePlayer.isPlaying) ? "❚❚" : "▶"; color: "#ffffff"; font.pixelSize: 11 }
+                            Text { anchors.centerIn: parent; text: (mprisBox.activePlayer && mprisBox.activePlayer.isPlaying) ? "❚❚" : "▶"; color: "#ffffff"; font.pixelSize: 12 }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (mprisBox.activePlayer && mprisBox.activePlayer.canTogglePlaying) mprisBox.activePlayer.togglePlaying(); } }
                         }
                         Rectangle {
                             width: 30; height: 28; color: "#222222"
-                            Text { anchors.centerIn: parent; text: "›"; color: "#ffffff"; font.pixelSize: 16 }
+                            Text { anchors.centerIn: parent; text: "›"; color: "#ffffff"; font.pixelSize: 14 }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (mprisBox.activePlayer && mprisBox.activePlayer.canGoNext) mprisBox.activePlayer.next(); } }
                         }
                     }
@@ -1652,7 +1652,7 @@ Item {
                         text: "app mixer"
                         color: "#888888"
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                     }
                     Repeater {
                         model: root.appAudioStreams
@@ -1664,7 +1664,7 @@ Item {
                                 text: modelData.muted ? ("✕ " + modelData.app) : modelData.app
                                 color: modelData.muted ? Theme.cCrimson : "#dddddd"
                                 font.family: Theme.fontDisplay
-                                font.pixelSize: 11
+                                font.pixelSize: 12
                                 elide: Text.ElideRight
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleStreamMute(modelData.id) }
                             }
@@ -1699,7 +1699,7 @@ Item {
                                 text: modelData.vol + "%"
                                 color: "#aaaaaa"
                                 font.family: Theme.fontMono
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                             }
                         }
                     }
@@ -1712,14 +1712,14 @@ Item {
                         text: root.hasBattery ? ("battery " + root.batteryPct + "% · " + (root.charging ? "charging" : (root.onAcPower ? "plugged in" : "on battery"))) : "ac power"
                         color: "#888888"
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: root.airplaneMode ? "airplane mode" : (root.wifiOn ? "online" : "offline")
                         color: "#888888"
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                     }
                 }
             }
@@ -1751,7 +1751,7 @@ Item {
                     text: root.monthStr
                     color: "#ffffff"
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 26
+                    font.pixelSize: 28
                     font.weight: Font.ExtraLight
                 }
 
@@ -1769,7 +1769,7 @@ Item {
                             text: modelData
                             color: "#777777"
                             font.family: Theme.fontMono
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                         }
                     }
                     Repeater {
@@ -1796,7 +1796,7 @@ Item {
                         text: "notifications"
                         color: "#888888"
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                     }
                     Item { Layout.fillWidth: true }
                     Text {
@@ -1804,7 +1804,7 @@ Item {
                         text: "clear all"
                         color: clrMa.containsMouse ? Theme.accentText : "#999999"
                         font.family: Theme.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                         MouseArea { id: clrMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clearNotifications() }
                     }
                 }
@@ -1823,7 +1823,7 @@ Item {
                             text: "nothing new"
                             color: "#666666"
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                         }
                         Repeater {
                             model: root.notifications
@@ -1837,7 +1837,7 @@ Item {
                                     x: 12; y: 10
                                     width: parent.width - 40
                                     spacing: 2
-                                    Text { text: modelData.title || "notification"; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Normal; elide: Text.ElideRight; width: parent.width }
+                                    Text { text: modelData.title || "notification"; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Normal; elide: Text.ElideRight; width: parent.width }
                                     Text { text: modelData.body || ""; color: "#aaaaaa"; font.family: Theme.fontDisplay; font.pixelSize: 12; wrapMode: Text.Wrap; width: parent.width }
                                 }
                                 Text {
@@ -1847,7 +1847,7 @@ Item {
                                     anchors.rightMargin: 10
                                     text: "×"
                                     color: "#888888"
-                                    font.pixelSize: 15
+                                    font.pixelSize: 14
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.dismissNotification(index) }
                                 }
                             }
@@ -1903,7 +1903,7 @@ Item {
                         anchors.rightMargin: 12
                         text: "×"
                         color: "#ffffff"
-                        font.pixelSize: 16
+                        font.pixelSize: 14
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.removeToast(modelData.id) }
                     }
                     MouseArea {
@@ -1949,7 +1949,7 @@ Item {
                 text: (root.osdIcon === "air" ? "✈  " : "") + root.osdFlag
                 color: "#ffffff"
                 font.family: Theme.fontDisplay
-                font.pixelSize: 13
+                font.pixelSize: 14
             }
 
             // Vertical bar OSD (volume / brightness)
@@ -1961,7 +1961,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.osdIcon === "sun" ? "☀" : (root.osdIcon === "mute" ? "✕" : "♪")
                     color: "#ffffff"
-                    font.pixelSize: 18
+                    font.pixelSize: 20
                 }
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -1980,7 +1980,7 @@ Item {
                     text: String(root.osdValue)
                     color: "#ffffff"
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 18
+                    font.pixelSize: 20
                     font.weight: Font.ExtraLight
                 }
             }

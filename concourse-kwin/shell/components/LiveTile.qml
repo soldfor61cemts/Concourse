@@ -180,7 +180,7 @@ Item {
                 text: root.flipText
                 color: root.textColor
                 font.family: Theme.fontDisplay
-                font.pixelSize: 22
+                font.pixelSize: 20
                 font.weight: Font.ExtraLight
                 elide: Text.ElideRight
                 width: parent.width
@@ -192,7 +192,7 @@ Item {
                 text: root.flipSub
                 color: "#ccffffff"
                 font.family: Theme.fontMono
-                font.pixelSize: 10
+                font.pixelSize: 12
                 elide: Text.ElideRight
             }
         }
@@ -229,7 +229,7 @@ Item {
             text: root.badge
             color: root.textColor
             font.family: Theme.fontDisplay
-            font.pixelSize: 22
+            font.pixelSize: 20
             font.weight: Font.Light
         }
 

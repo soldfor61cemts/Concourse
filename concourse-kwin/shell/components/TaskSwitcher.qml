@@ -452,7 +452,7 @@ PanelWindow {
                 text: "panorama"
                 color: Theme.isDark ? "#ffffff" : "#111111"
                 font.family: Theme.fontDisplay
-                font.pixelSize: 56
+                font.pixelSize: 64
                 font.weight: Font.ExtraLight
                 font.letterSpacing: -1.6
             }
@@ -462,7 +462,7 @@ PanelWindow {
                 text: root.combinedTasks.length + (root.combinedTasks.length === 1 ? " window" : " windows")
                 color: Theme.accent
                 font.family: Theme.fontMono
-                font.pixelSize: 11
+                font.pixelSize: 12
             }
         }
 
@@ -475,7 +475,7 @@ PanelWindow {
             text: "1/2/3 split  ·  del close  ·  m min  ·  drag ←→ reorder  ·  ↓ pin  ·  enter apply"
             color: "#8aa096"
             font.family: Theme.fontMono
-            font.pixelSize: 10
+            font.pixelSize: 12
         }
 
         // Wheel anywhere on Panorama scrolls smoothly (clamped strictly flush to last card!) and snaps to clean detents
@@ -502,7 +502,7 @@ PanelWindow {
             text: "no running windows or apps — open one from the deck."
             color: "#8aa096"
             font.family: Theme.fontUi
-            font.pixelSize: 18
+            font.pixelSize: 20
             font.weight: Font.Light
         }
 
@@ -588,7 +588,7 @@ PanelWindow {
                     text: modelData.title.toLowerCase()
                     color: panoCard.isFoc ? (Theme.isDark ? "#ffffff" : "#111111") : (Theme.isDark ? "#9ab0a5" : "#556660")
                     font.family: Theme.fontDisplay
-                    font.pixelSize: 38
+                    font.pixelSize: 28
                     font.weight: Font.ExtraLight
                     font.letterSpacing: -1.0
                     elide: Text.ElideRight
@@ -604,7 +604,7 @@ PanelWindow {
                              : ("visible: " + panoCard.share.pct + "%  ·  " + panoCard.width + "×" + panoCard.height))
                     color: modelData.minimized ? Theme.cAmber : (panoCard.isFoc ? Theme.accent : "#5f7068")
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                 }
 
                 // Top-right minimize (–) and close (×) buttons (explicit z: 50 so ALWAYS clickable!)
@@ -617,7 +617,7 @@ PanelWindow {
                         visible: !modelData.isBuiltin && !modelData.minimized
                         width: 40; height: 32
                         color: minMa.containsMouse ? "#283831" : "transparent"
-                        Text { anchors.centerIn: parent; text: "–"; color: minMa.containsMouse ? "#ffffff" : "#8aa096"; font.pixelSize: 15 }
+                        Text { anchors.centerIn: parent; text: "–"; color: minMa.containsMouse ? "#ffffff" : "#8aa096"; font.pixelSize: 14 }
                         MouseArea {
                             id: minMa
                             anchors.fill: parent
@@ -632,7 +632,7 @@ PanelWindow {
                     Rectangle {
                         width: 40; height: 32
                         color: closeMa.containsMouse ? Theme.cCrimson : "transparent"
-                        Text { anchors.centerIn: parent; text: "×"; color: closeMa.containsMouse ? "#ffffff" : "#8aa096"; font.pixelSize: 16 }
+                        Text { anchors.centerIn: parent; text: "×"; color: closeMa.containsMouse ? "#ffffff" : "#8aa096"; font.pixelSize: 14 }
                         MouseArea {
                             id: closeMa
                             anchors.fill: parent
@@ -657,7 +657,7 @@ PanelWindow {
                     text: "apply split ↗"
                     color: snapMa.containsMouse ? Theme.accent : "#5f7068"
                     font.family: Theme.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                     MouseArea {
                         id: snapMa
                         anchors.fill: parent
@@ -821,7 +821,7 @@ PanelWindow {
                 text: root.overPinZone ? ("release to pin '" + root.dragTitle.toLowerCase() + "' to dock") : "↓  drag here to pin to dock"
                 color: "#ffffff"
                 font.family: Theme.fontDisplay
-                font.pixelSize: 22
+                font.pixelSize: 20
                 font.weight: Font.Light
                 font.letterSpacing: -0.5
             }

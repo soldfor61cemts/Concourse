@@ -239,7 +239,7 @@ class TunnelTheme:
             color: {self.fg_muted};
             border: none;
             font-family: "Open Sans", sans-serif;
-            font-size: 15px;
+            font-size: 14px;
             padding: 0px;
             min-width: 44px;
             min-height: 34px;
@@ -262,7 +262,7 @@ class TunnelTheme:
             border: none;
             color: {self.fg};
             font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
-            font-size: 18px;
+            font-size: 20px;
             font-weight: 300;
             padding: 0px 24px;
             min-height: 48px;
@@ -287,7 +287,7 @@ class TunnelTheme:
         }}
         #suggestHint {{
             color: {self.fg_muted};
-            font-size: 10px;
+            font-size: 12px;
         }}
         .tabItem {{
             background: transparent;
@@ -328,7 +328,7 @@ class TunnelTheme:
             background: transparent;
             border: none;
             color: {self.fg_dim};
-            font-size: 13px;
+            font-size: 14px;
             padding: 0px 8px;
             min-width: 22px;
             min-height: 22px;
@@ -371,7 +371,7 @@ class TunnelTheme:
             background: transparent;
             color: {self.fg};
             font-family: "Open Sans", sans-serif;
-            font-size: 13px;
+            font-size: 14px;
             padding: 8px 20px;
         }}
         menuitem:hover {{
@@ -390,24 +390,24 @@ class TunnelTheme:
         #aboutKicker {{
             color: {self.accent};
             font-family: "Noto Sans Mono", monospace;
-            font-size: 10px;
+            font-size: 12px;
         }}
         #aboutTitle {{
             color: {self.fg};
             font-family: "Open Sans", sans-serif;
-            font-size: 36px;
+            font-size: 28px;
             font-weight: 300;
             letter-spacing: -1px;
         }}
         #aboutVer {{
             color: {self.fg_dim};
             font-family: "Noto Sans Mono", monospace;
-            font-size: 11px;
+            font-size: 12px;
         }}
         #aboutDesc {{
             color: {self.fg_muted};
             font-family: "Open Sans", sans-serif;
-            font-size: 13px;
+            font-size: 14px;
         }}
         """
 
