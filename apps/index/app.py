@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import configparser
 import datetime
+import errno
 import os
 import shlex
 import shutil
@@ -26,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
@@ -552,6 +553,155 @@ class _EntryCard(QWidget):
         super().mouseDoubleClickEvent(event)
 
 
+def _measure_size(path: Path) -> int:
+    try:
+        if path.is_symlink() or path.is_file():
+            return path.lstat().st_size if path.is_symlink() else path.stat().st_size
+        total = 0
+        for root, dirs, files in os.walk(path, followlinks=False):
+            for fn in files:
+                fp = Path(root) / fn
+                try:
+                    if not fp.is_symlink():
+                        total += fp.stat().st_size
+                except OSError:
+                    pass
+        return total
+    except OSError:
+        return 0
+
+
+class _FileOpWorker(QThread):
+    """Background copy/move worker with byte progress and cooperative cancel."""
+
+    progress = pyqtSignal(int, int, str)  # done_bytes, total_bytes, current_name
+    finished_ok = pyqtSignal(str, str)  # mode, dest_path
+    cancelled = pyqtSignal(str)  # mode
+    failed = pyqtSignal(str, str)  # mode, error_msg
+
+    CHUNK = 1024 * 1024  # 1 MiB
+
+    def __init__(self, mode: str, src: Path, dest: Path, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.mode = mode  # "copy" | "cut"
+        self.src = src
+        self.dest = dest
+        self._cancel = False
+
+    def cancel(self) -> None:
+        self._cancel = True
+
+    def _copy_file_chunked(self, src_f: Path, dst_f: Path, done_ref: list[int], total: int) -> None:
+        dst_f.parent.mkdir(parents=True, exist_ok=True)
+        name = src_f.name
+        with open(src_f, "rb") as rf, open(dst_f, "wb") as wf:
+            while True:
+                if self._cancel:
+                    return
+                buf = rf.read(self.CHUNK)
+                if not buf:
+                    break
+                wf.write(buf)
+                done_ref[0] += len(buf)
+                self.progress.emit(done_ref[0], total, name)
+        try:
+            shutil.copystat(src_f, dst_f)
+        except OSError:
+            pass
+
+    def _copy_tree_chunked(self, src_d: Path, dst_d: Path, done_ref: list[int], total: int) -> None:
+        dst_d.mkdir(parents=True, exist_ok=True)
+        for root, dirs, files in os.walk(src_d, followlinks=False):
+            if self._cancel:
+                return
+            rel = Path(root).relative_to(src_d)
+            out_dir = dst_d / rel
+            out_dir.mkdir(parents=True, exist_ok=True)
+            for dname in dirs:
+                if self._cancel:
+                    return
+                sd = Path(root) / dname
+                dd = out_dir / dname
+                if sd.is_symlink():
+                    if dd.exists() or dd.is_symlink():
+                        dd.unlink()
+                    os.symlink(os.readlink(sd), dd)
+                else:
+                    dd.mkdir(parents=True, exist_ok=True)
+            for fname in files:
+                if self._cancel:
+                    return
+                sf = Path(root) / fname
+                df = out_dir / fname
+                if sf.is_symlink():
+                    if df.exists() or df.is_symlink():
+                        df.unlink()
+                    os.symlink(os.readlink(sf), df)
+                else:
+                    self._copy_file_chunked(sf, df, done_ref, total)
+
+    def _cleanup_partial(self) -> None:
+        try:
+            if self.dest.is_symlink() or self.dest.is_file():
+                self.dest.unlink(missing_ok=True)
+            elif self.dest.is_dir():
+                shutil.rmtree(self.dest, ignore_errors=True)
+        except OSError:
+            pass
+
+    def run(self) -> None:
+        try:
+            if self.src.is_dir():
+                try:
+                    self.dest.resolve().relative_to(self.src.resolve())
+                    self.failed.emit(self.mode, f"cannot {self.mode} '{self.src.name}' into itself")
+                    return
+                except ValueError:
+                    pass
+
+            if self.mode == "cut":
+                try:
+                    os.rename(self.src, self.dest)
+                    self.progress.emit(1, 1, self.src.name)
+                    self.finished_ok.emit(self.mode, str(self.dest))
+                    return
+                except OSError as exc:
+                    if exc.errno != errno.EXDEV:
+                        raise
+
+            total = max(1, _measure_size(self.src))
+            done_ref = [0]
+            self.progress.emit(0, total, self.src.name)
+
+            if self.src.is_symlink():
+                os.symlink(os.readlink(self.src), self.dest)
+                self.progress.emit(total, total, self.src.name)
+            elif self.src.is_dir():
+                self._copy_tree_chunked(self.src, self.dest, done_ref, total)
+            else:
+                self._copy_file_chunked(self.src, self.dest, done_ref, total)
+
+            if self._cancel:
+                self._cleanup_partial()
+                self.cancelled.emit(self.mode)
+                return
+
+            if self.mode == "cut":
+                if self.src.is_dir() and not self.src.is_symlink():
+                    shutil.rmtree(self.src)
+                else:
+                    self.src.unlink()
+
+            self.progress.emit(total, total, self.src.name)
+            self.finished_ok.emit(self.mode, str(self.dest))
+        except Exception as exc:
+            if self._cancel:
+                self._cleanup_partial()
+                self.cancelled.emit(self.mode)
+            else:
+                self.failed.emit(self.mode, str(exc))
+
+
 class IndexWindow(QMainWindow):
     SORT_MODES = ("name", "modified", "size", "type")
 
@@ -576,6 +726,7 @@ class IndexWindow(QMainWindow):
         self.selected: Path | None = None
         self.clipboard: tuple[str, Path] | None = None  # ("copy" | "cut", path)
         self._trash_undo_stack: list[tuple[Path, Path, Path]] = []  # (orig, trash_file, trash_info)
+        self._file_worker: _FileOpWorker | None = None
         self.view_pref = "tiles"
         self.show_hidden = False
         self.sort_mode = "name"
@@ -730,6 +881,30 @@ class IndexWindow(QMainWindow):
         pbl.addWidget(self.btn_sort)
         pbl.addWidget(self.count_lbl)
         cl.addWidget(path_bar)
+
+        # Background file operation progress bar (hidden when idle)
+        self.op_bar_wrap = QWidget()
+        self.op_bar_wrap.setVisible(False)
+        self.op_bar_wrap.setStyleSheet(f"background: {theme.bg_elevated}; border-bottom: 1px solid {theme.border};")
+        obl = QHBoxLayout(self.op_bar_wrap)
+        obl.setContentsMargins(24, 6, 24, 6)
+        obl.setSpacing(12)
+        self.op_lbl = QLabel("")
+        self.op_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-size: 11px; border: none;")
+        self.op_progress = QProgressBar()
+        self.op_progress.setTextVisible(False)
+        self.op_progress.setFixedHeight(6)
+        self.op_progress.setRange(0, 100)
+        self.op_progress.setStyleSheet(f"QProgressBar {{ background: {theme.border}; border: none; }} QProgressBar::chunk {{ background: {theme.accent}; }}")
+        self.op_cancel_btn = QPushButton("cancel")
+        self.op_cancel_btn.setFixedHeight(22)
+        self.op_cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.op_cancel_btn.setStyleSheet(f"QPushButton {{ color: {theme.fg_muted}; border: 1px solid {theme.border}; padding: 0 10px; font-size: 11px; background: transparent; }} QPushButton:hover {{ border-color: {theme.accent}; color: {theme.fg}; }}")
+        self.op_cancel_btn.clicked.connect(self._cancel_file_op)
+        obl.addWidget(self.op_lbl, 2)
+        obl.addWidget(self.op_progress, 3)
+        obl.addWidget(self.op_cancel_btn)
+        cl.addWidget(self.op_bar_wrap)
 
         self.scroll_tiles = QScrollArea()
         self.scroll_tiles.setWidgetResizable(True)
@@ -1034,30 +1209,70 @@ class IndexWindow(QMainWindow):
         self.clipboard = ("cut" if cut else "copy", self.selected)
         self._update_clip_badge()
 
+    def _cancel_file_op(self) -> None:
+        if self._file_worker and self._file_worker.isRunning():
+            self.op_lbl.setText("cancelling…")
+            self.op_cancel_btn.setEnabled(False)
+            self._file_worker.cancel()
+
+    def _on_file_op_progress(self, done: int, total: int, name: str) -> None:
+        pct = int((done / total) * 100) if total > 0 else 0
+        self.op_progress.setValue(max(0, min(100, pct)))
+        mode_word = "moving" if (self._file_worker and self._file_worker.mode == "cut") else "copying"
+        self.op_lbl.setText(f"{mode_word} {name}  —  {fmt_size(done)} / {fmt_size(total)} ({pct}%)")
+
+    def _on_file_op_done(self, mode: str, dest_str: str) -> None:
+        self.op_bar_wrap.setVisible(False)
+        self.op_cancel_btn.setEnabled(True)
+        self._file_worker = None
+        if mode == "cut":
+            self.clipboard = None
+            self._update_clip_badge()
+        sound.play("snap")
+        dest = Path(dest_str)
+        if dest.parent == self.current_path:
+            self.load_dir(self.current_path, push_history=False)
+            self._select(dest)
+        else:
+            self.load_dir(self.current_path, push_history=False)
+
+    def _on_file_op_cancelled(self, mode: str) -> None:
+        self.op_bar_wrap.setVisible(False)
+        self.op_cancel_btn.setEnabled(True)
+        self._file_worker = None
+        self.ins_meta.setText(f"{'move' if mode == 'cut' else 'copy'} cancelled")
+        self.load_dir(self.current_path, push_history=False)
+
+    def _on_file_op_failed(self, mode: str, err: str) -> None:
+        self.op_bar_wrap.setVisible(False)
+        self.op_cancel_btn.setEnabled(True)
+        self._file_worker = None
+        sound.play("error")
+        self.ins_meta.setText(f"paste failed: {err}")
+
     def _paste(self) -> None:
         if not self.clipboard:
             return
+        if self._file_worker and self._file_worker.isRunning():
+            self.ins_meta.setText("another file operation is already running")
+            return
         mode, src = self.clipboard
-        if not src.exists():
+        if not (src.exists() or src.is_symlink()):
             self.clipboard = None
             self._update_clip_badge()
             return
         dest = unique_dest(self.current_path / src.name)
-        try:
-            if mode == "cut":
-                shutil.move(str(src), str(dest))
-                self.clipboard = None
-                self._update_clip_badge()
-            else:
-                if src.is_dir():
-                    shutil.copytree(src, dest)
-                else:
-                    shutil.copy2(src, dest)
-            sound.play("snap")
-            self.load_dir(self.current_path, push_history=False)
-            self._select(dest)
-        except Exception as exc:
-            self.ins_meta.setText(f"paste failed: {exc}")
+        worker = _FileOpWorker(mode, src, dest, self)
+        worker.progress.connect(self._on_file_op_progress)
+        worker.finished_ok.connect(self._on_file_op_done)
+        worker.cancelled.connect(self._on_file_op_cancelled)
+        worker.failed.connect(self._on_file_op_failed)
+        self._file_worker = worker
+        self.op_progress.setValue(0)
+        self.op_lbl.setText(f"{'moving' if mode == 'cut' else 'copying'} {src.name}…")
+        self.op_cancel_btn.setEnabled(True)
+        self.op_bar_wrap.setVisible(True)
+        worker.start()
 
     def _rename_selected(self) -> None:
         if not self.selected or not self.selected.exists():
