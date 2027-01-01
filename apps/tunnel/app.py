@@ -538,6 +538,7 @@ class TunnelWindow(Gtk.Window):
         self.apply_theme()
         self._watch_settings()
         self.connect("key-press-event", self._on_window_key)
+        self.connect("delete-event", self._on_delete_event)
         self.connect("destroy", self._on_destroy)
         self.connect("size-allocate", self._on_resize)
         self.connect("window-state-event", self._on_window_state)
@@ -734,7 +735,7 @@ class TunnelWindow(Gtk.Window):
         pad_box.pack_start(scrolled, True, True, 0)
 
         tab_id = f"tab-{id(term)}"
-        entry = {"id": tab_id, "term": term, "widget": pad_box, "cwd": cwd}
+        entry = {"id": tab_id, "term": term, "widget": pad_box, "cwd": cwd, "shell_pid": None}
         self.tabs.append(entry)
         self.stack.add_named(pad_box, tab_id)
         pad_box.show_all()
@@ -758,11 +759,91 @@ class TunnelWindow(Gtk.Window):
             None,
             -1,
             None,
-            None,
-            None,
+            self._on_term_spawned,
+            entry,
         )
 
         self.select_tab(len(self.tabs) - 1)
+
+    def _on_term_spawned(self, _term, pid, error, entry) -> None:
+        if error is None and pid > 0:
+            entry["shell_pid"] = pid
+
+    def _running_job_name(self, entry: dict) -> str | None:
+        shell_pid = entry.get("shell_pid")
+        if not shell_pid:
+            return None
+        try:
+            pty = entry["term"].get_pty()
+            if pty is None:
+                return None
+            fd = pty.get_fd()
+            if fd < 0:
+                return None
+            fg_pgid = os.tcgetpgrp(fd)
+            if fg_pgid <= 0 or fg_pgid == shell_pid:
+                return None
+            comm_path = Path(f"/proc/{fg_pgid}/comm")
+            if comm_path.is_file():
+                name = comm_path.read_text(encoding="utf-8", errors="ignore").strip()
+                if name:
+                    return name
+            return f"pid {fg_pgid}"
+        except OSError:
+            return None
+
+    def _confirm_close_jobs(self, jobs: list[str], target_label: str = "tunnel") -> bool:
+        play_sound(self.theme, "toggle")
+        dlg = Gtk.Dialog(transient_for=self, modal=True)
+        dlg.set_decorated(False)
+        dlg.set_default_size(390, -1)
+        area = dlg.get_content_area()
+        area.set_border_width(0)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        card.set_name("aboutCard")
+        card.set_border_width(24)
+        area.add(card)
+
+        kicker = Gtk.Label(label="active process")
+        kicker.set_name("aboutKicker")
+        kicker.set_halign(Gtk.Align.START)
+        card.pack_start(kicker, False, False, 0)
+
+        title = Gtk.Label(label=f"close {target_label}?")
+        title.set_name("aboutTitle")
+        title.set_halign(Gtk.Align.START)
+        card.pack_start(title, False, False, 0)
+
+        listed = ", ".join(jobs[:4])
+        if len(jobs) > 4:
+            listed += f" (+{len(jobs) - 4} more)"
+        desc = Gtk.Label(label=f"still running: {listed}")
+        desc.set_name("aboutDesc")
+        desc.set_line_wrap(True)
+        desc.set_halign(Gtk.Align.START)
+        desc.set_xalign(0.0)
+        card.pack_start(desc, False, False, 0)
+
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        btn_row.set_margin_top(10)
+        cancel_btn = Gtk.Button(label="cancel")
+        cancel_btn.get_style_context().add_class("headerAction")
+        cancel_btn.connect("enter-notify-event", self._on_hand_cursor)
+        cancel_btn.connect("clicked", lambda _b: dlg.response(Gtk.ResponseType.CANCEL))
+        close_btn = Gtk.Button(label="close anyway")
+        close_btn.get_style_context().add_class("headerPrimary")
+        close_btn.connect("enter-notify-event", self._on_hand_cursor)
+        close_btn.connect("clicked", lambda _b: dlg.response(Gtk.ResponseType.OK))
+        btn_row.pack_end(close_btn, False, False, 0)
+        btn_row.pack_end(cancel_btn, False, False, 0)
+        card.pack_start(btn_row, False, False, 0)
+
+        dlg.show_all()
+        resp = dlg.run()
+        dlg.destroy()
+        self._focus_active_term()
+        return resp == Gtk.ResponseType.OK
 
     def select_tab(self, idx: int) -> None:
         if not self.tabs:
@@ -775,13 +856,17 @@ class TunnelWindow(Gtk.Window):
         self._sync_tab_strip()
         self._focus_active_term()
 
-    def close_tab(self, idx: int) -> None:
+    def close_tab(self, idx: int, *, force: bool = False) -> None:
         if idx < 0 or idx >= len(self.tabs):
             return
+        if not force:
+            job = self._running_job_name(self.tabs[idx])
+            if job and not self._confirm_close_jobs([job], target_label="this tab"):
+                return
         entry = self.tabs.pop(idx)
         self.stack.remove(entry["widget"])
         if not self.tabs:
-            self._on_close()
+            self._on_close(force=True)
             return
         new_idx = min(self.active_idx, len(self.tabs) - 1)
         self.select_tab(new_idx)
@@ -1190,7 +1275,7 @@ class TunnelWindow(Gtk.Window):
 
     def _on_child_exited(self, _term, _status, entry) -> None:
         if entry in self.tabs:
-            self.close_tab(self.tabs.index(entry))
+            self.close_tab(self.tabs.index(entry), force=True)
 
     def _on_window_key(self, _widget, event) -> bool:
         state = event.state & Gtk.accelerator_get_default_mod_mask()
@@ -1363,7 +1448,25 @@ class TunnelWindow(Gtk.Window):
             self.iconify()
         return False
 
-    def _on_close(self, _btn=None) -> None:
+    def _active_jobs(self) -> list[str]:
+        jobs: list[str] = []
+        for entry in self.tabs:
+            job = self._running_job_name(entry)
+            if job:
+                jobs.append(job)
+        return jobs
+
+    def _on_delete_event(self, _widget, _event) -> bool:
+        jobs = self._active_jobs()
+        if jobs and not self._confirm_close_jobs(jobs):
+            return True  # veto close
+        return False
+
+    def _on_close(self, _btn=None, *, force: bool = False) -> None:
+        if not force:
+            jobs = self._active_jobs()
+            if jobs and not self._confirm_close_jobs(jobs):
+                return
         play_sound(self.theme, "toggle")
         self.destroy()
 
