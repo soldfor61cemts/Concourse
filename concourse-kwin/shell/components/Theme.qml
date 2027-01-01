@@ -11,6 +11,8 @@ QtObject {
     property bool reduceMotion: false
     property bool soundsEnabled: true
     property bool glassMode: true          // Refined glossy/aero-meets-metro sheen
+    property string deckStyle: "minimal"   // "minimal" | "prism" (jewel-toned glossy secondary theme)
+    readonly property bool isPrism: deckStyle === "prism"
     property string wallpaperPath: ""      // Optional user wallpaper path for General Desktop
     // Top bar / dock behavior ("overlay" = full-bleed screen, floats on top; "push" = reserves 36px)
     property string barMode: "overlay"

@@ -336,6 +336,7 @@ ShellRoot {
                     if (s.theme_mode && Theme.themeMode !== s.theme_mode) Theme.themeMode = s.theme_mode;
                     if (s.accent_name && Theme.accentName !== s.accent_name) Theme.accentName = s.accent_name;
                     if (typeof s.glass_mode === "boolean" && Theme.glassMode !== s.glass_mode) Theme.glassMode = s.glass_mode;
+                    if (typeof s.deck_style === "string" && Theme.deckStyle !== s.deck_style) Theme.deckStyle = s.deck_style;
                     if (typeof s.dense === "boolean" && Theme.dense !== s.dense) Theme.dense = s.dense;
                     if (typeof s.reduce_motion === "boolean" && Theme.reduceMotion !== s.reduce_motion) Theme.reduceMotion = s.reduce_motion;
                     if (typeof s.sounds_enabled === "boolean" && Theme.soundsEnabled !== s.sounds_enabled) Theme.soundsEnabled = s.sounds_enabled;

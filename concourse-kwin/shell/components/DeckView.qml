@@ -45,11 +45,12 @@ PanelWindow {
     signal openRecentFile(string filePath)
     signal dismissNotification(int idx)
 
+    readonly property bool isPrism: Theme.isPrism
     readonly property int animMs: Theme.reduceMotion ? 0 : 260
     readonly property int gap: 6
-    readonly property color tileBg: Theme.isDark ? "#181818" : Theme.bgElev
-    readonly property color tileBorder: Theme.isDark ? "#262626" : Theme.border
-    readonly property color dimFg: Theme.isDark ? "#888888" : "#666666"
+    readonly property color tileBg: isPrism ? "#1b2434" : (Theme.isDark ? "#181818" : Theme.bgElev)
+    readonly property color tileBorder: isPrism ? "#42ffffff" : (Theme.isDark ? "#262626" : Theme.border)
+    readonly property color dimFg: isPrism ? "#dde6f5" : (Theme.isDark ? "#888888" : "#666666")
 
     property bool widgetEditMode: false
 
@@ -647,7 +648,20 @@ PanelWindow {
             }
             Rectangle {
                 anchors.fill: parent
-                color: Theme.isDark ? (Theme.wallpaperPath.length > 0 ? "#c8000000" : "#000000") : (Theme.wallpaperPath.length > 0 ? "#ccf4f4f4" : Theme.bg)
+                color: deckWin.isPrism
+                       ? (Theme.wallpaperPath.length > 0 ? "#c2090e18" : "#0b101b")
+                       : (Theme.isDark ? (Theme.wallpaperPath.length > 0 ? "#c8000000" : "#000000") : (Theme.wallpaperPath.length > 0 ? "#ccf4f4f4" : Theme.bg))
+            }
+
+            // Subtle architectural vertical hairlines in Prism theme
+            Row {
+                visible: deckWin.isPrism
+                anchors.fill: parent
+                spacing: Math.max(120, Math.round(parent.width / 8))
+                Repeater {
+                    model: 9
+                    Rectangle { width: 1; height: parent.height; color: "#12ffffff" }
+                }
             }
 
             // Smart wheel handler: scrolls extra Deck widgets vertically first,
@@ -795,16 +809,22 @@ PanelWindow {
                     readonly property real mainH: hasPins ? (height - pinRowH - deckWin.gap) : height
                     readonly property real rowH: (mainH - deckWin.gap * 2) / 3
 
-                    // ── 0: CONTINUE (2x2) — ONLY tile filled with Theme.accent ──
+                    // ── 0: CONTINUE (2x2) — ONLY tile filled with Theme.accent in minimal ──
                     Rectangle {
                         id: tileContinue
                         x: 0
                         y: 0
                         width: gridHost.colW * 2 + deckWin.gap
                         height: gridHost.rowH * 2 + deckWin.gap
-                        color: Theme.accent
-                        border.width: deckWin.kbIdx === 0 ? 3 : 0
-                        border.color: "#ffffff"
+                        color: deckWin.isPrism ? "#311b92" : Theme.accent
+                        gradient: deckWin.isPrism ? prismContGrad : null
+                        Gradient {
+                            id: prismContGrad
+                            GradientStop { position: 0.0; color: "#4a148c" }
+                            GradientStop { position: 1.0; color: "#1a103d" }
+                        }
+                        border.width: deckWin.kbIdx === 0 ? 3 : (deckWin.isPrism ? 1 : 0)
+                        border.color: deckWin.kbIdx === 0 ? "#ffffff" : "#55ffffff"
                         clip: true
                         opacity: deckWin.revealStep >= 1 ? 1.0 : 0.0
                         transform: Rotation {
@@ -886,9 +906,27 @@ PanelWindow {
                         y: 0
                         width: gridHost.colW * 2 + deckWin.gap
                         height: gridHost.rowH
-                        color: deckWin.tileBg
+                        color: deckWin.isPrism ? "#c2185b" : deckWin.tileBg
+                        gradient: deckWin.isPrism ? prismMediaGrad : null
+                        Gradient {
+                            id: prismMediaGrad
+                            GradientStop { position: 0.0; color: "#d81b60" }
+                            GradientStop { position: 1.0; color: "#880e4f" }
+                        }
+                        clip: true
                         border.width: deckWin.kbIdx === 1 ? 2 : 1
                         border.color: deckWin.kbIdx === 1 ? "#ffffff" : deckWin.tileBorder
+                        // Glossy diagonal sheen (Prism)
+                        Canvas {
+                            visible: deckWin.isPrism
+                            anchors.fill: parent
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = "rgba(255,255,255,0.12)";
+                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            }
+                        }
                         opacity: deckWin.revealStep >= 2 ? 1.0 : 0.0
                         transform: Rotation {
                             origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2
@@ -1014,9 +1052,26 @@ PanelWindow {
                         y: gridHost.rowH + deckWin.gap
                         width: gridHost.colW * 2 + deckWin.gap
                         height: gridHost.rowH
-                        color: deckWin.tileBg
+                        color: deckWin.isPrism ? "#d85a00" : deckWin.tileBg
+                        gradient: deckWin.isPrism ? prismRecentGrad : null
+                        Gradient {
+                            id: prismRecentGrad
+                            GradientStop { position: 0.0; color: "#e65100" }
+                            GradientStop { position: 1.0; color: "#9c3800" }
+                        }
+                        clip: true
                         border.width: deckWin.kbIdx === 2 ? 2 : 1
                         border.color: deckWin.kbIdx === 2 ? "#ffffff" : deckWin.tileBorder
+                        Canvas {
+                            visible: deckWin.isPrism
+                            anchors.fill: parent
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = "rgba(255,255,255,0.11)";
+                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            }
+                        }
                         opacity: deckWin.revealStep >= 3 ? 1.0 : 0.0
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
@@ -1093,9 +1148,26 @@ PanelWindow {
                         y: (gridHost.rowH + deckWin.gap) * 2
                         width: gridHost.colW
                         height: gridHost.rowH
-                        color: deckWin.tileBg
+                        color: deckWin.isPrism ? "#2b6cb0" : deckWin.tileBg
+                        gradient: deckWin.isPrism ? prismAlarmGrad : null
+                        Gradient {
+                            id: prismAlarmGrad
+                            GradientStop { position: 0.0; color: "#2c74b3" }
+                            GradientStop { position: 1.0; color: "#144272" }
+                        }
+                        clip: true
                         border.width: deckWin.kbIdx === 3 ? 2 : 1
                         border.color: deckWin.kbIdx === 3 ? "#ffffff" : deckWin.tileBorder
+                        Canvas {
+                            visible: deckWin.isPrism
+                            anchors.fill: parent
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = "rgba(255,255,255,0.12)";
+                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            }
+                        }
                         opacity: deckWin.revealStep >= 4 ? 1.0 : 0.0
                         transform: Rotation {
                             origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2
@@ -1150,9 +1222,26 @@ PanelWindow {
                         y: (gridHost.rowH + deckWin.gap) * 2
                         width: gridHost.colW
                         height: gridHost.rowH
-                        color: deckWin.tileBg
+                        color: deckWin.isPrism ? "#2e7d32" : deckWin.tileBg
+                        gradient: deckWin.isPrism ? prismBatGrad : null
+                        Gradient {
+                            id: prismBatGrad
+                            GradientStop { position: 0.0; color: "#388e3c" }
+                            GradientStop { position: 1.0; color: "#1b5e20" }
+                        }
+                        clip: true
                         border.width: deckWin.kbIdx === 4 ? 2 : 1
                         border.color: deckWin.kbIdx === 4 ? "#ffffff" : deckWin.tileBorder
+                        Canvas {
+                            visible: deckWin.isPrism
+                            anchors.fill: parent
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = "rgba(255,255,255,0.12)";
+                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            }
+                        }
                         opacity: deckWin.revealStep >= 5 ? 1.0 : 0.0
                         transform: Rotation {
                             origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2
@@ -1227,9 +1316,26 @@ PanelWindow {
                         y: (gridHost.rowH + deckWin.gap) * 2
                         width: gridHost.colW
                         height: gridHost.rowH
-                        color: deckWin.tileBg
+                        color: deckWin.isPrism ? "#00838f" : deckWin.tileBg
+                        gradient: deckWin.isPrism ? prismSysGrad : null
+                        Gradient {
+                            id: prismSysGrad
+                            GradientStop { position: 0.0; color: "#0097a7" }
+                            GradientStop { position: 1.0; color: "#005662" }
+                        }
+                        clip: true
                         border.width: deckWin.kbIdx === 5 ? 2 : 1
                         border.color: deckWin.kbIdx === 5 ? "#ffffff" : deckWin.tileBorder
+                        Canvas {
+                            visible: deckWin.isPrism
+                            anchors.fill: parent
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = "rgba(255,255,255,0.12)";
+                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            }
+                        }
                         opacity: deckWin.revealStep >= 6 ? 1.0 : 0.0
                         transform: Rotation {
                             origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2
@@ -1285,9 +1391,36 @@ PanelWindow {
                         y: (gridHost.rowH + deckWin.gap) * 2
                         width: gridHost.colW
                         height: gridHost.rowH
-                        color: deckWin.tileBg
+                        color: deckWin.isPrism ? "#6a1b9a" : deckWin.tileBg
+                        gradient: deckWin.isPrism ? prismAppsGrad : null
+                        Gradient {
+                            id: prismAppsGrad
+                            GradientStop { position: 0.0; color: "#7b1fa2" }
+                            GradientStop { position: 1.0; color: "#4a148c" }
+                        }
+                        clip: true
                         border.width: deckWin.kbIdx === 6 ? 2 : 1
                         border.color: deckWin.kbIdx === 6 ? "#ffffff" : deckWin.tileBorder
+                        Canvas {
+                            visible: deckWin.isPrism
+                            anchors.fill: parent
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = "rgba(255,255,255,0.12)";
+                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            }
+                        }
+                        Text {
+                            visible: deckWin.isPrism
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.rightMargin: 18
+                            anchors.bottomMargin: 10
+                            text: "✦"
+                            color: "#44ffffff"
+                            font.pixelSize: 64
+                        }
                         opacity: deckWin.revealStep >= 7 ? 1.0 : 0.0
                         transform: Rotation {
                             origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2
