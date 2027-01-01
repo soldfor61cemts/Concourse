@@ -43,7 +43,12 @@ class KWinBridge(dbus.service.Object):
             "area": {"x": 0, "y": 0, "width": 1920, "height": 1080},
             "windows": [],
         }
-        self._bus_name = dbus.service.BusName("org.concourse.KWinBridge", bus)
+        self._bus_name = dbus.service.BusName(
+            "org.concourse.KWinBridge",
+            bus,
+            allow_replacement=True,
+            replace_existing=True,
+        )
         super().__init__(bus, "/Bridge")
         self._write_state()
 
