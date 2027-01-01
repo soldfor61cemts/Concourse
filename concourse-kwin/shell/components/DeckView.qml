@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -591,7 +592,30 @@ PanelWindow {
             anchors.fill: parent
             color: Theme.isDark ? "#000000" : Theme.bg
             opacity: 1.0
-            transform: Translate { id: tx; x: 0; y: 0 }
+
+            // Continuous full-bleed blurred wallpaper backdrop (eliminates transparent edge flash!)
+            Image {
+                id: deckWallSrc
+                anchors.fill: parent
+                source: Theme.wallpaperPath.length === 0 ? "" : (Theme.wallpaperPath.startsWith("file://") ? Theme.wallpaperPath : ("file://" + Theme.wallpaperPath))
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                visible: false
+            }
+            MultiEffect {
+                anchors.fill: parent
+                source: deckWallSrc
+                visible: Theme.wallpaperPath.length > 0 && deckWallSrc.status === Image.Ready
+                blurEnabled: !Theme.reduceMotion
+                blur: 0.78
+                blurMax: 52
+                autoPaddingEnabled: false
+                opacity: 0.55
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.isDark ? (Theme.wallpaperPath.length > 0 ? "#c8000000" : "#000000") : (Theme.wallpaperPath.length > 0 ? "#ccf4f4f4" : Theme.bg)
+            }
 
             // Smart wheel handler: scrolls extra Deck widgets vertically first,
             // only switches Desktop <-> Deck <-> All Apps after 5 deliberate overscroll ticks!
@@ -652,6 +676,7 @@ PanelWindow {
                 anchors.topMargin: Math.round(Math.max(22, parent.height * 0.028))
                 anchors.bottomMargin: Math.round(Math.max(24, parent.height * 0.03))
                 spacing: 20
+                transform: Translate { id: tx; x: 0; y: 0 }
 
                 // ── HEADER: rotating word -> "search" -> date (click opens Search!) ──
                 RowLayout {
