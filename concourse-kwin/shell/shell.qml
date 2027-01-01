@@ -670,7 +670,11 @@ ShellRoot {
             shellRoot.appMenuOpen = false;
             compositor.restoreLastFocus();
         }
-        onOpenDeck: { SoundEngine.play("toggle"); shellRoot.viewMode = "deck"; }
+        onOpenDeck: {
+            shellRoot.deckFromSearch = false;
+            SoundEngine.play("toggle");
+            shellRoot.viewMode = "deck";
+        }
         onOpenTasks: shellRoot.openTasks()
         onOpenSearch: { SoundEngine.play("toggle"); shellRoot.searchOpen = true; }
     }
@@ -1003,8 +1007,11 @@ ShellRoot {
             opacity: (shellRoot.deckOpen && !shellRoot.splashExpanded) ? 1.0 : 0.0
             scale: shellRoot.deckOpen ? 1.0 : 0.985
             transform: Translate {
-                // Distinct VERTICAL infinite-scroll canvas transition (top -> bottom / bottom -> top)!
-                y: shellRoot.deckOpen ? 0 : (shellRoot.deckFromSearch ? 180 : 64)
+                // Vertical ONLY when transitioning Search <-> Deck;
+                // Horizontal for Desktop <-> Deck <-> All Apps!
+                x: shellRoot.deckOpen ? 0 : (shellRoot.deckFromSearch ? 0 : (shellRoot.viewMode === "apps" ? -72 : 72))
+                y: shellRoot.deckOpen ? 0 : (shellRoot.deckFromSearch ? 180 : 0)
+                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
                 Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
             }
             Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
@@ -1234,12 +1241,14 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 1; y: 0; z: 0 }
-                                angle: deckOverlay.revealStep >= 1 ? 0 : 28
+                                axis { x: shellRoot.deckFromSearch ? 1 : 0; y: shellRoot.deckFromSearch ? 0 : 1; z: 0 }
+                                angle: deckOverlay.revealStep >= 1 ? 0 : (shellRoot.deckFromSearch ? 28 : 48)
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                y: deckOverlay.revealStep >= 1 ? 0 : 56
+                                x: (deckOverlay.revealStep >= 1 || shellRoot.deckFromSearch) ? 0 : -32
+                                y: (deckOverlay.revealStep >= 1 || !shellRoot.deckFromSearch) ? 0 : 56
+                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
                                 Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
@@ -1311,12 +1320,14 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 1; y: 0; z: 0 }
-                                angle: deckOverlay.revealStep >= 2 ? 0 : 28
+                                axis { x: shellRoot.deckFromSearch ? 1 : 0; y: shellRoot.deckFromSearch ? 0 : 1; z: 0 }
+                                angle: deckOverlay.revealStep >= 2 ? 0 : (shellRoot.deckFromSearch ? 28 : 48)
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                y: deckOverlay.revealStep >= 2 ? 0 : 56
+                                x: (deckOverlay.revealStep >= 2 || shellRoot.deckFromSearch) ? 0 : -32
+                                y: (deckOverlay.revealStep >= 2 || !shellRoot.deckFromSearch) ? 0 : 56
+                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
                                 Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
@@ -1399,12 +1410,14 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 1; y: 0; z: 0 }
-                                angle: deckOverlay.revealStep >= 3 ? 0 : 28
+                                axis { x: shellRoot.deckFromSearch ? 1 : 0; y: shellRoot.deckFromSearch ? 0 : 1; z: 0 }
+                                angle: deckOverlay.revealStep >= 3 ? 0 : (shellRoot.deckFromSearch ? 28 : 48)
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                y: deckOverlay.revealStep >= 3 ? 0 : 56
+                                x: (deckOverlay.revealStep >= 3 || shellRoot.deckFromSearch) ? 0 : -32
+                                y: (deckOverlay.revealStep >= 3 || !shellRoot.deckFromSearch) ? 0 : 56
+                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
                                 Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
@@ -1463,12 +1476,14 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 1; y: 0; z: 0 }
-                                angle: deckOverlay.revealStep >= 4 ? 0 : 28
+                                axis { x: shellRoot.deckFromSearch ? 1 : 0; y: shellRoot.deckFromSearch ? 0 : 1; z: 0 }
+                                angle: deckOverlay.revealStep >= 4 ? 0 : (shellRoot.deckFromSearch ? 28 : 48)
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                y: deckOverlay.revealStep >= 4 ? 0 : 56
+                                x: (deckOverlay.revealStep >= 4 || shellRoot.deckFromSearch) ? 0 : -32
+                                y: (deckOverlay.revealStep >= 4 || !shellRoot.deckFromSearch) ? 0 : 56
+                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
                                 Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
@@ -1538,12 +1553,14 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 1; y: 0; z: 0 }
-                                angle: deckOverlay.revealStep >= 5 ? 0 : 28
+                                axis { x: shellRoot.deckFromSearch ? 1 : 0; y: shellRoot.deckFromSearch ? 0 : 1; z: 0 }
+                                angle: deckOverlay.revealStep >= 5 ? 0 : (shellRoot.deckFromSearch ? 28 : 48)
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                y: deckOverlay.revealStep >= 5 ? 0 : 56
+                                x: (deckOverlay.revealStep >= 5 || shellRoot.deckFromSearch) ? 0 : -32
+                                y: (deckOverlay.revealStep >= 5 || !shellRoot.deckFromSearch) ? 0 : 56
+                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
                                 Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
@@ -1604,12 +1621,14 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 1; y: 0; z: 0 }
-                                angle: deckOverlay.revealStep >= 6 ? 0 : 28
+                                axis { x: shellRoot.deckFromSearch ? 1 : 0; y: shellRoot.deckFromSearch ? 0 : 1; z: 0 }
+                                angle: deckOverlay.revealStep >= 6 ? 0 : (shellRoot.deckFromSearch ? 28 : 48)
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                y: deckOverlay.revealStep >= 6 ? 0 : 56
+                                x: (deckOverlay.revealStep >= 6 || shellRoot.deckFromSearch) ? 0 : -32
+                                y: (deckOverlay.revealStep >= 6 || !shellRoot.deckFromSearch) ? 0 : 56
+                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
                                 Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
@@ -2088,6 +2107,7 @@ ShellRoot {
                     appsOverlay._appsOverscroll += 1;
                     if (appsOverlay._appsOverscroll >= 1) {
                         appsOverlay._appsOverscroll = 0;
+                        shellRoot.deckFromSearch = false;
                         SoundEngine.play("plane");
                         shellRoot.viewMode = "deck";
                         wheel.accepted = true;
@@ -2681,12 +2701,12 @@ ShellRoot {
             if (cur === 0) {
                 shellRoot.splitMode = false;
                 shellRoot.rightApp = "";
-                if (shellRoot._prevOpenCount > 0 && shellRoot.viewMode !== "deck") {
-                    SoundEngine.play("plane");
-                    shellRoot.viewMode = "deck";
+                // Stay cleanly on Desktop (never unexpectedly pop up Deck on Win+D or closing the last window!)
+                if (shellRoot.viewMode === "app") {
+                    shellRoot.viewMode = "desktop";
                 }
             } else if (curPlane === 1 && shellRoot._prevPlaneCount >= 2) {
-                compositor.maximizeWindow(activePlane[0].id);
+                compositor.focusAndMaximize(activePlane[0].id);
             }
             shellRoot._prevOpenCount = cur;
             shellRoot._prevPlaneCount = curPlane;
@@ -2966,6 +2986,7 @@ ShellRoot {
                     desktopOverlay._deskOverscroll += 1;
                     if (desktopOverlay._deskOverscroll >= 1) {
                         desktopOverlay._deskOverscroll = 0;
+                        shellRoot.deckFromSearch = false;
                         SoundEngine.play("plane");
                         shellRoot.viewMode = "deck";
                     }

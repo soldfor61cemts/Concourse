@@ -906,7 +906,10 @@ class ControlWindow(QMainWindow):
             ("toggle deck", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleDeck"]),
             ("toggle search", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleSearch"]),
             ("toggle panorama", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleTasks"]),
+            ("toggle taskbar", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleTaskbar"]),
+            ("toggle quick settings", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleQuickSettings"]),
             ("toggle app menu", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleAppMenu"]),
+            ("test notification", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "pushNotification", "control", "hello from concourse — toast popups are live"]),
             ("reconfigure kwin", ["qdbus-qt6", "org.kde.KWin", "/KWin", "reconfigure"]),
             ("test sound", None),
         ]
