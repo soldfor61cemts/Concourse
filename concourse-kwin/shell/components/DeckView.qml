@@ -21,6 +21,7 @@ PanelWindow {
     property var sysMon: null
     property var pinnedTiles: []
     property var allDesktopApps: []
+    property var notifications: []
     property bool open: false
     property bool fromSearch: false
     property string prevView: "desktop"
@@ -38,6 +39,7 @@ PanelWindow {
     signal cyclePinnedSize(int idx, string curSize)
     signal resumeWindow(string winId)
     signal openRecentFile(string filePath)
+    signal dismissNotification(int idx)
 
     readonly property int animMs: Theme.reduceMotion ? 0 : 220
     readonly property int gap: 6
@@ -56,6 +58,36 @@ PanelWindow {
     property int batteryPct: 0
     property bool onAcPower: true
     property real mprisPosSec: 0
+    property var clipboardEntries: []
+    property string netTitle: "offline"
+    property string netSub: "no connection"
+    property string btTitle: "bluetooth off"
+    property string btSub: "no device"
+    property string uptimeText: "—"
+    property string kernelText: ""
+
+    // Rotating header word: unique word every Deck open -> cycles "word" -> "search" -> dateStr
+    property string sessionWord: "welcome"
+    property int headerPhase: 0          // 0 = unique word, 1 = "search", 2 = dateStr
+    property string _lastWord: ""
+    readonly property var _wordPool: [
+        "welcome", "hello", "ready", "focus", "begin", "explore",
+        "create", "today", "concourse", "onward", "home", "drift"
+    ]
+    readonly property string headerDisplayText: {
+        if (headerPhase === 1) return "search";
+        if (headerPhase === 2) return dateStr || weekdayStr;
+        return sessionWord;
+    }
+
+    function pickUniqueWord() {
+        const pool = _wordPool.concat(weekdayStr ? [weekdayStr] : []);
+        const candidates = pool.filter(w => w && w !== _lastWord);
+        const list = candidates.length > 0 ? candidates : pool;
+        const chosen = list[Math.floor(Math.random() * list.length)] || "welcome";
+        _lastWord = chosen;
+        sessionWord = chosen;
+    }
     property int kbIdx: -1
     property int revealStep: 0
     property bool _animatingOut: false
@@ -117,6 +149,10 @@ PanelWindow {
         if (!alarmProc.running) alarmProc.running = true;
         if (!recentProc.running) recentProc.running = true;
         if (!storageProc.running) storageProc.running = true;
+        if (!clipProc.running) clipProc.running = true;
+        if (!netProc.running) netProc.running = true;
+        if (!btProc.running) btProc.running = true;
+        if (!uptimeProc.running) uptimeProc.running = true;
         syncBattery();
         if (activePlayer && activePlayer.position !== undefined) {
             mprisPosSec = activePlayer.position;
@@ -255,6 +291,123 @@ PanelWindow {
         }
     }
 
+    Process {
+        id: clipProc
+        command: [
+            "python3", "-c",
+            "import json,os; p=os.path.expanduser('~/.config/concourse/clipboard-history.json'); " +
+            "arr=json.load(open(p)) if os.path.isfile(p) else []; " +
+            "print(json.dumps([str(x) for x in arr[:4]]))"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const arr = JSON.parse(chunk.trim());
+                    if (Array.isArray(arr)) deckWin.clipboardEntries = arr;
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: netProc
+        command: [
+            "sh", "-c",
+            "nmcli -t -f TYPE,STATE,CONNECTION dev 2>/dev/null | grep ':connected:' | head -n 1"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                const ln = (chunk || "").trim();
+                if (!ln) {
+                    deckWin.netTitle = "offline";
+                    deckWin.netSub = "no connection";
+                    return;
+                }
+                const parts = ln.split(":");
+                const kind = parts[0] || "net";
+                const conn = parts.slice(2).join(":") || kind;
+                deckWin.netTitle = conn;
+                deckWin.netSub = kind + " · connected";
+            }
+        }
+    }
+
+    Process {
+        id: btProc
+        command: [
+            "sh", "-c",
+            "pw=$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}'); " +
+            "if [ \"$pw\" != \"yes\" ]; then echo 'OFF'; else dev=$(bluetoothctl devices Connected 2>/dev/null | head -n 1 | cut -d' ' -f3-); echo \"ON|${dev}\"; fi"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                const ln = (chunk || "").trim();
+                if (!ln || ln === "OFF") {
+                    deckWin.btTitle = "off";
+                    deckWin.btSub = "open control";
+                } else {
+                    const dev = ln.replace(/^ON\|?/, "").trim();
+                    deckWin.btTitle = dev ? dev : "on";
+                    deckWin.btSub = dev ? "connected" : "no device connected";
+                }
+            }
+        }
+    }
+
+    Process {
+        id: uptimeProc
+        command: [
+            "python3", "-c",
+            "import json; " +
+            "secs=int(float(open('/proc/uptime').read().split()[0])); " +
+            "d,r=divmod(secs,86400); h,r=divmod(r,3600); m,_=divmod(r,60); " +
+            "u=(f'{d}d {h}h' if d else f'{h}h {m}m'); " +
+            "k=open('/proc/sys/kernel/osrelease').read().strip().split('-')[0]; " +
+            "print(json.dumps({'uptime':u,'kernel':k}))"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const o = JSON.parse(chunk.trim());
+                    deckWin.uptimeText = o.uptime || "—";
+                    deckWin.kernelText = o.kernel ? ("linux " + o.kernel) : "";
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        id: headerCycleTimer
+        interval: 3400
+        repeat: true
+        running: deckWin.open && !Theme.reduceMotion
+        onTriggered: {
+            headerSwapAnim.restart();
+        }
+    }
+
+    SequentialAnimation {
+        id: headerSwapAnim
+        ParallelAnimation {
+            NumberAnimation { target: headerWordText; property: "opacity"; to: 0.0; duration: 180; easing.type: Easing.InCubic }
+            NumberAnimation { target: headerWordTx; property: "y"; to: -10; duration: 180; easing.type: Easing.InCubic }
+        }
+        ScriptAction {
+            script: {
+                deckWin.headerPhase = (deckWin.headerPhase + 1) % 3;
+                headerWordTx.y = 10;
+            }
+        }
+        ParallelAnimation {
+            NumberAnimation { target: headerWordText; property: "opacity"; to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { target: headerWordTx; property: "y"; to: 0; duration: 220; easing.type: Easing.OutCubic }
+        }
+    }
+
     Timer {
         interval: 30000
         repeat: true
@@ -296,10 +449,16 @@ PanelWindow {
     // ── Enter / Exit Animations (one consistent timing) ───────────────────────
     function _startEnter() {
         exitAnim.stop();
+        headerSwapAnim.stop();
         _animatingOut = false;
         _overscrollRight = 0;
         _overscrollLeft = 0;
         kbIdx = -1;
+        headerPhase = 0;
+        pickUniqueWord();
+        headerWordText.opacity = 1.0;
+        headerWordTx.y = 0;
+        deckScroll.contentY = 0;
         revealStep = Theme.reduceMotion ? 8 : 0;
         if (fromSearch) {
             tx.x = 0;
@@ -407,7 +566,8 @@ PanelWindow {
             opacity: 1.0
             transform: Translate { id: tx; x: 0; y: 0 }
 
-            // Deliberate wheel resistance (5 ticks required to switch Desktop <-> Deck <-> All Apps)
+            // Smart wheel handler: scrolls extra Deck widgets vertically first,
+            // only switches Desktop <-> Deck <-> All Apps after 5 deliberate overscroll ticks!
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.NoButton
@@ -415,6 +575,25 @@ PanelWindow {
                 onWheel: (wheel) => {
                     const dy = wheel.angleDelta.y;
                     const dx = wheel.angleDelta.x;
+                    const maxY = Math.max(0, deckScroll.contentHeight - deckScroll.height);
+
+                    if (Math.abs(dy) >= Math.abs(dx) && maxY > 8) {
+                        if (dy < 0 && deckScroll.contentY < maxY - 4) {
+                            deckScroll.contentY = Math.min(maxY, deckScroll.contentY - dy * 1.15);
+                            deckWin._overscrollRight = 0;
+                            deckWin._overscrollLeft = 0;
+                            wheel.accepted = true;
+                            return;
+                        }
+                        if (dy > 0 && deckScroll.contentY > 4) {
+                            deckScroll.contentY = Math.max(0, deckScroll.contentY - dy * 1.15);
+                            deckWin._overscrollRight = 0;
+                            deckWin._overscrollLeft = 0;
+                            wheel.accepted = true;
+                            return;
+                        }
+                    }
+
                     const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
                     if (Math.abs(delta) < 15) return;
                     overscrollDecay.restart();
@@ -447,18 +626,44 @@ PanelWindow {
                 anchors.bottomMargin: Math.round(Math.max(24, parent.height * 0.03))
                 spacing: 20
 
-                // ── HEADER: weekday large left, date & time right ────────────
+                // ── HEADER: rotating word -> "search" -> date (click opens Search!) ──
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 24
 
+                    Item {
+                        Layout.preferredWidth: headerWordText.implicitWidth + 8
+                        Layout.preferredHeight: headerWordText.implicitHeight
+
+                        Text {
+                            id: headerWordText
+                            text: deckWin.headerDisplayText
+                            color: headerMa.containsMouse ? Theme.accentText : Theme.fg
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 64
+                            font.weight: Font.ExtraLight
+                            font.letterSpacing: -2
+                            transform: Translate { id: headerWordTx; y: 0 }
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        MouseArea {
+                            id: headerMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: deckWin.openSearch()
+                        }
+                    }
+
                     Text {
-                        text: deckWin.weekdayStr
-                        color: Theme.fg
-                        font.family: Theme.fontDisplay
-                        font.pixelSize: 64
-                        font.weight: Font.ExtraLight
-                        font.letterSpacing: -2
+                        visible: deckWin.headerPhase !== 1
+                        Layout.alignment: Qt.AlignBottom
+                        Layout.bottomMargin: 12
+                        text: "click to search"
+                        color: headerMa.containsMouse ? Theme.fg : deckWin.dimFg
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
                     }
 
                     Item { Layout.fillWidth: true }
@@ -484,11 +689,20 @@ PanelWindow {
                     }
                 }
 
-                // ── 4-COLUMN GRID FILLING AVAILABLE HEIGHT (6px gaps) ────────
-                Item {
-                    id: gridHost
+                // ── SCROLLABLE 4-COLUMN GRID (core fills viewport, scroll for extra widgets!) ──
+                Flickable {
+                    id: deckScroll
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    contentWidth: width
+                    contentHeight: gridHost.height + extraWidgetsHost.height + 24
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Item {
+                        id: gridHost
+                        width: deckScroll.width
+                        height: Math.max(460, deckScroll.height)
 
                     readonly property real colW: (width - deckWin.gap * 3) / 4
                     readonly property bool hasPins: deckWin.pinnedTiles && deckWin.pinnedTiles.length > 0
@@ -1000,6 +1214,181 @@ PanelWindow {
                             }
                         }
                     }
+                    }
+
+                    // ── BELOW THE FOLD: EXTRA SCROLLABLE REAL-DATA WIDGETS ───
+                    Item {
+                        id: extraWidgetsHost
+                        y: gridHost.height + deckWin.gap * 2
+                        width: deckScroll.width
+                        height: 392
+                        readonly property real colW: (width - deckWin.gap * 3) / 4
+                        readonly property real rH: 184
+
+                        // Clipboard (2x1)
+                        Rectangle {
+                            x: 0; y: 0
+                            width: extraWidgetsHost.colW * 2 + deckWin.gap
+                            height: extraWidgetsHost.rH
+                            color: deckWin.tileBg
+                            border.width: 1; border.color: deckWin.tileBorder
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 22
+                                spacing: 6
+                                Text { text: "clipboard"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                Text {
+                                    visible: deckWin.clipboardEntries.length === 0
+                                    text: "clipboard empty"
+                                    color: deckWin.dimFg
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: 20
+                                    font.weight: Font.Light
+                                }
+                                Column {
+                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                    visible: deckWin.clipboardEntries.length > 0
+                                    spacing: 4
+                                    Repeater {
+                                        model: deckWin.clipboardEntries
+                                        delegate: Rectangle {
+                                            width: parent.width; height: 26
+                                            color: cbMa.containsMouse ? "#252525" : "transparent"
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                anchors.left: parent.left; anchors.leftMargin: 4
+                                                anchors.right: parent.right; anchors.rightMargin: 4
+                                                text: String(modelData).replace(/\s+/g, " ").trim()
+                                                color: Theme.fg
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 12
+                                                elide: Text.ElideRight
+                                            }
+                                            MouseArea {
+                                                id: cbMa
+                                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    SoundEngine.play("press");
+                                                    Quickshell.execDetached(["wl-copy", String(modelData)]);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Notifications (2x1)
+                        Rectangle {
+                            x: (extraWidgetsHost.colW + deckWin.gap) * 2; y: 0
+                            width: extraWidgetsHost.colW * 2 + deckWin.gap
+                            height: extraWidgetsHost.rH
+                            color: deckWin.tileBg
+                            border.width: 1; border.color: deckWin.tileBorder
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 22
+                                spacing: 6
+                                Text { text: "notifications"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                Text {
+                                    visible: !deckWin.notifications || deckWin.notifications.length === 0
+                                    text: "all caught up"
+                                    color: deckWin.dimFg
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: 20
+                                    font.weight: Font.Light
+                                }
+                                Column {
+                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                    visible: deckWin.notifications && deckWin.notifications.length > 0
+                                    spacing: 4
+                                    Repeater {
+                                        model: (deckWin.notifications || []).slice(0, 3)
+                                        delegate: Rectangle {
+                                            width: parent.width; height: 32
+                                            color: dnMa.containsMouse ? "#252525" : "transparent"
+                                            RowLayout {
+                                                anchors.fill: parent; anchors.leftMargin: 4; anchors.rightMargin: 4; spacing: 8
+                                                Text { text: modelData.title || "notification"; color: Theme.fg; font.family: Theme.fontUi; font.pixelSize: 14; elide: Text.ElideRight; Layout.preferredWidth: 160 }
+                                                Text { text: modelData.body || ""; color: deckWin.dimFg; font.family: Theme.fontUi; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                                                Text { text: "×"; visible: dnMa.containsMouse; color: deckWin.dimFg; font.pixelSize: 14 }
+                                            }
+                                            MouseArea {
+                                                id: dnMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: deckWin.dismissNotification(index)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Network (1x1)
+                        Rectangle {
+                            x: 0; y: extraWidgetsHost.rH + deckWin.gap
+                            width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
+                            color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 22; spacing: 4
+                                Text { text: "network"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                Item { Layout.fillHeight: true }
+                                Text { text: deckWin.netTitle; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 20; font.weight: Font.Light; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { text: deckWin.netSub; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.launchBuiltin("control") }
+                        }
+
+                        // Bluetooth (1x1)
+                        Rectangle {
+                            x: extraWidgetsHost.colW + deckWin.gap; y: extraWidgetsHost.rH + deckWin.gap
+                            width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
+                            color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 22; spacing: 4
+                                Text { text: "bluetooth"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                Item { Layout.fillHeight: true }
+                                Text { text: deckWin.btTitle; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 20; font.weight: Font.Light; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { text: deckWin.btSub; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.launchBuiltin("control") }
+                        }
+
+                        // Storage (1x1)
+                        Rectangle {
+                            x: (extraWidgetsHost.colW + deckWin.gap) * 2; y: extraWidgetsHost.rH + deckWin.gap
+                            width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
+                            color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 22; spacing: 4
+                                Text { text: "storage"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                Item { Layout.fillHeight: true }
+                                Text { text: deckWin.storageFree + " free"; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 28; font.weight: Font.Light; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Rectangle {
+                                    Layout.fillWidth: true; Layout.preferredHeight: 4; color: "#2b2b2b"
+                                    Rectangle { height: parent.height; width: Math.round(parent.width * Math.min(1, deckWin.storagePct / 100)); color: Theme.fg }
+                                }
+                                Text { text: deckWin.storageTotal ? (deckWin.storagePct + "% of " + deckWin.storageTotal) : "root disk"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.launchBuiltin("index") }
+                        }
+
+                        // Uptime & Kernel (1x1)
+                        Rectangle {
+                            x: (extraWidgetsHost.colW + deckWin.gap) * 3; y: extraWidgetsHost.rH + deckWin.gap
+                            width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
+                            color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 22; spacing: 4
+                                Text { text: "uptime"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                Item { Layout.fillHeight: true }
+                                Text { text: deckWin.uptimeText; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 28; font.weight: Font.Light; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { text: deckWin.kernelText; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.launchBuiltin("control") }
+                        }
+                    }
                 }
 
                 // ── SUBTLE FOOTER HINTS ──────────────────────────────────────
@@ -1015,7 +1404,7 @@ PanelWindow {
                     }
                     Item { Layout.fillWidth: true }
                     Text {
-                        text: "↑ search  ·  arrows + enter  ·  esc desktop"
+                        text: "scroll for more widgets  ·  ↑ search  ·  esc desktop"
                         color: deckWin.dimFg
                         font.family: Theme.fontMono
                         font.pixelSize: 12
