@@ -66,6 +66,7 @@ ShellRoot {
     property bool splashHasRect: false
     property string splashTitle: ""
     property string splashGlyph: ""
+    property string splashIconSource: ""
     property color splashColor: Theme.accent
     property var _preLaunchIds: []
     property bool _splashMinElapsed: false
@@ -122,10 +123,11 @@ ShellRoot {
         splashExpanded = false;
         splashHalfRight = false;
         splashHasRect = false;
+        splashIconSource = "";
         _preLaunchIds = [];
     }
 
-    function _beginSplash(title, glyph, col, halfRight, srcRect) {
+    function _beginSplash(title, glyph, col, halfRight, srcRect, iconSource) {
         if (splashDurationMs <= 0 || Theme.reduceMotion) {
             SoundEngine.play("press");
             viewMode = "desktop";
@@ -134,6 +136,7 @@ ShellRoot {
         splashHalfRight = Boolean(halfRight);
         splashTitle = String(title || "app").toLowerCase();
         splashGlyph = String(glyph || "▌▌");
+        splashIconSource = iconSource ? String(iconSource) : "";
         splashColor = col || Theme.accent;
         if (srcRect && srcRect.w > 8 && srcRect.h > 8) {
             splashHasRect = true;
@@ -213,7 +216,8 @@ ShellRoot {
         searchOpen = false;
         splitMode = false;
         const glyph = nm.trim().charAt(0).toUpperCase() || "◆";
-        _beginSplash(nm, glyph, Theme.accent, halfRight, srcRect);
+        const iconSrc = (entry.icon && typeof Quickshell.iconPath === "function") ? (Quickshell.iconPath(entry.icon, true) || "") : "";
+        _beginSplash(nm, glyph, Theme.accent, halfRight, srcRect, iconSrc);
         compositor.launchDesktopEntry(entry);
     }
 
@@ -1143,6 +1147,7 @@ ShellRoot {
         sysMon: sysMon
         pinnedTiles: shellRoot.pinnedTiles
         allDesktopApps: typeof DesktopEntries !== "undefined" && DesktopEntries.applications ? DesktopEntries.applications.values : []
+        notifications: shellRoot.notifications
         open: shellRoot.deckOpen
         fromSearch: shellRoot.deckFromSearch
         prevView: shellRoot._prevViewMode
@@ -1158,8 +1163,14 @@ ShellRoot {
             shellRoot.viewMode = "apps";
         }
         onOpenSearch: {
+            shellRoot.deckFromSearch = true;
             SoundEngine.play("toggle");
             shellRoot.searchOpen = true;
+        }
+        onDismissNotification: (idx) => {
+            const copy = shellRoot.notifications.slice();
+            copy.splice(idx, 1);
+            shellRoot.notifications = copy;
         }
         onLaunchBuiltin: (name) => shellRoot.openBuiltinApp(name)
         onLaunchPinned: (tile) => shellRoot.launchPinnedTile(tile)
@@ -1434,9 +1445,20 @@ ShellRoot {
 
                         Rectangle {
                             width: 38; height: 38
-                            color: Theme.accentText
+                            color: "#222222"
+                            readonly property string iconSrc: (modelData.icon && typeof Quickshell.iconPath === "function") ? (Quickshell.iconPath(modelData.icon, true) || "") : ""
+                            Image {
+                                id: appRowIcon
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                source: parent.iconSrc
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                visible: status === Image.Ready && parent.iconSrc.length > 0
+                            }
                             Text {
                                 anchors.centerIn: parent
+                                visible: !appRowIcon.visible
                                 text: (modelData.name || "?").charAt(0).toUpperCase()
                                 color: "#ffffff"
                                 font.family: Theme.fontDisplay
@@ -2341,8 +2363,18 @@ ShellRoot {
                 scale: shellRoot.splashExpanded ? 1.0 : 0.65
                 Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutExpo } }
+                Image {
+                    id: splashIconImg
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 96
+                    height: 96
+                    source: shellRoot.splashIconSource
+                    fillMode: Image.PreserveAspectFit
+                    visible: shellRoot.splashIconSource.length > 0 && status === Image.Ready
+                }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
+                    visible: !splashIconImg.visible
                     text: shellRoot.splashGlyph
                     color: "#ffffff"
                     font.family: Theme.fontDisplay

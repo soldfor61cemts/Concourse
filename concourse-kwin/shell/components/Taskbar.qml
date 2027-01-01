@@ -1417,7 +1417,32 @@ Item {
                                             anchors.fill: parent
                                             anchors.leftMargin: modelData.running ? 14 : 12
                                             anchors.rightMargin: 4
-                                            spacing: 4
+                                            spacing: 10
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 28
+                                                Layout.preferredHeight: 28
+                                                color: "#222222"
+                                                readonly property string iconSrc: (modelData.entry && modelData.entry.icon && typeof Quickshell.iconPath === "function") ? (Quickshell.iconPath(modelData.entry.icon, true) || "") : ""
+                                                Image {
+                                                    id: drIcon
+                                                    anchors.fill: parent
+                                                    anchors.margins: 2
+                                                    source: parent.iconSrc
+                                                    fillMode: Image.PreserveAspectFit
+                                                    asynchronous: true
+                                                    visible: status === Image.Ready && parent.iconSrc.length > 0
+                                                }
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    visible: !drIcon.visible
+                                                    text: (modelData.name || "?").charAt(0).toUpperCase()
+                                                    color: "#ffffff"
+                                                    font.family: Theme.fontDisplay
+                                                    font.pixelSize: 14
+                                                    font.weight: Font.Light
+                                                }
+                                            }
 
                                             Column {
                                                 Layout.fillWidth: true
