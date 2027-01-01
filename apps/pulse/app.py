@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter
+from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -20,6 +20,8 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
@@ -77,6 +79,7 @@ class PulseWindow(QMainWindow):
         self.tracks: list[Path] = []
         self.idx = 0
         self.proc: subprocess.Popen | None = None
+        self._quitting = False
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -177,9 +180,85 @@ class PulseWindow(QMainWindow):
         self._poll.timeout.connect(self._check_proc)
         self._poll.start()
 
+        self._init_tray()
         self.scan_tracks(initial_file)
         self.apply_theme()
         theme.changed.connect(self.apply_theme)
+
+    def _build_tray_icon(self) -> QIcon:
+        pm = QPixmap(64, 64)
+        pm.fill(QColor(theme.accent))
+        p = QPainter(pm)
+        p.fillRect(14, 34, 8, 18, QColor("#ffffff"))
+        p.fillRect(28, 18, 8, 34, QColor("#ffffff"))
+        p.fillRect(42, 26, 8, 26, QColor("#ffffff"))
+        p.end()
+        return QIcon(pm)
+
+    def _init_tray(self) -> None:
+        self.tray: QSystemTrayIcon | None = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        tray = QSystemTrayIcon(self._build_tray_icon(), self)
+        tray.setToolTip("pulse — concourse")
+        menu = QMenu(self)
+        self.tray_title_act = QAction("pulse — stopped", menu)
+        self.tray_title_act.setEnabled(False)
+        self.tray_play_act = QAction("play", menu)
+        self.tray_play_act.triggered.connect(self.toggle_play)
+        act_prev = QAction("previous", menu)
+        act_prev.triggered.connect(lambda: self.play_index(self.idx - 1))
+        act_next = QAction("next", menu)
+        act_next.triggered.connect(lambda: self.play_index(self.idx + 1))
+        act_show = QAction("show pulse", menu)
+        act_show.triggered.connect(self._restore_from_tray)
+        act_quit = QAction("quit", menu)
+        act_quit.triggered.connect(self._quit_app)
+        menu.addAction(self.tray_title_act)
+        menu.addSeparator()
+        menu.addAction(self.tray_play_act)
+        menu.addAction(act_prev)
+        menu.addAction(act_next)
+        menu.addSeparator()
+        menu.addAction(act_show)
+        menu.addAction(act_quit)
+        tray.setContextMenu(menu)
+        tray.activated.connect(self._on_tray_activated)
+        self.tray_menu = menu
+        self.tray = tray
+        self._sync_tray()
+        tray.show()
+
+    def _sync_tray(self) -> None:
+        if not self.tray:
+            return
+        playing = self.proc is not None
+        track_name = self.tracks[self.idx].stem.lower() if (self.tracks and 0 <= self.idx < len(self.tracks)) else "no tracks"
+        status = f"playing: {track_name}" if playing else f"stopped: {track_name}"
+        self.tray_title_act.setText(status)
+        self.tray_play_act.setText("stop" if playing else "play")
+        self.tray.setToolTip(f"pulse — {status}")
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self._restore_from_tray()
+
+    def _restore_from_tray(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def _quit_app(self) -> None:
+        self._quitting = True
+        self.stop_playback()
+        if self.tray:
+            self.tray.hide()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
 
     def scan_tracks(self, initial_file: str | None = None) -> None:
         found: list[Path] = []
@@ -235,6 +314,7 @@ class PulseWindow(QMainWindow):
         self.bot_title_lbl.setText(track.stem.lower())
         self.total_lbl.setText(self._fmt_time(self._dur_sec))
         self.header.set_subtitle("playing")
+        self._sync_tray()
 
     def _fmt_time(self, secs: float) -> str:
         s = max(0, int(secs))
@@ -266,6 +346,7 @@ class PulseWindow(QMainWindow):
         self.elapsed_lbl.setText("00:00")
         self.progress_fill.setFixedWidth(0)
         self.header.set_subtitle(f"{len(self.tracks)} tracks")
+        self._sync_tray()
 
     def toggle_play(self) -> None:
         if self.proc is not None:
@@ -315,9 +396,25 @@ class PulseWindow(QMainWindow):
             f"QListWidget::item:hover {{ background: {theme.tile_neutral}; }}"
         )
         self.vis.update()
+        if self.tray:
+            self.tray.setIcon(self._build_tray_icon())
+            self.tray_menu.setStyleSheet(
+                f"QMenu {{ background: {theme.bg_elev}; color: {theme.fg}; border: 1px solid {theme.border_strong}; padding: 4px 0; }}"
+                f"QMenu::item {{ padding: 6px 18px; }}"
+                f"QMenu::item:selected {{ background: {theme.accent}; color: #ffffff; }}"
+                f"QMenu::item:disabled {{ color: {theme.fg_muted}; }}"
+                f"QMenu::separator {{ height: 1px; background: {theme.border}; margin: 4px 8px; }}"
+            )
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        if not self._quitting and self.proc is not None and self.tray is not None:
+            event.ignore()
+            self.hide()
+            self._sync_tray()
+            return
         self.stop_playback()
+        if self.tray:
+            self.tray.hide()
         super().closeEvent(event)
 
 
