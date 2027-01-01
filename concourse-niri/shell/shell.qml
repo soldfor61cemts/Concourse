@@ -462,6 +462,16 @@ ShellRoot {
         }
     }
 
+    // Metro Title Bar ONLY for SSD apps that rely on the DE (e.g. KWrite, Kate, Okular).
+    // Completely hidden on Concourse native apps, Firefox, Steam, games, and floating PiP!
+    SsdTitleBar {
+        id: ssdTitleBar
+        compositor: compositor
+        onOpenDeck: { SoundEngine.play("toggle"); shellRoot.viewMode = "deck"; }
+        onOpenTasks: shellRoot.openTasks()
+        onOpenSearch: { SoundEngine.play("toggle"); shellRoot.searchOpen = true; }
+    }
+
     // =========================================================
     // 1. MINIMAL SWISS STATUS / UNIVERSAL SWITCHER BAR
     // =========================================================

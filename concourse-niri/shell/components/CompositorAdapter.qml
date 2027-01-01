@@ -305,6 +305,7 @@ Item {
                     if (!Array.isArray(wins)) return;
                     root.openWindows = wins.map(w => ({
                         id: w.id,
+                        pid: w.pid || 0,
                         title: (w.title || w.app_id || "window").toString(),
                         appId: (w.app_id || "app").toString(),
                         plane: w.workspace_id || root.activeWorkspace,
