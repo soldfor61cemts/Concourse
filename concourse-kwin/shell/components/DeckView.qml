@@ -1399,16 +1399,6 @@ PanelWindow {
                                 GradientStop { position: 0.38; color: "#00ffffff" }
                             }
                         }
-                        Text {
-                            visible: deckWin.isPrism
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            anchors.rightMargin: 18
-                            anchors.bottomMargin: 10
-                            text: "✦"
-                            color: "#44ffffff"
-                            font.pixelSize: 64
-                        }
                         opacity: deckWin.revealStep >= 7 ? 1.0 : 0.0
                         transform: Rotation {
                             origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2
