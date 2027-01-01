@@ -467,9 +467,50 @@ Item {
         }
     }
 
-    // Native PipeWire master volume & mute tracking (event-driven, zero polling!)
+    property int micPct: 80
+    property bool micMuted: false
+    property int _pendingMic: -1
+
+    Timer {
+        id: micApplyTimer
+        interval: 65
+        repeat: false
+        onTriggered: {
+            if (root._pendingMic >= 0) {
+                Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", (root._pendingMic / 100).toFixed(2)]);
+                root._pendingMic = -1;
+            }
+        }
+    }
+
+    function setMicVolume(pct, quiet) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        micPct = clamped;
+        _pendingMic = clamped;
+        if (quiet) {
+            if (!micApplyTimer.running) micApplyTimer.start();
+        } else {
+            micApplyTimer.stop();
+            Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", (clamped / 100).toFixed(2)]);
+            _pendingMic = -1;
+            SoundEngine.play("tick");
+        }
+    }
+
+    function toggleMicMute() {
+        micMuted = !micMuted;
+        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
+        SoundEngine.play("tick");
+    }
+
+    // Native PipeWire master volume, mic & mute tracking (event-driven, zero polling!)
     PwObjectTracker {
-        objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : []
+        objects: {
+            const list = [];
+            if (Pipewire.defaultAudioSink) list.push(Pipewire.defaultAudioSink);
+            if (Pipewire.defaultAudioSource) list.push(Pipewire.defaultAudioSource);
+            return list;
+        }
     }
     function _syncPipewire() {
         const sink = Pipewire.defaultAudioSink;
@@ -481,13 +522,28 @@ Item {
                 root.muted = sink.audio.muted;
             }
         }
+        const src = Pipewire.defaultAudioSource;
+        if (src && src.audio) {
+            if (!micApplyTimer.running && typeof src.audio.volume === "number" && !isNaN(src.audio.volume)) {
+                root.micPct = Math.max(0, Math.min(100, Math.round(src.audio.volume * 100)));
+            }
+            if (typeof src.audio.muted === "boolean") {
+                root.micMuted = src.audio.muted;
+            }
+        }
     }
     Connections {
         target: Pipewire
         function onDefaultAudioSinkChanged() { root._syncPipewire(); }
+        function onDefaultAudioSourceChanged() { root._syncPipewire(); }
     }
     Connections {
         target: (Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.audio) ? Pipewire.defaultAudioSink.audio : null
+        function onVolumesChanged() { root._syncPipewire(); }
+        function onMutedChanged() { root._syncPipewire(); }
+    }
+    Connections {
+        target: (Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio) ? Pipewire.defaultAudioSource.audio : null
         function onVolumesChanged() { root._syncPipewire(); }
         function onMutedChanged() { root._syncPipewire(); }
     }
@@ -1645,6 +1701,54 @@ Item {
                         Layout.preferredWidth: 32
                         horizontalAlignment: Text.AlignRight
                         text: String(root.volumePct)
+                        color: "#ffffff"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                    }
+                }
+
+                // Mic input volume slider (click label to mute)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Text {
+                        Layout.preferredWidth: 38
+                        text: root.micMuted ? "off" : "mic"
+                        color: root.micMuted ? Theme.cCrimson : "#bbbbbb"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMicMute() }
+                    }
+                    Rectangle {
+                        id: micTrack
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 8
+                        color: "#2b2b2b"
+                        Rectangle {
+                            height: parent.height
+                            width: Math.round(parent.width * Math.min(1, root.micPct / 100))
+                            color: root.micMuted ? "#555555" : Theme.cTeal
+                        }
+                        Rectangle {
+                            width: 10; height: 22
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Math.max(0, Math.min(parent.width - width, Math.round(parent.width * Math.min(1, root.micPct / 100)) - 5))
+                            color: "#ffffff"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.topMargin: -10
+                            anchors.bottomMargin: -10
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: (ev) => root.setMicVolume((ev.x / micTrack.width) * 100, true)
+                            onPositionChanged: (ev) => { if (pressed) root.setMicVolume((ev.x / micTrack.width) * 100, true); }
+                            onReleased: (ev) => root.setMicVolume((ev.x / micTrack.width) * 100, false)
+                        }
+                    }
+                    Text {
+                        Layout.preferredWidth: 32
+                        horizontalAlignment: Text.AlignRight
+                        text: String(root.micPct)
                         color: "#ffffff"
                         font.family: Theme.fontMono
                         font.pixelSize: 12

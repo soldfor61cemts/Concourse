@@ -94,12 +94,12 @@ def read_battery() -> str:
     return "desktop / AC"
 
 
-def read_wpctl_volume() -> tuple[int, bool]:
+def read_wpctl_volume(target: str = "@DEFAULT_AUDIO_SINK@") -> tuple[int, bool]:
     if not shutil.which("wpctl"):
         return (50, False)
     try:
         out = subprocess.check_output(
-            ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+            ["wpctl", "get-volume", target],
             text=True,
             stderr=subprocess.DEVNULL,
             timeout=2,
@@ -591,6 +591,50 @@ class ControlWindow(QMainWindow):
         vol_row.addWidget(self.vol_lbl)
         vol_row.addWidget(btn_mute)
         l.addLayout(vol_row)
+
+        # Live PipeWire microphone input slider (strictly wpctl — never opens a duplex stream!)
+        l.addWidget(self._cap("MICROPHONE INPUT VOLUME"))
+        mic_pct, mic_muted = read_wpctl_volume("@DEFAULT_AUDIO_SOURCE@")
+        mic_row = QHBoxLayout()
+        mic_row.setSpacing(12)
+        self.mic_slider = QSlider(Qt.Orientation.Horizontal)
+        self.mic_slider.setRange(0, 100)
+        self.mic_slider.setValue(min(100, mic_pct))
+        self.mic_slider.setStyleSheet(
+            f"QSlider::groove:horizontal {{ background: {theme.border_strong}; height: 4px; }}"
+            f"QSlider::sub-page:horizontal {{ background: {theme.accent}; height: 4px; }}"
+            f"QSlider::handle:horizontal {{ background: #ffffff; width: 14px; margin: -5px 0; border: 1px solid {theme.accent}; }}"
+        )
+        self.mic_lbl = QLabel(f"{mic_pct}%" + (" (muted)" if mic_muted else ""))
+        self.mic_lbl.setFixedWidth(96)
+        self.mic_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 14px; font-weight: 500;")
+        btn_mic_mute = MetroButton("unmute" if mic_muted else "mute", primary=mic_muted)
+
+        def _set_mic(val: int) -> None:
+            self.mic_lbl.setText(f"{val}%")
+            if shutil.which("wpctl"):
+                subprocess.Popen(
+                    ["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", f"{val / 100:.2f}"],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    start_new_session=True, close_fds=True,
+                )
+
+        def _toggle_mic_mute() -> None:
+            sound.play("tick")
+            if shutil.which("wpctl"):
+                subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                v, m = read_wpctl_volume("@DEFAULT_AUDIO_SOURCE@")
+                self.mic_lbl.setText(f"{v}%" + (" (muted)" if m else ""))
+                btn_mic_mute.setText("unmute" if m else "mute")
+                btn_mic_mute.primary = m
+                btn_mic_mute.apply_theme()
+
+        self.mic_slider.valueChanged.connect(_set_mic)
+        btn_mic_mute.clicked.connect(_toggle_mic_mute)
+        mic_row.addWidget(self.mic_slider, 1)
+        mic_row.addWidget(self.mic_lbl)
+        mic_row.addWidget(btn_mic_mute)
+        l.addLayout(mic_row)
 
         l.addSpacing(8)
         row = QHBoxLayout()
