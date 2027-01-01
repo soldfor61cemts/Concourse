@@ -1233,7 +1233,7 @@ ShellRoot {
                 const delta = Math.abs(wheel.angleDelta.y) >= Math.abs(wheel.angleDelta.x) ? wheel.angleDelta.y : wheel.angleDelta.x;
                 if (delta > 0 && appsGrid.atYBeginning) {
                     appsOverlay._appsOverscroll += 1;
-                    if (appsOverlay._appsOverscroll >= 1) {
+                    if (appsOverlay._appsOverscroll >= 5) {
                         appsOverlay._appsOverscroll = 0;
                         shellRoot.deckFromSearch = false;
                         SoundEngine.play("plane");
@@ -1869,7 +1869,7 @@ ShellRoot {
                 const delta = Math.abs(wheel.angleDelta.y) >= Math.abs(wheel.angleDelta.x) ? wheel.angleDelta.y : wheel.angleDelta.x;
                 if (delta < 0) {
                     desktopOverlay._deskOverscroll += 1;
-                    if (desktopOverlay._deskOverscroll >= 1) {
+                    if (desktopOverlay._deskOverscroll >= 5) {
                         desktopOverlay._deskOverscroll = 0;
                         shellRoot.deckFromSearch = false;
                         SoundEngine.play("plane");
@@ -1996,7 +1996,14 @@ ShellRoot {
         FocusScope {
             anchors.fill: parent
             focus: shellRoot.desktopOpen
-            Keys.onEscapePressed: desktopOverlay.kbIdx = -1
+            Keys.onEscapePressed: {
+                if (desktopOverlay.kbIdx >= 0) desktopOverlay.kbIdx = -1;
+                else {
+                    shellRoot.deckFromSearch = false;
+                    SoundEngine.play("plane");
+                    shellRoot.viewMode = "deck";
+                }
+            }
             Keys.onPressed: (ev) => {
                 const total = desktopOverlay.kbTotal;
                 if (total <= 0) return;
