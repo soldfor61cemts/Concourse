@@ -885,7 +885,7 @@ class IndexWindow(QMainWindow):
         # Background file operation progress bar (hidden when idle)
         self.op_bar_wrap = QWidget()
         self.op_bar_wrap.setVisible(False)
-        self.op_bar_wrap.setStyleSheet(f"background: {theme.bg_elevated}; border-bottom: 1px solid {theme.border};")
+        self.op_bar_wrap.setStyleSheet(f"background: {theme.bg_elev}; border-bottom: 1px solid {theme.border};")
         obl = QHBoxLayout(self.op_bar_wrap)
         obl.setContentsMargins(24, 6, 24, 6)
         obl.setSpacing(12)
