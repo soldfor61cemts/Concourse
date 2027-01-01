@@ -407,6 +407,8 @@ ShellRoot {
                     if (typeof s.sounds_enabled === "boolean" && Theme.soundsEnabled !== s.sounds_enabled) Theme.soundsEnabled = s.sounds_enabled;
                     if (typeof s.wallpaper_path === "string" && Theme.wallpaperPath !== s.wallpaper_path) Theme.wallpaperPath = s.wallpaper_path;
                     if (typeof s.splash_duration_ms === "number" && shellRoot.splashDurationMs !== s.splash_duration_ms) shellRoot.splashDurationMs = s.splash_duration_ms;
+                    if (typeof s.lock_timeout === "string") shellRoot.lockTimeoutStr = s.lock_timeout;
+                    if (typeof s.sleep_timeout === "string") shellRoot.sleepTimeoutStr = s.sleep_timeout;
                 } catch (e) {}
             }
         }
@@ -461,6 +463,58 @@ ShellRoot {
             }
         }
     }
+    // Idle screen-lock & auto-suspend timers driven by KWin ScreenSaver.GetSessionIdleTime()
+    property string lockTimeoutStr: "15m"
+    property string sleepTimeoutStr: "30m"
+    property bool _idleLocked: false
+    property bool _idleSuspended: false
+
+    function _parseTimeoutMs(s) {
+        const t = String(s || "").trim().toLowerCase();
+        if (!t || t === "never" || t === "off" || t === "0") return 0;
+        const m = t.match(/^(\d+)\s*(m|min|s|h)?$/);
+        if (!m) return 0;
+        const n = parseInt(m[1], 10);
+        const unit = m[2] || "m";
+        if (unit === "s") return n * 1000;
+        if (unit === "h") return n * 3600000;
+        return n * 60000;
+    }
+
+    Process {
+        id: idlePollProc
+        command: ["qdbus-qt6", "org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver.GetSessionIdleTime"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                const idleMs = parseInt(String(chunk || "").trim(), 10);
+                if (isNaN(idleMs)) return;
+                const lockMs = shellRoot._parseTimeoutMs(shellRoot.lockTimeoutStr);
+                const sleepMs = shellRoot._parseTimeoutMs(shellRoot.sleepTimeoutStr);
+                if (idleMs < 10000) {
+                    shellRoot._idleLocked = false;
+                    shellRoot._idleSuspended = false;
+                    return;
+                }
+                if (lockMs > 0 && idleMs >= lockMs && !shellRoot._idleLocked) {
+                    shellRoot._idleLocked = true;
+                    shellRoot.lockSession();
+                }
+                if (sleepMs > 0 && idleMs >= sleepMs && !shellRoot._idleSuspended) {
+                    shellRoot._idleSuspended = true;
+                    Quickshell.execDetached(["sh", "-c", "loginctl lock-session >/dev/null 2>&1 || true; systemctl suspend"]);
+                }
+            }
+        }
+    }
+
+    Timer {
+        interval: 30000
+        running: true
+        repeat: true
+        onTriggered: { if (!idlePollProc.running) idlePollProc.running = true; }
+    }
+
     Timer {
         interval: 15000
         running: true
@@ -2270,6 +2324,7 @@ ShellRoot {
                         model: [
                             { id: "reload",   label: "reload shell", cmd: "" },
                             { id: "lock",     label: "lock desktop", cmd: "" },
+                            { id: "sleep",    label: "sleep",        cmd: "sh -c 'loginctl lock-session >/dev/null 2>&1 || true; systemctl suspend'" },
                             { id: "logout",   label: "log out",      cmd: "qdbus-qt6 org.kde.KWin /Session org.kde.KWin.Session.quit >/dev/null 2>&1 || pkill -TERM -x kwin_wayland" },
                             { id: "restart",  label: "restart",      cmd: "systemctl reboot" },
                             { id: "shutdown", label: "shut down",    cmd: "systemctl poweroff" }
@@ -3133,6 +3188,7 @@ ShellRoot {
                 Repeater {
                     model: [
                         { id: "lock",     label: "lock desktop", cmd: "" },
+                        { id: "sleep",    label: "sleep",        cmd: "sh -c 'loginctl lock-session >/dev/null 2>&1 || true; systemctl suspend'" },
                         { id: "logout",   label: "log out",      cmd: "qdbus-qt6 org.kde.KWin /Session org.kde.KWin.Session.quit >/dev/null 2>&1 || pkill -TERM -x kwin_wayland" },
                         { id: "restart",  label: "restart",      cmd: "systemctl reboot" },
                         { id: "shutdown", label: "shut down",    cmd: "systemctl poweroff" }
