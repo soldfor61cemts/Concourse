@@ -3,6 +3,10 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Services.SystemTray
+import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
 import "."
 
 /*
@@ -910,6 +914,47 @@ Item {
                                         } else {
                                             root.activateApp(modelData.name, modelData.winId, modelData.focused, modelData.minimized, modelData.winIds);
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Live StatusNotifierItem System Tray icons (Discord, Steam, nm-applet, etc.)
+                Row {
+                    visible: SystemTray.items.values.length > 0
+                    Layout.fillHeight: true
+                    spacing: 2
+                    Repeater {
+                        model: SystemTray.items.values
+                        delegate: Rectangle {
+                            id: sniBtn
+                            width: 30
+                            height: 43
+                            color: sniMa.containsMouse ? "#2b2b2b" : "transparent"
+                            Image {
+                                anchors.centerIn: parent
+                                width: 16; height: 16
+                                source: modelData.icon || ""
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                            }
+                            MouseArea {
+                                id: sniMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: (ev) => {
+                                    if (ev.button === Qt.RightButton && modelData.hasMenu) {
+                                        const pt = sniBtn.mapToItem(null, 0, 0);
+                                        modelData.display(stripWin, Math.round(pt.x), 0);
+                                    } else if (modelData.onlyMenu && modelData.hasMenu) {
+                                        const pt = sniBtn.mapToItem(null, 0, 0);
+                                        modelData.display(stripWin, Math.round(pt.x), 0);
+                                    } else {
+                                        modelData.activate();
                                     }
                                 }
                             }
