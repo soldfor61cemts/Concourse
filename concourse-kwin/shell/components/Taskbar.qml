@@ -64,6 +64,8 @@ Item {
 
     // Flyout state: "" | "tasks" | "quick" | "center"
     property string activePanel: ""
+    property var ctxItem: null
+    property real ctxX: 0
     property bool edgeHovered: false
     property bool barHovered: false
     readonly property bool revealed: !isDeckView && (forceOpen || edgeHovered || barHovered || activePanel !== "")
@@ -934,9 +936,14 @@ Item {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: (ev) => {
                                         if (ev.button === Qt.RightButton) {
-                                            root.togglePin(modelData.name);
-                                            root.showToast(root.isPinned(modelData.name) ? "pinned" : "unpinned", modelData.name);
+                                            const pt = appStripBtn.mapToItem(null, 0, 0);
+                                            root.activePanel = "";
+                                            root.ctxX = Math.max(8, pt.x);
+                                            root.ctxItem = modelData;
+                                            root.forceOpen = true;
+                                            SoundEngine.play("tick");
                                         } else {
+                                            root.ctxItem = null;
                                             root.activateApp(modelData.name, modelData.winId, modelData.focused, modelData.minimized, modelData.winIds);
                                         }
                                     }
@@ -1113,13 +1120,13 @@ Item {
     // ── 4) Flyout Backdrop (stays alive while closing so exit animations play!) ──
     PanelWindow {
         id: flyoutWin
-        visible: root.activePanel !== "" || tasksFlyout.opacity > 0.01 || quickFlyout.opacity > 0.01 || centerFlyout.opacity > 0.01
+        visible: root.activePanel !== "" || root.ctxItem !== null || tasksFlyout.opacity > 0.01 || quickFlyout.opacity > 0.01 || centerFlyout.opacity > 0.01
         anchors { top: true; bottom: true; left: true; right: true }
         margins.bottom: 44
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.keyboardFocus: root.activePanel === "tasks" ? WlrKeyboardFocus.Exclusive : (root.activePanel !== "" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
+        WlrLayershell.keyboardFocus: root.activePanel === "tasks" ? WlrKeyboardFocus.Exclusive : ((root.activePanel !== "" || root.ctxItem !== null) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
 
         Rectangle {
             anchors.fill: parent
@@ -1130,7 +1137,86 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            onClicked: root.activePanel = ""
+            onClicked: { root.activePanel = ""; root.ctxItem = null; }
+        }
+
+        // Right-click Taskbar App Context Menu (new window / pin / close)
+        Rectangle {
+            visible: root.ctxItem !== null
+            x: Math.min(parent.width - width - 8, root.ctxX)
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 4
+            width: 176
+            implicitHeight: ctxCol.implicitHeight + 12
+            color: "#111111"
+            border.width: 1
+            border.color: "#444444"
+            z: 60
+
+            Column {
+                id: ctxCol
+                anchors.fill: parent
+                anchors.margins: 6
+                spacing: 2
+
+                Rectangle {
+                    width: parent.width; height: 32
+                    color: cNewMa.containsMouse ? Theme.accent : "transparent"
+                    Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10; text: "new window"; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12 }
+                    MouseArea {
+                        id: cNewMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const it = root.ctxItem;
+                            root.ctxItem = null;
+                            if (it) root.activateApp(it.name, "", false, false, []);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: parent.width; height: 32
+                    color: cPinMa.containsMouse ? Theme.accent : "transparent"
+                    Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10; text: (root.ctxItem && root.ctxItem.pinned) ? "unpin from taskbar" : "pin to taskbar"; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12 }
+                    MouseArea {
+                        id: cPinMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const it = root.ctxItem;
+                            root.ctxItem = null;
+                            if (it) {
+                                root.togglePin(it.name);
+                                root.showToast(root.isPinned(it.name) ? "pinned" : "unpinned", it.name);
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: Boolean(root.ctxItem && root.ctxItem.running)
+                    width: parent.width; height: 1; color: "#2b2b2b"
+                }
+
+                Rectangle {
+                    visible: Boolean(root.ctxItem && root.ctxItem.running)
+                    width: parent.width; height: 32
+                    color: cClsMa.containsMouse ? Theme.cCrimson : "transparent"
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10
+                        text: (root.ctxItem && root.ctxItem.winCount > 1) ? ("close all (" + root.ctxItem.winCount + ")") : "close"
+                        color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12
+                    }
+                    MouseArea {
+                        id: cClsMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const it = root.ctxItem;
+                            root.ctxItem = null;
+                            if (it && root.compositor) {
+                                const ids = Array.isArray(it.winIds) ? it.winIds : (it.winId ? [it.winId] : []);
+                                for (let i = 0; i < ids.length; i++) root.compositor.closeWindow(ids[i]);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Escape closes any open flyout
