@@ -46,6 +46,9 @@ Item {
     property bool batterySaverOn: false
     property int batteryPct: 100
     property bool charging: false
+    property bool _sysInitDone: false
+    property bool _warnedLow: false
+    property bool _warnedCrit: false
     property var _preAirplane: ({ wifi: true, bt: true })
     property var appAudioStreams: []
 
@@ -262,7 +265,7 @@ Item {
         const v = Math.max(0, Math.min(120, Math.round(pct)));
         volumePct = v;
         muted = false;
-        SoundEngine.play("tick");
+        SoundEngine.play("volume-tick");
         Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
         Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", (v / 100).toFixed(2)]);
         showOsd(v === 0 ? "mute" : "vol", Math.min(100, v), "");
@@ -278,6 +281,7 @@ Item {
     function setBrightness(pct) {
         const b = Math.max(10, Math.min(100, Math.round(pct)));
         brightnessPct = b;
+        SoundEngine.play("brightness-tick");
         Quickshell.execDetached([
             "sh", "-c",
             "if command -v brightnessctl >/dev/null 2>&1; then brightnessctl set " + b + "% >/dev/null 2>&1; " +
@@ -296,11 +300,13 @@ Item {
                 _preAirplane = { wifi: wifiOn, bt: btOn };
                 wifiOn = false;
                 btOn = false;
+                SoundEngine.play("airplane-on");
                 Quickshell.execDetached(["sh", "-c", "nmcli radio all off 2>/dev/null; bluetoothctl power off >/dev/null 2>&1 || true"]);
                 showOsd("air", 0, "airplane mode on");
             } else {
                 wifiOn = _preAirplane.wifi;
                 btOn = _preAirplane.bt;
+                SoundEngine.play("airplane-off");
                 Quickshell.execDetached([
                     "sh", "-c",
                     (wifiOn ? "nmcli radio wifi on 2>/dev/null; " : "") +
@@ -310,11 +316,12 @@ Item {
             }
         } else if (key === "wifi") {
             wifiOn = !wifiOn;
-            if (wifiOn) airplaneMode = false;
+            if (wifiOn) { airplaneMode = false; SoundEngine.play("wifi-connected"); }
             Quickshell.execDetached(["nmcli", "radio", "wifi", wifiOn ? "on" : "off"]);
         } else if (key === "bt") {
             btOn = !btOn;
-            if (btOn) airplaneMode = false;
+            if (btOn) { airplaneMode = false; SoundEngine.play("device-connect"); }
+            else SoundEngine.play("device-disconnect");
             Quickshell.execDetached(["bluetoothctl", "power", btOn ? "on" : "off"]);
         } else if (key === "night") {
             nightLightOn = !nightLightOn;
@@ -360,9 +367,29 @@ Item {
                         root.batterySaverOn = ln.slice(5).trim().indexOf("powersave") !== -1;
                     } else if (ln.indexOf("BAT=") === 0) {
                         const b = parseInt(ln.slice(4), 10);
-                        if (!isNaN(b)) root.batteryPct = b;
+                        if (!isNaN(b)) {
+                            root.batteryPct = b;
+                            if (root._sysInitDone && !root.charging) {
+                                if (b <= 10 && !root._warnedCrit) {
+                                    root._warnedCrit = true;
+                                    SoundEngine.play("battery-critical");
+                                    root.showToast("battery critical", b + "% remaining — plug in now");
+                                } else if (b <= 20 && !root._warnedLow) {
+                                    root._warnedLow = true;
+                                    SoundEngine.play("battery-low");
+                                    root.showToast("battery low", b + "% remaining");
+                                }
+                            }
+                            if (b > 22) { root._warnedLow = false; root._warnedCrit = false; }
+                        }
                     } else if (ln.indexOf("STAT=") === 0) {
-                        root.charging = ln.slice(5).trim().toLowerCase() === "charging";
+                        const nextCharging = ln.slice(5).trim().toLowerCase() === "charging";
+                        if (root._sysInitDone && nextCharging !== root.charging) {
+                            SoundEngine.play(nextCharging ? "charger-in" : "charger-out");
+                            root.showToast("power", nextCharging ? "charger connected" : "running on battery");
+                        }
+                        root.charging = nextCharging;
+                        root._sysInitDone = true;
                     }
                 }
             }

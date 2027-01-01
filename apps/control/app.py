@@ -591,13 +591,21 @@ class ControlWindow(QMainWindow):
         row.addWidget(tog)
         l.addLayout(row)
 
-        l.addWidget(self._cap("PREVIEW CUES"))
+        l.addWidget(self._cap("PREVIEW CUES  ·  CUSTOM METRO SOUND PACK"))
         g = QGridLayout()
-        g.setSpacing(8)
-        for i, cue in enumerate(("press", "tick", "toggle", "plane", "snap", "notify")):
+        g.setSpacing(6)
+        cues = (
+            "startup", "shutdown", "lock", "unlock",
+            "notification", "message", "reminder", "alarm",
+            "success", "error", "volume-tick", "brightness-tick",
+            "toggle", "airplane-on", "airplane-off", "wifi-connected",
+            "charger-in", "charger-out", "battery-low", "battery-critical",
+            "device-connect", "device-disconnect", "screenshot", "trash-empty",
+        )
+        for i, cue in enumerate(cues):
             b = MetroButton(f"▶  {cue}")
             b.clicked.connect(lambda _=False, c=cue: sound.play(c))
-            g.addWidget(b, i // 3, i % 3)
+            g.addWidget(b, i // 4, i % 4)
         l.addLayout(g)
         l.addStretch(1)
         return w

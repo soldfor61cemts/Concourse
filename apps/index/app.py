@@ -1070,7 +1070,7 @@ class IndexWindow(QMainWindow):
                 shutil.rmtree(target)
             else:
                 target.unlink()
-            sound.play("toggle")
+            sound.play("trash-empty")
             self.load_dir(self.current_path, push_history=False)
         except Exception as exc:
             self.ins_meta.setText(f"trash failed: {exc}")

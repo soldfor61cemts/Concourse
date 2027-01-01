@@ -467,7 +467,10 @@ ShellRoot {
             }
         }
     }
-    Component.onCompleted: _loadPins()
+    Component.onCompleted: {
+        _loadPins();
+        SoundEngine.play("startup");
+    }
 
     // Check active desktop window helper
     function _leaveOverlayToApp() {
@@ -2938,8 +2941,8 @@ ShellRoot {
                             id: pwMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 shellRoot.userMenuOpen = false;
-                                if (modelData.id === "lock") { shellRoot.showDesktop(); }
-                                else { SoundEngine.play("toggle"); Quickshell.execDetached(["sh", "-c", modelData.cmd]); }
+                                if (modelData.id === "lock") { SoundEngine.play("lock"); shellRoot.showDesktop(); }
+                                else { SoundEngine.play("shutdown"); Quickshell.execDetached(["sh", "-c", modelData.cmd]); }
                             }
                         }
                     }
