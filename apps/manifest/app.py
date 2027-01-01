@@ -13,6 +13,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -25,6 +26,47 @@ from PyQt6.QtWidgets import (
 from concourse_ui import sound
 from concourse_ui.theme import theme
 from concourse_ui.widgets import AppHeader, MetroButton
+
+
+class UnsavedChangesDialog(QDialog):
+    def __init__(self, filename: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.choice = "cancel"
+        self.setWindowTitle("unsaved changes")
+        self.setFixedWidth(440)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(28, 24, 28, 24)
+        lay.setSpacing(14)
+
+        t = QLabel("unsaved changes")
+        t.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 200; border: none;")
+        lay.addWidget(t)
+
+        msg = QLabel(f"save changes to {filename} before continuing?")
+        msg.setWordWrap(True)
+        msg.setStyleSheet(f"color: {theme.fg_muted}; font-size: 13px; border: none;")
+        lay.addWidget(msg)
+
+        br = QHBoxLayout()
+        br.setSpacing(8)
+        b_disc = MetroButton("discard")
+        b_disc.clicked.connect(lambda: self._pick("discard"))
+        b_cancel = MetroButton("cancel")
+        b_cancel.clicked.connect(lambda: self._pick("cancel"))
+        b_save = MetroButton("save", primary=True)
+        b_save.clicked.connect(lambda: self._pick("save"))
+        br.addWidget(b_disc)
+        br.addStretch(1)
+        br.addWidget(b_cancel)
+        br.addWidget(b_save)
+        lay.addLayout(br)
+        self.setStyleSheet(f"QDialog {{ background: {theme.bg_elev}; border: 2px solid {theme.accent}; }}" + theme.base_qss())
+
+    def _pick(self, val: str) -> None:
+        self.choice = val
+        self.accept()
 
 
 class ManifestWindow(QMainWindow):
@@ -114,13 +156,30 @@ class ManifestWindow(QMainWindow):
         self._update_header()
         self._update_stats()
 
+    def _confirm_discard_if_dirty(self) -> bool:
+        """Return True if safe to proceed (clean, saved, or discarded); False on cancel or save failure."""
+        if not self.dirty:
+            return True
+        dlg = UnsavedChangesDialog(Path(self.current_file).name, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return False
+        if dlg.choice == "save":
+            return self.save_file()
+        if dlg.choice == "discard":
+            return True
+        return False
+
     def new_file(self) -> None:
+        if not self._confirm_discard_if_dirty():
+            return
         sound.play("tick")
         name = f"note-{int(time.time()) % 10000:04d}.md"
         self.load_file(str(Path.home() / name))
         self.editor.setFocus()
 
     def open_dialog(self) -> None:
+        if not self._confirm_discard_if_dirty():
+            return
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Open file",
@@ -142,7 +201,7 @@ class ManifestWindow(QMainWindow):
             self.current_file = path
             self.save_file()
 
-    def save_file(self) -> None:
+    def save_file(self) -> bool:
         try:
             p = Path(self.current_file)
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -153,8 +212,17 @@ class ManifestWindow(QMainWindow):
             theme.save()
             sound.play("tick")
             self._update_header()
+            return True
         except OSError as exc:
+            sound.play("error")
             self.status_lbl.setText(f"save error: {exc}")
+            return False
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        if self._confirm_discard_if_dirty():
+            event.accept()
+        else:
+            event.ignore()
 
     def _on_changed(self) -> None:
         self.dirty = True
