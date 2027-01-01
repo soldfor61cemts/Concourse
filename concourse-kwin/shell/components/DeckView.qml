@@ -53,6 +53,9 @@ PanelWindow {
     readonly property color dimFg: isPrism ? "#dde6f5" : (Theme.isDark ? "#888888" : "#666666")
 
     property bool widgetEditMode: false
+    property bool deckCtxOpen: false
+    property real deckCtxX: 0
+    property real deckCtxY: 0
 
     function _widgetIconSrc(tile) {
         if (!tile) return "";
@@ -661,6 +664,18 @@ PanelWindow {
                 Repeater {
                     model: 9
                     Rectangle { width: 1; height: parent.height; color: "#12ffffff" }
+                }
+            }
+
+            // Right-click anywhere on empty Deck background opens quick context menu
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                z: 0
+                onClicked: (ev) => {
+                    deckWin.deckCtxX = Math.min(deckWin.width - 210, ev.x);
+                    deckWin.deckCtxY = Math.min(deckWin.height - 230, ev.y);
+                    deckWin.deckCtxOpen = true;
                 }
             }
 
@@ -1844,6 +1859,65 @@ PanelWindow {
                         font.family: Theme.fontMono
                         font.pixelSize: 12
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.goAllApps() }
+                    }
+                }
+            }
+
+            // Right-click Deck context menu
+            MouseArea {
+                visible: deckWin.deckCtxOpen
+                anchors.fill: parent
+                z: 90
+                onClicked: deckWin.deckCtxOpen = false
+            }
+            Rectangle {
+                visible: deckWin.deckCtxOpen
+                x: deckWin.deckCtxX
+                y: deckWin.deckCtxY
+                width: 204
+                height: deckCtxCol.implicitHeight + 12
+                z: 100
+                color: Theme.bgElev
+                border.width: 1
+                border.color: Theme.accent
+                Column {
+                    id: deckCtxCol
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    spacing: 2
+                    Repeater {
+                        model: [
+                            { id: "search",  label: "search" },
+                            { id: "apps",    label: "all apps" },
+                            { id: "widgets", label: deckWin.widgetEditMode ? "done editing widgets" : "edit widgets" },
+                            { id: "control", label: "control settings" },
+                            { id: "desktop", label: "show desktop" },
+                            { id: "reload",  label: "reload shell" }
+                        ]
+                        delegate: Rectangle {
+                            width: deckCtxCol.width; height: 32
+                            color: dcmMa.containsMouse ? Theme.accent : "transparent"
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left; anchors.leftMargin: 10
+                                text: modelData.label
+                                color: dcmMa.containsMouse ? "#ffffff" : Theme.fg
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                            }
+                            MouseArea {
+                                id: dcmMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    deckWin.deckCtxOpen = false;
+                                    if (modelData.id === "search") deckWin.openSearch();
+                                    else if (modelData.id === "apps") deckWin.goAllApps();
+                                    else if (modelData.id === "widgets") deckWin.widgetEditMode = !deckWin.widgetEditMode;
+                                    else if (modelData.id === "control") deckWin.launchBuiltin("control");
+                                    else if (modelData.id === "desktop") deckWin.goDesktop();
+                                    else if (modelData.id === "reload") Quickshell.execDetached(["pkill", "-x", "quickshell"]);
+                                }
+                            }
+                        }
                     }
                 }
             }
