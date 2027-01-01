@@ -61,7 +61,16 @@ TAP_PID=\$!
 python3 "$SCRIPT_DIR/bin/clipboard-daemon.py" >/tmp/concourse-clipboard.log 2>&1 &
 CLIP_PID=\$!
 
-trap 'kill "\$BRIDGE_PID" "\$TAP_PID" "\$CLIP_PID" 2>/dev/null || true; rm -f "$SESSION_INIT" "\$LOGOUT_FLAG"' EXIT
+# Wayland ScreenCast / Screenshot portal (enables Discord/browser/OBS screensharing!)
+env QT_QPA_PLATFORM=wayland XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE \
+  /usr/libexec/xdg-desktop-portal-kde >/tmp/concourse-portal-kde.log 2>&1 &
+PORTAL_KDE_PID=\$!
+sleep 0.6
+env QT_QPA_PLATFORM=wayland XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE \
+  /usr/libexec/xdg-desktop-portal >/tmp/concourse-portal.log 2>&1 &
+PORTAL_PID=\$!
+
+trap 'kill "\$BRIDGE_PID" "\$TAP_PID" "\$CLIP_PID" "\$PORTAL_PID" "\$PORTAL_KDE_PID" 2>/dev/null || true; rm -f "$SESSION_INIT" "\$LOGOUT_FLAG"' EXIT
 
 # Supervisor loop: reloading/restarting quickshell restarts cleanly instead of ending the session!
 while [ ! -f "\$LOGOUT_FLAG" ]; do
