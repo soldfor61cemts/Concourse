@@ -42,7 +42,13 @@ Item {
 
     readonly property var focusedWin: {
         if (!compositor || !compositor.openWindows) return null;
-        return compositor.openWindows.find(w => w.focused && !w.minimized) || null;
+        const foc = compositor.openWindows.find(w => w.focused && !w.minimized);
+        if (foc) return foc;
+        // Keep the bar & menu pinned while our own drawerWin holds keyboard focus!
+        if (menuOpen && _lastWinId > 0) {
+            return compositor.openWindows.find(w => w.id === _lastWinId && !w.minimized) || null;
+        }
+        return null;
     }
 
     readonly property bool needsTitleBar: {
@@ -96,6 +102,7 @@ Item {
 
     onFocusedWinChanged: {
         if (!focusedWin) {
+            if (!menuOpen) return;
             menuOpen = false;
             return;
         }
