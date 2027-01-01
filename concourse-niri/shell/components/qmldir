@@ -6,4 +6,3 @@ CompositorAdapter 1.0 CompositorAdapter.qml
 SystemMonitor 1.0 SystemMonitor.qml
 TaskSwitcher 1.0 TaskSwitcher.qml
 GlobalSearch 1.0 GlobalSearch.qml
-TopAppBar 1.0 TopAppBar.qml

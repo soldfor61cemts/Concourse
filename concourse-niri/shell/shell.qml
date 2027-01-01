@@ -462,19 +462,6 @@ ShellRoot {
         }
     }
 
-    // Always mapped on WlrLayer.Top so exclusiveZone: 36 NEVER destroys/recreates
-    // when Deck, Search, or Panorama (all on WlrLayer.Overlay above it!) open/close.
-    // ZERO forcible window resizing ever again!
-    TopAppBar {
-        id: topAppBar
-        compositor: compositor
-        active: true
-        barShown: !(shellRoot.desktopOpen && compositor.openWindows.filter(w => !w.minimized).length === 0)
-        onOpenDeck: { SoundEngine.play("toggle"); shellRoot.viewMode = "deck"; }
-        onOpenTasks: shellRoot.openTasks()
-        onOpenSearch: { SoundEngine.play("toggle"); shellRoot.searchOpen = true; }
-    }
-
     // =========================================================
     // 1. MINIMAL SWISS STATUS / UNIVERSAL SWITCHER BAR
     // =========================================================
