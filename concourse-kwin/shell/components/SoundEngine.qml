@@ -10,7 +10,7 @@ import Quickshell
 QtObject {
     id: root
 
-    readonly property string resolvedDir: Qt.resolvedUrl("../sounds/").toString().replace(/^file:\/\//, "")
+    readonly property string resolvedDir: ((Quickshell.env("CONCOURSE_SHELL") || String(Quickshell.shellDir || "")).replace(/^file:\/\//, "").replace(/\/$/, "")) + "/sounds/"
     readonly property var aliases: ({
         "notify": "notification",
         "press":  "toggle",

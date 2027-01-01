@@ -9,9 +9,9 @@ import "./apps"
 ShellRoot {
     id: shellRoot
 
-    // Resolved dynamically relative to this shell's own directory (zero hardcoded paths!)
-    readonly property string shellDir: Qt.resolvedUrl(".").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
-    readonly property string repoRoot: Qt.resolvedUrl("../..").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
+    // Resolved dynamically relative to this shell's own directory (never qrc:/qs-blackhole!)
+    readonly property string shellDir: (Quickshell.env("CONCOURSE_SHELL") || String(Quickshell.shellDir || "")).replace(/^file:\/\//, "").replace(/\/$/, "")
+    readonly property string repoRoot: shellDir.replace(/\/concourse-kwin\/shell\/?$/, "")
     readonly property string appLauncher: repoRoot + "/apps/bin/launch-app.sh"
 
     // Shell overlay state — built-in apps stay alive in runningApps until explicitly closed!
