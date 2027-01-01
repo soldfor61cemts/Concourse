@@ -794,7 +794,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: "#000000"
+            color: Theme.isPrism ? "#0e1626" : "#000000"
             opacity: Math.max(0, (100 - root.brightnessPct) / 160)
         }
         Rectangle {
@@ -916,7 +916,7 @@ Item {
                                 id: appStripBtn
                                 height: 43
                                 width: Math.min(180, Math.max(72, nameTxt.implicitWidth + 28))
-                                color: modelData.focused ? "#1b1b1b" : (appMa.containsMouse ? "#242424" : "transparent")
+                                color: modelData.focused ? (Theme.isPrism ? "#223454" : "#1b1b1b") : (appMa.containsMouse ? Theme.bgHover : "transparent")
 
                                 Text {
                                     id: nameTxt
@@ -1155,7 +1155,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: "#000000"
+            color: Theme.isPrism ? "#0e1626" : "#000000"
             opacity: root.activePanel !== "" ? 0.22 : 0.0
             Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 180; easing.type: Easing.OutCubic } }
         }
@@ -1399,7 +1399,7 @@ Item {
                                         readonly property bool isKbFocused: root.activePanel === "tasks" && root.flyoutKbIdx === (groupBase + index)
                                         width: flyoutAppsCol.width
                                         height: 44
-                                        color: (rowOpenMa.containsMouse || isKbFocused) ? "#252525" : "#1a1a1a"
+                                        color: (rowOpenMa.containsMouse || isKbFocused) ? Theme.bgHover : Theme.tileNeutral
                                         border.width: isKbFocused ? 2 : 0
                                         border.color: "#ffffff"
 

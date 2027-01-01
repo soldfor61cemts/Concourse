@@ -133,25 +133,19 @@ class TunnelTheme:
     def bg(self) -> str:
         if not self.is_dark:
             return "#eef2f8" if self.is_prism else "#f4f4f4"
-        if self.is_prism:
-            return "#0b101b"
-        return "#060b09" if self.glass_mode else "#000000"
+        return "#0e1628" if self.is_prism else "#000000"
 
     @property
     def bg_elev(self) -> str:
         if not self.is_dark:
             return "#ffffff"
-        if self.is_prism:
-            return "#131b2b"
-        return "#101714" if self.glass_mode else "#111111"
+        return "#16223b" if self.is_prism else "#111111"
 
     @property
     def bg_hover(self) -> str:
         if not self.is_dark:
             return "#d8e1f0" if self.is_prism else "#e0e0e0"
-        if self.is_prism:
-            return "#1d2940"
-        return "#1c2622" if self.glass_mode else "#222222"
+        return "#213357" if self.is_prism else "#1f1f1f"
 
     @property
     def fg(self) -> str:
@@ -160,30 +154,26 @@ class TunnelTheme:
     @property
     def fg_muted(self) -> str:
         if self.is_prism and self.is_dark:
-            return "#b4c2d8"
-        return "#a0aba6" if self.is_dark else "#555555"
+            return "#c8d6eb"
+        return "#c2c2c2" if self.is_dark else "#444444"
 
     @property
     def fg_dim(self) -> str:
         if self.is_prism and self.is_dark:
-            return "#8e9eb8"
-        return "#888888" if self.is_dark else "#666666"
+            return "#9fb1cf"
+        return "#969696" if self.is_dark else "#595959"
 
     @property
     def border(self) -> str:
         if not self.is_dark:
             return "#c3cfe3" if self.is_prism else "#d0d0d0"
-        if self.is_prism:
-            return "#26344d"
-        return "#23302b" if self.glass_mode else "#2a2a2a"
+        return "#2d436b" if self.is_prism else "#262626"
 
     @property
     def border_strong(self) -> str:
         if not self.is_dark:
             return "#8fa3c4" if self.is_prism else "#a8a8a8"
-        if self.is_prism:
-            return "#3d5278"
-        return "#384a42" if self.glass_mode else "#444444"
+        return "#446296" if self.is_prism else "#3f3f3f"
 
     def build_css(self) -> str:
         sheen = (

@@ -126,33 +126,25 @@ class Theme(QObject):
     def bg(self) -> str:
         if not self.is_dark:
             return "#eef2f8" if self.is_prism else "#f4f4f4"
-        if self.is_prism:
-            return "#0b101b"
-        return "#060b09" if self.glass_mode else "#000000"
+        return "#0e1628" if self.is_prism else "#000000"
 
     @property
     def bg_elev(self) -> str:
         if not self.is_dark:
             return "#ffffff"
-        if self.is_prism:
-            return "#131b2b"
-        return "#101714" if self.glass_mode else "#111111"
+        return "#16223b" if self.is_prism else "#111111"
 
     @property
     def bg_hover(self) -> str:
         if not self.is_dark:
             return "#d8e1f0" if self.is_prism else "#e0e0e0"
-        if self.is_prism:
-            return "#1d2940"
-        return "#1c2622" if self.glass_mode else "#222222"
+        return "#213357" if self.is_prism else "#1f1f1f"
 
     @property
     def tile_neutral(self) -> str:
         if not self.is_dark:
             return "#e1e8f2" if self.is_prism else "#e6e6e6"
-        if self.is_prism:
-            return "#172133"
-        return "#141d1a" if self.glass_mode else "#1b1b1b"
+        return "#1b2a47" if self.is_prism else "#161616"
 
     @property
     def fg(self) -> str:
@@ -162,29 +154,25 @@ class Theme(QObject):
     def fg_muted(self) -> str:
         if self.is_prism and self.is_dark:
             return "#c8d6eb"
-        return "#c2ccc7" if self.is_dark else "#444444"
+        return "#c2c2c2" if self.is_dark else "#444444"
 
     @property
     def fg_dim(self) -> str:
         if self.is_prism and self.is_dark:
             return "#9fb1cf"
-        return "#99a39e" if self.is_dark else "#595959"
+        return "#969696" if self.is_dark else "#595959"
 
     @property
     def border(self) -> str:
         if not self.is_dark:
             return "#c3cfe3" if self.is_prism else "#d0d0d0"
-        if self.is_prism:
-            return "#26344d"
-        return "#23302b" if self.glass_mode else "#2a2a2a"
+        return "#2d436b" if self.is_prism else "#262626"
 
     @property
     def border_strong(self) -> str:
         if not self.is_dark:
             return "#8fa3c4" if self.is_prism else "#a8a8a8"
-        if self.is_prism:
-            return "#3d5278"
-        return "#384a42" if self.glass_mode else "#444444"
+        return "#446296" if self.is_prism else "#3f3f3f"
 
     @property
     def font_display(self) -> str:

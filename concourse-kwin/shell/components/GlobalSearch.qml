@@ -582,7 +582,9 @@ PanelWindow {
                         readonly property bool isSel: index === root.selectedIndex || rMa.containsMouse
                         width: parent.width
                         height: 44
-                        color: isSel ? (Theme.isDark ? "#1e1e1e" : "#e2e2e2") : "transparent"
+                        color: isSel ? (Theme.isPrism ? "#1e2e4d" : (Theme.isDark ? "#1e1e1e" : "#e2e2e2")) : "transparent"
+                        border.width: (isSel && Theme.isPrism) ? 1 : 0
+                        border.color: "#38ffffff"
 
                         Rectangle {
                             visible: isSel

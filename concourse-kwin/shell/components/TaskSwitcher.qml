@@ -430,16 +430,32 @@ PanelWindow {
         anchors.fill: parent
         opacity: (root.open && root.revealAllowed) ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        color: Theme.isDark ? "#080d0b" : "#e6ece9"
+        color: Theme.bg
 
         Rectangle {
+            visible: Theme.isPrism
             anchors.fill: parent
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.accent }
-                GradientStop { position: 0.55; color: Theme.isDark ? "#0d1612" : "#dce5e0" }
-                GradientStop { position: 1.0; color: Theme.isDark ? "#080d0b" : "#cdd8d3" }
+                GradientStop { position: 0.0; color: "#2d145c" }
+                GradientStop { position: 0.52; color: "#0f1729" }
+                GradientStop { position: 1.0; color: "#0b101b" }
             }
-            opacity: Theme.isDark ? 0.28 : 0.24
+            opacity: 0.85
+        }
+        Row {
+            visible: Theme.isPrism
+            anchors.fill: parent
+            spacing: Math.max(120, Math.round(parent.width / 8))
+            Repeater {
+                model: 9
+                Rectangle { width: 1; height: parent.height; color: "#12ffffff" }
+            }
+        }
+        Rectangle {
+            visible: !Theme.isPrism
+            anchors.fill: parent
+            color: Theme.accent
+            opacity: Theme.isDark ? 0.08 : 0.05
         }
 
         // Crisp white WP7 Panorama title + live window count badge
@@ -460,7 +476,7 @@ PanelWindow {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 12
                 text: root.combinedTasks.length + (root.combinedTasks.length === 1 ? " window" : " windows")
-                color: Theme.accent
+                color: Theme.accentText
                 font.family: Theme.fontMono
                 font.pixelSize: 12
             }
@@ -536,9 +552,9 @@ PanelWindow {
                 width: cardW
                 height: cardH
                 anchors.verticalCenter: cardStrip.contentItem.verticalCenter
-                color: Theme.isDark ? "#0d1512" : "#f6f8f7"
+                color: Theme.isPrism ? "#162138" : Theme.bgElev
                 border.width: isSel ? 3 : 1
-                border.color: isSel ? Theme.accent : (Theme.isDark ? "#283831" : "#c8d2ce")
+                border.color: isSel ? Theme.accent : (Theme.isPrism ? "#3d5278" : Theme.border)
                 scale: (root.draggingCard && root.dragIdx === index) ? 0.96 : 1.0
                 opacity: (root.draggingCard && root.dragIdx === index) ? 0.86 : (isSel ? 1.0 : 0.55)
                 Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
