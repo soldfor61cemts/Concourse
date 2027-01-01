@@ -1,0 +1,147 @@
+// Concourse KWin 6 Event Bridge — pushes live window, desktop, and focus state to org.concourse.KWinBridge
+
+var mru = [];
+
+function recordMru(id) {
+    if (!id) return;
+    var next = [id];
+    for (var i = 0; i < mru.length; i++) {
+        if (mru[i] !== id) next.push(mru[i]);
+    }
+    if (next.length > 24) next.length = 24;
+    mru = next;
+}
+
+function desktopIndex(desk) {
+    var list = workspace.desktops || [];
+    for (var i = 0; i < list.length; i++) {
+        if (list[i] === desk) return i + 1;
+    }
+    return 1;
+}
+
+function isManaged(w) {
+    if (!w) return false;
+    if (!w.normalWindow) return false;
+    if (w.skipTaskbar && !w.minimized) return false;
+    var rc = (w.resourceClass || "").toString().toLowerCase();
+    if (rc === "quickshell" || rc === "plasmashell" || rc === "kwin_wayland") return false;
+    return true;
+}
+
+function pushState() {
+    var wins = workspace.windowList ? workspace.windowList() : [];
+    var active = workspace.activeWindow;
+    var activeId = active ? String(active.internalId) : "";
+    if (active && isManaged(active)) {
+        recordMru(activeId);
+    }
+
+    var out = [];
+    for (var i = 0; i < wins.length; i++) {
+        var w = wins[i];
+        if (!isManaged(w)) continue;
+        var wid = String(w.internalId);
+        var plane = 1;
+        if (w.desktops && w.desktops.length > 0) {
+            plane = desktopIndex(w.desktops[0]);
+        }
+        var g = w.frameGeometry || { x: 0, y: 0, width: 0, height: 0 };
+        out.push({
+            id: wid,
+            title: String(w.caption || w.resourceClass || "window"),
+            appId: String(w.resourceClass || w.resourceName || "app"),
+            pid: Number(w.pid || 0),
+            plane: plane,
+            focused: (wid === activeId),
+            minimized: Boolean(w.minimized),
+            maximized: (w.maximizeMode === 3),
+            isFloating: Boolean(w.dialog || w.utility || w.splash || w.toolbar),
+            x: Math.round(g.x),
+            y: Math.round(g.y),
+            width: Math.round(g.width),
+            height: Math.round(g.height)
+        });
+    }
+
+    var area = workspace.clientArea(2 /* MaximizeArea */, workspace.activeScreen, workspace.currentDesktop);
+    var payload = {
+        activeWorkspace: desktopIndex(workspace.currentDesktop),
+        desktopCount: (workspace.desktops || []).length || 3,
+        activeId: activeId,
+        mru: mru,
+        area: {
+            x: Math.round(area.x),
+            y: Math.round(area.y),
+            width: Math.round(area.width),
+            height: Math.round(area.height)
+        },
+        windows: out
+    };
+
+    try {
+        callDBus("org.concourse.KWinBridge", "/Bridge", "org.concourse.KWinBridge", "PushState", JSON.stringify(payload));
+    } catch (e) {
+        // Bridge daemon might be starting up
+    }
+}
+
+function enforceConcourseFrameless(w) {
+    if (!w) return;
+    var rc = (w.resourceClass || "").toString().toLowerCase();
+    var cap = (w.caption || "").toString().toLowerCase();
+    if (rc.indexOf("concourse-") === 0 || cap.indexOf("— concourse") !== -1) {
+        w.noBorder = true;
+    }
+}
+
+function attachWindow(w) {
+    if (!w) return;
+    enforceConcourseFrameless(w);
+    w.minimizedChanged.connect(pushState);
+    w.captionChanged.connect(function() { enforceConcourseFrameless(w); pushState(); });
+    w.desktopsChanged.connect(pushState);
+    w.maximizedChanged.connect(pushState);
+    pushState();
+}
+
+workspace.windowAdded.connect(attachWindow);
+workspace.windowRemoved.connect(function(w) {
+    if (w) {
+        var id = String(w.internalId);
+        mru = mru.filter(function(x) { return x !== id; });
+    }
+    pushState();
+});
+workspace.windowActivated.connect(function(w) {
+    if (w && isManaged(w)) recordMru(String(w.internalId));
+    pushState();
+});
+workspace.currentDesktopChanged.connect(pushState);
+
+// Native KWin 6 global shortcuts routed cleanly to Concourse shell via org.concourse.KWinBridge
+function fireAction(name) {
+    try {
+        callDBus("org.concourse.KWinBridge", "/Bridge", "org.concourse.KWinBridge", "ShellAction", name);
+    } catch (e) {}
+}
+
+if (typeof registerShortcut === "function") {
+    registerShortcut("ConcourseDeck", "Concourse: Toggle Deck", "Meta+D", function() { fireAction("toggleDeck"); });
+    registerShortcut("ConcourseSearch", "Concourse: Global Search", "Meta+Space", function() { fireAction("toggleSearch"); });
+    registerShortcut("ConcourseSearchAlt", "Concourse: Global Search (Alt)", "Ctrl+Alt+Space", function() { fireAction("toggleSearch"); });
+    registerShortcut("ConcoursePanorama", "Concourse: Panorama Tasks", "Meta+Tab", function() { fireAction("toggleTasks"); });
+    registerShortcut("ConcourseQuickAltTab", "Concourse: Quick Alt+Tab", "Alt+Tab", function() { fireAction("quickAltTab"); });
+    registerShortcut("ConcourseTunnel", "Concourse: Open Tunnel", "Meta+Return", function() { fireAction("openTunnel"); });
+    registerShortcut("ConcourseScreenshot", "Concourse: Screenshot", "Print", function() { fireAction("screenshot"); });
+    registerShortcut("ConcourseCloseWindow", "Concourse: Close Active Window", "Meta+Q", function() {
+        if (workspace.activeWindow) workspace.activeWindow.closeWindow();
+    });
+}
+
+// Attach already-open windows on script load
+var existing = workspace.windowList ? workspace.windowList() : [];
+for (var j = 0; j < existing.length; j++) {
+    attachWindow(existing[j]);
+}
+pushState();

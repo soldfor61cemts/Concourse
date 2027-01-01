@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Concourse DE"
+            }
+        ],
+        "Description": "Event-driven window & MRU state bridge from KWin 6 to Concourse Quickshell",
+        "Id": "concourse-bridge",
+        "License": "MIT",
+        "Name": "Concourse KWin Bridge"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Concourse DE"
+            }
+        ],
+        "Description": "Concourse Metro 58px server-side window decoration with native Wayland AppMenu",
+        "Id": "kwin4_decoration_qml_concourse",
+        "License": "MIT",
+        "Name": "Concourse Metro"
+    }
+}

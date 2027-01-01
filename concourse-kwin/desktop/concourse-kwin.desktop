@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Concourse (KWin)
+Comment=Metro-inspired Linux Desktop Environment on KWin 6 + Quickshell (real KDecoration3 title bars & native Wayland AppMenu)
+Exec=/home/voidxd/data/Other/Modeling/METRO/concourse-kwin/launch.sh
+Type=Application
+DesktopNames=Concourse;KDE

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Standalone Concourse DE on KWin 6 Wayland (zero plasmashell bloat!).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export CONCOURSE_SHELL="$SCRIPT_DIR/shell"
+export XDG_CURRENT_DESKTOP="Concourse:KDE"
+export XDG_SESSION_DESKTOP="Concourse"
+export XDG_SESSION_TYPE="wayland"
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_QPA_PLATFORMTHEME="kde"
+export MOZ_ENABLE_WAYLAND=1
+
+bash "$SCRIPT_DIR/install.sh" >/dev/null 2>&1 || true
+
+# Helper script executed INSIDE KWin once WAYLAND_DISPLAY is exported.
+SESSION_INIT="$(mktemp /tmp/concourse-kwin-init.XXXXXX.sh)"
+cat > "$SESSION_INIT" <<EOF
+#!/usr/bin/env bash
+export CONCOURSE_SHELL="$SCRIPT_DIR/shell"
+export XDG_CURRENT_DESKTOP="Concourse:KDE"
+export XDG_SESSION_DESKTOP="Concourse"
+export XDG_SESSION_TYPE="wayland"
+export QT_QPA_PLATFORMTHEME="kde"
+export MOZ_ENABLE_WAYLAND=1
+
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME >/dev/null 2>&1 || true
+command -v kwalletd6 >/dev/null 2>&1 && (kwalletd6 >/dev/null 2>&1 &)
+command -v kded6 >/dev/null 2>&1 && (kded6 >/dev/null 2>&1 &)
+sleep 0.4
+command -v busctl >/dev/null 2>&1 && busctl --user call org.kde.kded6 /kded org.kde.kded6 loadModule s appmenu >/dev/null 2>&1 || true
+
+# Start event-driven Concourse <-> KWin DBus bridge
+python3 "$SCRIPT_DIR/bin/kwin-bridge.py" >/tmp/concourse-kwin-bridge.log 2>&1 &
+BRIDGE_PID=\$!
+sleep 0.35
+qdbus-qt6 org.kde.KWin /Scripting loadScript "$HOME/.local/share/kwin/scripts/concourse-bridge/contents/code/main.js" concourse-bridge >/dev/null 2>&1 || true
+qdbus-qt6 org.kde.KWin /Scripting start >/dev/null 2>&1 || true
+
+# Single/double-tap Super/Ctrl & Alt-release daemon
+python3 "$SCRIPT_DIR/bin/mod-tap-daemon.py" >/tmp/concourse-modtap.log 2>&1 &
+TAP_PID=\$!
+
+# Clean shutdown hook
+trap 'kill "\$BRIDGE_PID" "\$TAP_PID" 2>/dev/null || true; rm -f "$SESSION_INIT"' EXIT
+
+exec quickshell -p "$CONCOURSE_SHELL" >/tmp/concourse-qs.log 2>&1
+EOF
+chmod +x "$SESSION_INIT"
+
+exec kwin_wayland --xwayland --exit-with-session="$SESSION_INIT"
