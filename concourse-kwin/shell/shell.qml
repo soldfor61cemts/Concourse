@@ -9,6 +9,11 @@ import "./apps"
 ShellRoot {
     id: shellRoot
 
+    // Resolved dynamically relative to this shell's own directory (zero hardcoded paths!)
+    readonly property string shellDir: Qt.resolvedUrl(".").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
+    readonly property string repoRoot: Qt.resolvedUrl("../..").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
+    readonly property string appLauncher: repoRoot + "/apps/bin/launch-app.sh"
+
     // Shell overlay state — built-in apps stay alive in runningApps until explicitly closed!
     property string viewMode: "deck"    // "deck" | "desktop" | "app" | "apps" | "tasks"
     property bool desktopOpen: viewMode === "desktop"
@@ -194,9 +199,8 @@ ShellRoot {
         // Spawn app IMMEDIATELY in parallel with the splash!
         Quickshell.execDetached([
             "sh", "-c",
-            "if [ -x /mnt/metro/apps/bin/launch-app.sh ]; then exec /mnt/metro/apps/bin/launch-app.sh \"$1\" >>/tmp/concourse-app.log 2>&1; " +
-            "else exec \"$HOME/data/Other/Modeling/METRO/apps/bin/launch-app.sh\" \"$1\" >>/tmp/concourse-app.log 2>&1; fi",
-            "--", name
+            "exec \"$1\" \"$2\" >>/tmp/concourse-app.log 2>&1",
+            "--", shellRoot.appLauncher, name
         ]);
     }
 
@@ -2125,7 +2129,7 @@ ShellRoot {
                     spacing: 2
                     Repeater {
                         model: [
-                            { id: "reload",   label: "reload shell", cmd: "sh -c 'qdbus-qt6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true; setsid sh -c \"sleep 0.15; pkill -x quickshell; sleep 0.2; exec quickshell -p \\\"$HOME/data/Other/Modeling/METRO/concourse-kwin/shell\\\"\" >/dev/null 2>&1 &'" },
+                            { id: "reload",   label: "reload shell", cmd: "" },
                             { id: "lock",     label: "lock desktop", cmd: "" },
                             { id: "logout",   label: "log out",      cmd: "qdbus-qt6 org.kde.KWin /Session org.kde.KWin.Session.quit >/dev/null 2>&1 || pkill -TERM -x kwin_wayland" },
                             { id: "restart",  label: "restart",      cmd: "systemctl reboot" },
@@ -3066,8 +3070,8 @@ ShellRoot {
             if (item.isDir) {
                 Quickshell.execDetached([
                     "sh", "-c",
-                    "exec \"$HOME/data/Other/Modeling/METRO/apps/bin/launch-app.sh\" index \"$1\"",
-                    "--", item.path
+                    "exec \"$1\" index \"$2\"",
+                    "--", shellRoot.appLauncher, item.path
                 ]);
             } else if (item.isDesktop && item.exec) {
                 const clean = item.exec.replace(/%[uUfFdDnNickvm]/g, "").trim();
@@ -3485,8 +3489,8 @@ ShellRoot {
         onOpenFile: (path) => {
             Quickshell.execDetached([
                 "sh", "-c",
-                "exec \"$HOME/data/Other/Modeling/METRO/apps/bin/launch-app.sh\" index \"$(dirname \"$1\")\"",
-                "--", path
+                "exec \"$1\" index \"$(dirname \"$2\")\"",
+                "--", shellRoot.appLauncher, path
             ]);
             shellRoot.viewMode = "desktop";
         }
