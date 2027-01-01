@@ -336,7 +336,15 @@ class KWinBridge(dbus.service.Object):
             if act == "screenshot":
                 script = str(Path(__file__).resolve().parent / "screenshot.sh")
                 subprocess.Popen(
-                    ["bash", script],
+                    ["bash", script, "full"],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    start_new_session=True, close_fds=True,
+                )
+                return True
+            if act == "screenshotRegion":
+                script = str(Path(__file__).resolve().parent / "screenshot.sh")
+                subprocess.Popen(
+                    ["bash", script, "region"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     start_new_session=True, close_fds=True,
                 )

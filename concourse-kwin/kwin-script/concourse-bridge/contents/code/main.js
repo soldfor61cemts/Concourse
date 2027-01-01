@@ -163,7 +163,7 @@ if (typeof registerShortcut === "function") {
 
     // Capture
     registerShortcut("ConcourseScreenshot", "Concourse: Screenshot", "Print", function() { fireAction("screenshot"); });
-    registerShortcut("ConcourseScreenshotAlt", "Concourse: Screenshot (Alt)", "Meta+Shift+S", function() { fireAction("screenshot"); });
+    registerShortcut("ConcourseScreenshotAlt", "Concourse: Region Screenshot", "Meta+Shift+S", function() { fireAction("screenshotRegion"); });
 
     // Hardware Volume & Brightness keys -> Concourse vertical Metro OSD
     registerShortcut("ConcourseVolUp", "Concourse: Volume Up", "Volume Up", function() { fireAction("volumeUp"); });
