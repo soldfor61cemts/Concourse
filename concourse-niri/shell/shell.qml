@@ -2545,7 +2545,7 @@ ShellRoot {
         margins.top: shellRoot.contentTopMargin
         color: Theme.isDark ? "#050a08" : "#e8efed"
         WlrLayershell.layer: WlrLayer.Bottom
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
         // Smooth bidirectional fade + drift for Deck <-> Desktop
         Rectangle {

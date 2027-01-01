@@ -32,8 +32,22 @@ PanelWindow {
     // Pure, calm KDE-style Alt+Tab: NO timer countdown, NO surprising jumps!
     // Hold Alt + press Tab to move selection; releasing Alt commits immediately.
     property bool altHeld: false
+    property bool revealAllowed: true
+    Timer {
+        id: quickRevealTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            if (root.open && root.quickAltTabMode && root.altHeld) {
+                root.revealAllowed = true;
+                if (root.compositor && root.compositor.hasNiri) root.compositor.capturePreviews();
+                focusTimer.restart();
+            }
+        }
+    }
     function releaseAltTab() {
         altHeld = false;
+        quickRevealTimer.stop();
         if (open && quickAltTabMode) {
             quickAltTabMode = false;
             commitQuick();
@@ -110,7 +124,7 @@ PanelWindow {
         }
     }
 
-    visible: open || fadeWrap.opacity > 0.01
+    visible: (open && revealAllowed) || fadeWrap.opacity > 0.01
     anchors {
         top: true
         bottom: true
@@ -120,7 +134,7 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (open && revealAllowed) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     function maxScrollX() {
         const n = combinedTasks.length;
@@ -181,13 +195,16 @@ PanelWindow {
     onOpenChanged: {
         if (open) {
             if (!quickAltTabMode) {
+                revealAllowed = true;
                 _frozenTasks = _computeSortedTasks();
                 cycledWithTab = false;
                 if (compositor && compositor.hasNiri) compositor.capturePreviews();
                 selectedIndex = Math.min(selectedIndex, Math.max(0, _frozenTasks.length - 1));
             }
-            focusTimer.restart();
+            if (revealAllowed) focusTimer.restart();
         } else {
+            quickRevealTimer.stop();
+            revealAllowed = true;
             _frozenTasks = [];
             quickAltTabMode = false;
             altHeld = false;
@@ -206,8 +223,18 @@ PanelWindow {
         altHeld = true;
         if (!wasOpen) {
             // Index 0 = current window (MRU); index 1 = last-used window!
+            // Wait 160ms before painting Panorama so fast Alt+Tab swaps cleanly with ZERO flash.
+            revealAllowed = false;
             selectedIndex = list.length > 1 ? 1 : 0;
+            quickRevealTimer.restart();
         } else {
+            // Second Tab while holding Alt = user is picking between windows; reveal Panorama immediately!
+            quickRevealTimer.stop();
+            if (!revealAllowed) {
+                revealAllowed = true;
+                if (compositor && compositor.hasNiri) compositor.capturePreviews();
+                focusTimer.restart();
+            }
             selectedIndex = (selectedIndex + 1) % list.length;
         }
         SoundEngine.play("tick");
@@ -355,18 +382,18 @@ PanelWindow {
     Rectangle {
         id: fadeWrap
         anchors.fill: parent
-        opacity: root.open ? 1.0 : 0.0
+        opacity: (root.open && root.revealAllowed) ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        color: Theme.isDark ? "#0d1310" : "#e6ece9"
+        color: Theme.isDark ? "#080d0b" : "#e6ece9"
 
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Theme.accent }
-                GradientStop { position: 0.55; color: Theme.isDark ? "#122019" : "#dce5e0" }
-                GradientStop { position: 1.0; color: Theme.isDark ? "#0a110e" : "#cdd8d3" }
+                GradientStop { position: 0.55; color: Theme.isDark ? "#0d1612" : "#dce5e0" }
+                GradientStop { position: 1.0; color: Theme.isDark ? "#080d0b" : "#cdd8d3" }
             }
-            opacity: Theme.isDark ? 0.52 : 0.35
+            opacity: Theme.isDark ? 0.28 : 0.24
         }
 
         // Crisp white WP7 Panorama title with instant parallax offset (-0.22x strip speed, zero lag!)
