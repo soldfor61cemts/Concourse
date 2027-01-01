@@ -50,6 +50,8 @@ BRIDGE_PID=\$!
 sleep 0.35
 qdbus-qt6 org.kde.KWin /Scripting loadScript "$HOME/.local/share/kwin/scripts/concourse-bridge/contents/code/main.js" concourse-bridge >/dev/null 2>&1 || true
 qdbus-qt6 org.kde.KWin /Scripting start >/dev/null 2>&1 || true
+# Clear colliding KDE app shortcuts live in kglobalaccel & ensure all Concourse shortcuts are bound
+python3 "$SCRIPT_DIR/bin/apply-shortcuts.py" >/tmp/concourse-shortcuts.log 2>&1 || true
 
 # Single/double-tap Super/Ctrl & Alt-release daemon
 python3 "$SCRIPT_DIR/bin/mod-tap-daemon.py" >/tmp/concourse-modtap.log 2>&1 &

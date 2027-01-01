@@ -342,7 +342,9 @@ class KWinBridge(dbus.service.Object):
             if w > 0 and h > 0 and len(raw) >= stride * h:
                 img = Image.frombytes("RGBA", (w, h), raw, "raw", "BGRA", stride, 1)
                 img.thumbnail((960, 600))
-                img.save(str(out_file), "PNG")
+                tmp_file = out_file.with_suffix(".tmp.png")
+                img.save(str(tmp_file), "PNG")
+                tmp_file.replace(out_file)
         except Exception:
             pass
 

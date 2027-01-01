@@ -46,34 +46,84 @@ ShellRoot {
         }
     }
 
-    // Forced Tile-to-App Splash Animation state (0ms = off, max 1200ms)
+    // Real Tile-to-App Splash Animation state (0ms = off)
+    // Launches the app IMMEDIATELY at t=0ms and holds the splash until the
+    // actual app window appears (min 260ms, safety max 2200ms), then smoothly
+    // fades & scales directly into the live window — zero gap, zero fake delay!
     property int splashDurationMs: 460
     property bool splashActive: false
     property bool splashHalfRight: false
     property string splashTitle: ""
     property string splashGlyph: ""
     property color splashColor: Theme.accent
-    property string _pendingAppLaunch: ""
+    property var _preLaunchIds: []
+    property double _splashStartMs: 0
+    property bool _splashMinElapsed: false
 
     Timer {
-        id: splashTimer
-        interval: Math.max(10, shellRoot.splashDurationMs)
+        id: splashMinTimer
+        interval: 280
         repeat: false
         onTriggered: {
-            const name = shellRoot._pendingAppLaunch;
-            shellRoot._pendingAppLaunch = "";
-            if (name.length > 0) {
-                Quickshell.execDetached([
-                    "sh", "-c",
-                    "if [ -x /mnt/metro/apps/bin/launch-app.sh ]; then exec /mnt/metro/apps/bin/launch-app.sh \"$1\" >>/tmp/concourse-app.log 2>&1; " +
-                    "else exec \"$HOME/data/Other/Modeling/METRO/apps/bin/launch-app.sh\" \"$1\" >>/tmp/concourse-app.log 2>&1; fi",
-                    "--", name
-                ]);
-            }
-            shellRoot.viewMode = "desktop";
-            shellRoot.splashActive = false;
-            shellRoot.splashHalfRight = false;
+            shellRoot._splashMinElapsed = true;
+            shellRoot._maybeFinishSplash();
         }
+    }
+
+    Timer {
+        id: splashMaxTimer
+        interval: 2200
+        repeat: false
+        onTriggered: shellRoot._finishSplash()
+    }
+
+    Timer {
+        id: splashWatchTimer
+        interval: 80
+        repeat: true
+        running: shellRoot.splashActive
+        onTriggered: shellRoot._maybeFinishSplash()
+    }
+
+    function _maybeFinishSplash() {
+        if (!splashActive || !_splashMinElapsed) return;
+        const wins = compositor ? compositor.openWindows : [];
+        const known = _preLaunchIds || [];
+        for (let i = 0; i < wins.length; i++) {
+            if (known.indexOf(String(wins[i].id)) === -1) {
+                _finishSplash();
+                return;
+            }
+        }
+    }
+
+    function _finishSplash() {
+        splashMinTimer.stop();
+        splashMaxTimer.stop();
+        splashActive = false;
+        splashHalfRight = false;
+        _preLaunchIds = [];
+    }
+
+    function _beginSplash(title, glyph, col, halfRight) {
+        if (splashDurationMs <= 0 || Theme.reduceMotion) {
+            SoundEngine.play("press");
+            viewMode = "desktop";
+            return;
+        }
+        splashHalfRight = Boolean(halfRight);
+        splashTitle = String(title || "app").toLowerCase();
+        splashGlyph = String(glyph || "▌▌");
+        splashColor = col || Theme.accent;
+        _preLaunchIds = (compositor ? compositor.openWindows : []).map(w => String(w.id));
+        _splashStartMs = Date.now();
+        _splashMinElapsed = false;
+        splashActive = true;
+        viewMode = "desktop";
+        SoundEngine.play("snap");
+        splashMinTimer.interval = Math.max(220, Math.min(800, splashDurationMs));
+        splashMinTimer.restart();
+        splashMaxTimer.restart();
     }
 
     function openTasks() {
@@ -90,7 +140,6 @@ ShellRoot {
         if (typeof globalSearch !== "undefined" && globalSearch.recordAppUsage) {
             globalSearch.recordAppUsage("concourse", name, name);
         }
-        splashHalfRight = Boolean(halfRight);
         const meta = {
             tunnel:   { g: ">_", c: "#18221e" },
             index:    { g: "▤",  c: "#b87300" },
@@ -105,25 +154,29 @@ ShellRoot {
         userMenuOpen = false;
         searchOpen = false;
         splitMode = false;
-        if (splashDurationMs <= 0) {
-            SoundEngine.play("press");
-            Quickshell.execDetached([
-                "sh", "-c",
-                "if [ -x /mnt/metro/apps/bin/launch-app.sh ]; then exec /mnt/metro/apps/bin/launch-app.sh \"$1\" >>/tmp/concourse-app.log 2>&1; " +
-                "else exec \"$HOME/data/Other/Modeling/METRO/apps/bin/launch-app.sh\" \"$1\" >>/tmp/concourse-app.log 2>&1; fi",
-                "--", name
-            ]);
-            viewMode = "desktop";
-            return;
+        _beginSplash(name, m.g, m.c, halfRight);
+        // Spawn app IMMEDIATELY in parallel with the splash!
+        Quickshell.execDetached([
+            "sh", "-c",
+            "if [ -x /mnt/metro/apps/bin/launch-app.sh ]; then exec /mnt/metro/apps/bin/launch-app.sh \"$1\" >>/tmp/concourse-app.log 2>&1; " +
+            "else exec \"$HOME/data/Other/Modeling/METRO/apps/bin/launch-app.sh\" \"$1\" >>/tmp/concourse-app.log 2>&1; fi",
+            "--", name
+        ]);
+    }
+
+    function launchDesktopApp(entry, halfRight) {
+        if (!entry) return;
+        const nm = (entry.name || entry.id || "app").toString();
+        if (typeof globalSearch !== "undefined" && globalSearch.recordAppUsage) {
+            globalSearch.recordAppUsage("desktop", nm, nm);
         }
-        splashTitle = name;
-        splashGlyph = m.g;
-        splashColor = m.c;
-        _pendingAppLaunch = name;
-        splashActive = true;
-        SoundEngine.play("snap");
-        splashTimer.interval = Math.min(1200, Math.max(100, splashDurationMs));
-        splashTimer.restart();
+        railOpen = false;
+        userMenuOpen = false;
+        searchOpen = false;
+        splitMode = false;
+        const glyph = nm.trim().charAt(0).toUpperCase() || "◆";
+        _beginSplash(nm, glyph, Theme.accent, halfRight);
+        compositor.launchDesktopEntry(entry);
     }
 
     readonly property int contentTopMargin: 0
@@ -355,12 +408,11 @@ ShellRoot {
         const apps = (typeof DesktopEntries !== "undefined" && DesktopEntries.applications) ? DesktopEntries.applications.values : [];
         const match = apps.find(d => (d.id || "").toLowerCase() === item.appId.toLowerCase() || (d.name || "").toLowerCase() === item.name.toLowerCase());
         if (match) {
-            compositor.launchDesktopEntry(match);
-            viewMode = "desktop";
+            launchDesktopApp(match);
             return;
         }
+        _beginSplash(item.name || item.appId, String(item.name || "A").charAt(0).toUpperCase(), Theme.accent, false);
         compositor.launchCommand(item.appId || item.name);
-        viewMode = "desktop";
     }
 
     Process {
@@ -1968,8 +2020,7 @@ ShellRoot {
                             }
                             if (modelData.isBuiltin) shellRoot.openBuiltinApp(modelData.id);
                             else {
-                                compositor.launchDesktopEntry(modelData);
-                                shellRoot.viewMode = "desktop";
+                                shellRoot.launchDesktopApp(modelData);
                             }
                         }
                     }
@@ -2738,6 +2789,7 @@ ShellRoot {
             if (shellRoot.viewMode !== "deck") compositor.restoreLastFocus();
         }
         onLaunchConcourse: (name) => shellRoot.openBuiltinApp(name)
+        onLaunchDesktop: (entry) => shellRoot.launchDesktopApp(entry)
         onOpenFile: (path) => {
             Quickshell.execDetached([
                 "sh", "-c",
@@ -2753,7 +2805,7 @@ ShellRoot {
     // =========================================================
     PanelWindow {
         id: splashOverlay
-        visible: shellRoot.splashActive
+        visible: shellRoot.splashActive || splashCard.opacity > 0.01
         anchors {
             top: true
             bottom: true
@@ -2763,15 +2815,17 @@ ShellRoot {
         implicitWidth: shellRoot.splashHalfRight ? (rightPaneWin.screen ? Math.round(rightPaneWin.screen.width / 2) : 640) : 0
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         exclusiveZone: 0
 
         Rectangle {
+            id: splashCard
             anchors.fill: parent
             color: shellRoot.splashColor
             opacity: shellRoot.splashActive ? 1.0 : 0.0
-            scale: shellRoot.splashActive ? 1.0 : 0.28
-            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
-            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 200 } }
+            scale: shellRoot.splashActive ? 1.0 : 1.06
+            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 240; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
 
             Column {
                 anchors.centerIn: parent

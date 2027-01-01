@@ -28,6 +28,7 @@ PanelWindow {
 
     signal dismissed()
     signal launchConcourse(string name)
+    signal launchDesktop(var entry)
     signal openFile(string path)
 
     visible: open || fadeWrap.opacity > 0.01
@@ -338,11 +339,9 @@ PanelWindow {
             SoundEngine.play("press");
             Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(item.query)]);
         } else if (item.kind === "concourse") {
-            recordAppUsage("concourse", item.id, item.name);
             launchConcourse(item.id);
         } else if (item.kind === "desktop" && compositor) {
-            recordAppUsage("desktop", item.entry.name || item.name, item.name);
-            compositor.launchDesktopEntry(item.entry);
+            launchDesktop(item.entry);
         } else if (item.kind === "file") {
             openFile(item.path);
         }
