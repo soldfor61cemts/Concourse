@@ -1085,16 +1085,20 @@ class IndexWindow(QMainWindow):
         dlg = ConfirmTrashDialog(target.name, self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
+        if not shutil.which("gio"):
+            sound.play("error")
+            self.ins_meta.setText("trash unavailable: 'gio' is not installed (refusing permanent delete)")
+            return
         try:
-            if shutil.which("gio"):
-                subprocess.run(["gio", "trash", str(target)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            elif target.is_dir():
-                shutil.rmtree(target)
-            else:
-                target.unlink()
+            subprocess.run(["gio", "trash", str(target)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             sound.play("trash-empty")
             self.load_dir(self.current_path, push_history=False)
+        except subprocess.CalledProcessError as exc:
+            sound.play("error")
+            detail = (exc.stderr or "").strip() or str(exc)
+            self.ins_meta.setText(f"trash failed: {detail}")
         except Exception as exc:
+            sound.play("error")
             self.ins_meta.setText(f"trash failed: {exc}")
 
     def _open_with_dialog(self, path: Path) -> None:
