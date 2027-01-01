@@ -276,23 +276,37 @@ class TunnelTheme:
         .tabItem {{
             background: transparent;
             border: none;
+            border-right: 1px solid {self.border};
             border-bottom: 2px solid transparent;
             padding: 0px 4px 0px 14px;
             color: {self.fg_muted};
             min-height: 32px;
         }}
+        .tabItem:hover {{
+            background: {self.bg_hover};
+            color: {self.fg};
+        }}
         .tabItemActive {{
             background: {self.bg};
             border: none;
+            border-right: 1px solid {self.border};
             border-bottom: 2px solid {self.accent};
             padding: 0px 4px 0px 14px;
             color: {self.fg};
             min-height: 32px;
         }}
         .tabLabel {{
+            background: transparent;
+            border: none;
+            padding: 0px 8px 0px 0px;
             font-family: "Open Sans", sans-serif;
             font-size: 12px;
             color: inherit;
+            min-height: 0px;
+        }}
+        .tabLabel:hover {{
+            background: transparent;
+            color: {self.fg};
         }}
         .tabClose {{
             background: transparent;
@@ -738,6 +752,22 @@ class TunnelWindow(Gtk.Window):
         new_idx = min(self.active_idx, len(self.tabs) - 1)
         self.select_tab(new_idx)
 
+    def _tab_display_label(self, idx: int, entry: dict) -> str:
+        raw_title = self._term_title(entry["term"])
+        cwd_short = shorten_path(entry.get("cwd", ""))
+        folder = os.path.basename(entry.get("cwd", "").rstrip("/")) or cwd_short or "shell"
+        if raw_title and raw_title.lower() not in ("tunnel", "tunnel — concourse", "terminal"):
+            # Skip default "user@host:~/path" prompt titles so tabs stay concise & readable
+            if ":" in raw_title and "@" in raw_title.split(":", 1)[0]:
+                name = cwd_short if cwd_short else folder
+            else:
+                name = raw_title
+        else:
+            name = cwd_short if cwd_short else folder
+        if len(name) > 26:
+            name = "…" + name[-25:]
+        return f"{idx + 1} · {name}"
+
     def _sync_tab_strip(self) -> None:
         show = self.force_tab_bar or len(self.tabs) > 1
         for child in self.tab_strip.get_children():
@@ -749,9 +779,7 @@ class TunnelWindow(Gtk.Window):
             item = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
             item.get_style_context().add_class("tabItemActive" if idx == self.active_idx else "tabItem")
 
-            label_text = shorten_path(entry.get("cwd", "")) or f"tab {idx + 1}"
-            if len(label_text) > 26:
-                label_text = "…" + label_text[-25:]
+            label_text = self._tab_display_label(idx, entry)
             sel_btn = Gtk.Button(label=label_text)
             sel_btn.get_style_context().add_class("tabLabel")
             sel_btn.set_relief(Gtk.ReliefStyle.NONE)
@@ -769,7 +797,9 @@ class TunnelWindow(Gtk.Window):
             item.pack_start(cls_btn, False, False, 0)
 
             self.tab_strip.pack_start(item, False, False, 0)
-        self.tab_strip.show_all()
+            item.show_all()
+        # Explicitly call show() because tab_strip has set_no_show_all(True)
+        self.tab_strip.show()
 
     def _active_entry(self) -> dict | None:
         if 0 <= self.active_idx < len(self.tabs):
@@ -1110,6 +1140,8 @@ class TunnelWindow(Gtk.Window):
     def _on_term_title_changed(self, _term, entry) -> None:
         if entry is self._active_entry():
             self._update_subtitle()
+        if self.force_tab_bar or len(self.tabs) > 1:
+            self._sync_tab_strip()
 
     def _on_term_cwd_changed(self, term, entry) -> None:
         uri = self._term_cwd_uri(term)
