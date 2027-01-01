@@ -46,23 +46,35 @@ ShellRoot {
         }
     }
 
-    // Real Tile-to-App Splash Animation state (0ms = off)
-    // Launches the app IMMEDIATELY at t=0ms and holds the splash until the
-    // actual app window appears (min 260ms, safety max 2200ms), then smoothly
-    // fades & scales directly into the live window — zero gap, zero fake delay!
+    // Real Tile-to-App Box-Morph Splash Animation state (0ms = off)
+    // Launches the app IMMEDIATELY at t=0ms and literally expands from the
+    // clicked tile's (x, y, width, height) box to fullscreen while waiting
+    // for the real window to appear, then cross-fades cleanly into the app!
     property int splashDurationMs: 460
     property bool splashActive: false
+    property bool splashExpanded: false
     property bool splashHalfRight: false
+    property real splashStartX: 0
+    property real splashStartY: 0
+    property real splashStartW: 160
+    property real splashStartH: 160
+    property bool splashHasRect: false
     property string splashTitle: ""
     property string splashGlyph: ""
     property color splashColor: Theme.accent
     property var _preLaunchIds: []
-    property double _splashStartMs: 0
     property bool _splashMinElapsed: false
 
     Timer {
+        id: splashExpandTimer
+        interval: 16
+        repeat: false
+        onTriggered: shellRoot.splashExpanded = true
+    }
+
+    Timer {
         id: splashMinTimer
-        interval: 280
+        interval: 320
         repeat: false
         onTriggered: {
             shellRoot._splashMinElapsed = true;
@@ -98,14 +110,17 @@ ShellRoot {
     }
 
     function _finishSplash() {
+        splashExpandTimer.stop();
         splashMinTimer.stop();
         splashMaxTimer.stop();
         splashActive = false;
+        splashExpanded = false;
         splashHalfRight = false;
+        splashHasRect = false;
         _preLaunchIds = [];
     }
 
-    function _beginSplash(title, glyph, col, halfRight) {
+    function _beginSplash(title, glyph, col, halfRight, srcRect) {
         if (splashDurationMs <= 0 || Theme.reduceMotion) {
             SoundEngine.play("press");
             viewMode = "desktop";
@@ -115,15 +130,34 @@ ShellRoot {
         splashTitle = String(title || "app").toLowerCase();
         splashGlyph = String(glyph || "▌▌");
         splashColor = col || Theme.accent;
+        if (srcRect && srcRect.w > 8 && srcRect.h > 8) {
+            splashHasRect = true;
+            splashStartX = srcRect.x;
+            splashStartY = srcRect.y;
+            splashStartW = srcRect.w;
+            splashStartH = srcRect.h;
+        } else {
+            splashHasRect = false;
+        }
         _preLaunchIds = (compositor ? compositor.openWindows : []).map(w => String(w.id));
-        _splashStartMs = Date.now();
         _splashMinElapsed = false;
+        splashExpanded = false;
         splashActive = true;
-        viewMode = "desktop";
         SoundEngine.play("snap");
-        splashMinTimer.interval = Math.max(220, Math.min(800, splashDurationMs));
+        splashExpandTimer.restart();
+        splashMinTimer.interval = Math.max(280, Math.min(800, splashDurationMs));
         splashMinTimer.restart();
         splashMaxTimer.restart();
+        viewMode = "desktop";
+    }
+
+    function launchFromTile(name, tileItem, halfRight) {
+        let rect = null;
+        if (tileItem && tileItem.mapToItem) {
+            const pt = tileItem.mapToItem(null, 0, 0);
+            rect = { x: pt.x, y: pt.y, w: tileItem.width, h: tileItem.height };
+        }
+        launchStandalone(name, halfRight, rect);
     }
 
     function openTasks() {
@@ -136,7 +170,7 @@ ShellRoot {
         viewMode = "tasks";
     }
 
-    function launchStandalone(name, halfRight) {
+    function launchStandalone(name, halfRight, srcRect) {
         if (typeof globalSearch !== "undefined" && globalSearch.recordAppUsage) {
             globalSearch.recordAppUsage("concourse", name, name);
         }
@@ -154,7 +188,7 @@ ShellRoot {
         userMenuOpen = false;
         searchOpen = false;
         splitMode = false;
-        _beginSplash(name, m.g, m.c, halfRight);
+        _beginSplash(name, m.g, m.c, halfRight, srcRect);
         // Spawn app IMMEDIATELY in parallel with the splash!
         Quickshell.execDetached([
             "sh", "-c",
@@ -164,7 +198,7 @@ ShellRoot {
         ]);
     }
 
-    function launchDesktopApp(entry, halfRight) {
+    function launchDesktopApp(entry, halfRight, srcRect) {
         if (!entry) return;
         const nm = (entry.name || entry.id || "app").toString();
         if (typeof globalSearch !== "undefined" && globalSearch.recordAppUsage) {
@@ -175,7 +209,7 @@ ShellRoot {
         searchOpen = false;
         splitMode = false;
         const glyph = nm.trim().charAt(0).toUpperCase() || "◆";
-        _beginSplash(nm, glyph, Theme.accent, halfRight);
+        _beginSplash(nm, glyph, Theme.accent, halfRight, srcRect);
         compositor.launchDesktopEntry(entry);
     }
 
@@ -872,15 +906,15 @@ ShellRoot {
     }
 
     // =========================================================
-    // 2. DECK PANORAMA (Disciplined Editorial Aesthetic)
+    // 2. DECK PANORAMA (Custom Metro Open AND Close Animations!)
     // =========================================================
     PanelWindow {
         id: deckOverlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        visible: shellRoot.deckOpen && !shellRoot.splashActive
+        visible: shellRoot.deckOpen || deckAnimWrap.opacity > 0.01
         property int revealStep: 0
         onVisibleChanged: {
-            if (visible) {
+            if (visible && shellRoot.deckOpen) {
                 deckFlick._overscrollRight = 0;
                 deckFlick._overscrollLeft = 0;
                 revealStep = 0;
@@ -892,7 +926,7 @@ ShellRoot {
         }
         Timer {
             id: staggerTimer
-            interval: 32
+            interval: 28
             repeat: true
             onTriggered: {
                 deckOverlay.revealStep += 1;
@@ -906,9 +940,22 @@ ShellRoot {
             right: true
         }
         margins.top: shellRoot.contentTopMargin
-        color: Theme.bg
+        color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: shellRoot.deckOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+        Rectangle {
+            id: deckAnimWrap
+            anchors.fill: parent
+            color: Theme.bg
+            opacity: (shellRoot.deckOpen && !shellRoot.splashExpanded) ? 1.0 : 0.0
+            scale: shellRoot.deckOpen ? 1.0 : 0.975
+            transform: Translate {
+                x: shellRoot.deckOpen ? 0 : -44
+                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 240; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
+            }
+            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 240; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
 
         // Atmospheric glass backdrop (accent-tinted vertical light ribbons, fast even on pixman)
         Rectangle {
@@ -1141,12 +1188,13 @@ ShellRoot {
                         Column {
                             spacing: Theme.tileGap
                             LiveTile {
+                                id: tileTunnel
                                 size: "wide"
                                 label: "tunnel"
                                 tileColor: Theme.tileNeutral
                                 textColor: Theme.fg
                                 useBorder: true
-                                onClicked: shellRoot.openBuiltinApp("tunnel")
+                                onClicked: shellRoot.launchFromTile("tunnel", tileTunnel)
 
                                 Column {
                                     anchors.top: parent.top
@@ -1182,13 +1230,14 @@ ShellRoot {
                                     }
                                 }
                                 LiveTile {
+                                    id: tileIndex
                                     size: "medium"
                                     label: "index"
                                     glyph: "▤"
                                     tileColor: Theme.glassMode ? Theme.cAmber : Theme.tileNeutral
                                     textColor: Theme.glassMode ? "#ffffff" : Theme.fg
                                     useBorder: !Theme.glassMode
-                                    onClicked: shellRoot.openBuiltinApp("index")
+                                    onClicked: shellRoot.launchFromTile("index", tileIndex)
                                 }
                             }
                         }
@@ -1252,13 +1301,14 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                    id: tileManifest
                                     size: "medium"
                                     label: "manifest"
                                     glyph: "✎"
                                     tileColor: Theme.glassMode ? Theme.cViolet : Theme.tileNeutral
                                     textColor: Theme.glassMode ? "#ffffff" : Theme.fg
                                     useBorder: !Theme.glassMode
-                                    onClicked: shellRoot.openBuiltinApp("manifest")
+                                    onClicked: shellRoot.launchFromTile("manifest", tileManifest)
                                 }
                                 LiveTile {
                                     size: "medium"
@@ -1300,6 +1350,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                    id: tilePulse
                                     size: "medium"
                                     label: "pulse"
                                     glyph: "♪"
@@ -1309,9 +1360,10 @@ ShellRoot {
                                     tileColor: Theme.glassMode ? Theme.cMagenta : Theme.tileNeutral
                                     textColor: Theme.glassMode ? "#ffffff" : Theme.fg
                                     useBorder: !Theme.glassMode
-                                    onClicked: shellRoot.openBuiltinApp("pulse")
+                                    onClicked: shellRoot.launchFromTile("pulse", tilePulse)
                                 }
                                 LiveTile {
+                                    id: tileLens
                                     size: "medium"
                                     label: "lens"
                                     glyph: "◫"
@@ -1321,7 +1373,7 @@ ShellRoot {
                                     tileColor: Theme.glassMode ? Theme.cEmerald : Theme.tileNeutral
                                     textColor: Theme.glassMode ? "#ffffff" : Theme.fg
                                     useBorder: !Theme.glassMode
-                                    onClicked: shellRoot.openBuiltinApp("lens")
+                                    onClicked: shellRoot.launchFromTile("lens", tileLens)
                                 }
                             }
                         }
@@ -1343,6 +1395,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                    id: tileChronos
                                     size: "medium"
                                     label: "chronos"
                                     glyph: "◷"
@@ -1352,7 +1405,7 @@ ShellRoot {
                                     tileColor: Theme.glassMode ? Theme.cTeal : Theme.tileNeutral
                                     textColor: Theme.glassMode ? "#ffffff" : Theme.fg
                                     useBorder: !Theme.glassMode
-                                    onClicked: shellRoot.openBuiltinApp("chronos")
+                                    onClicked: shellRoot.launchFromTile("chronos", tileChronos)
                                 }
                                 LiveTile {
                                     size: "medium"
@@ -1366,6 +1419,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                    id: tileControl
                                     size: "medium"
                                     label: "control"
                                     glyph: "⚙"
@@ -1374,7 +1428,7 @@ ShellRoot {
                                     flipSub: "developer tab"
                                     tileColor: Theme.glassMode ? Theme.cCyan : Theme.tileNeutral
                                     textColor: "#ffffff"
-                                    onClicked: shellRoot.openBuiltinApp("control")
+                                    onClicked: shellRoot.launchFromTile("control", tileControl)
                                 }
                                 LiveTile {
                                     size: "medium"
@@ -1816,7 +1870,7 @@ ShellRoot {
                                     if (modelData.id === "lock") shellRoot.showDesktop();
                                     else if (modelData.id === "reload") {
                                         SoundEngine.play("toggle");
-                                        Quickshell.execDetached(["sh", "-c", "pkill -x quickshell; sleep 0.25; exec quickshell -p /mnt/metro/shell"]);
+                                        Quickshell.execDetached(["pkill", "-x", "quickshell"]);
                                     }
                                     else { SoundEngine.play("toggle"); Quickshell.execDetached(["sh", "-c", modelData.cmd]); }
                                 }
@@ -1844,6 +1898,7 @@ ShellRoot {
                 color: Theme.glassMode ? "#ccffffff" : Theme.accent
             }
         }
+        }
     }
 
     // =========================================================
@@ -1868,12 +1923,12 @@ ShellRoot {
     }
 
     // =========================================================
-    // 4. ALL APPS JUMP LIST (REAL INSTALLED .desktop APPS)
+    // 4. ALL APPS JUMP LIST (Custom Metro Open & Close Animations!)
     // =========================================================
     PanelWindow {
         id: appsOverlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        visible: shellRoot.appsOpen && !shellRoot.splashActive
+        visible: shellRoot.appsOpen || appsAnimBg.opacity > 0.01
         anchors {
             top: true
             bottom: true
@@ -1881,9 +1936,17 @@ ShellRoot {
             right: true
         }
         margins.top: shellRoot.contentTopMargin
-        color: Theme.bg
+        color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: shellRoot.appsOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+        Rectangle {
+            id: appsAnimBg
+            anchors.fill: parent
+            color: Theme.bg
+            opacity: shellRoot.appsOpen ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
+        }
 
         // Scroll up/left at top of All Apps -> smoothly back to Deck!
         property int _appsOverscroll: 0
@@ -1915,15 +1978,15 @@ ShellRoot {
             anchors.fill: parent
             anchors.margins: 48
             spacing: 22
-            // Smooth right-to-left directional slide + subtle bounce into All Apps
+            // Smooth right-to-left directional slide on both open AND close!
             transform: Translate {
-                x: appsOverlay.visible ? 0 : 72
-                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutCubic } }
+                x: shellRoot.appsOpen ? 0 : 68
+                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 250; easing.type: shellRoot.appsOpen ? Easing.OutExpo : Easing.OutCubic } }
             }
-            scale: appsOverlay.visible ? 1.0 : 0.96
-            opacity: appsOverlay.visible ? 1.0 : 0.0
-            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
+            scale: shellRoot.appsOpen ? 1.0 : 0.97
+            opacity: shellRoot.appsOpen ? 1.0 : 0.0
+            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 250; easing.type: shellRoot.appsOpen ? Easing.OutExpo : Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -2855,33 +2918,55 @@ ShellRoot {
     // =========================================================
     // 11. REAL TILE-TO-APP LAUNCH SPLASH (parallel launch + smooth fade!)
     // =========================================================
+    // =========================================================
+    // 11. REAL TILE-TO-APP BOX-MORPH LAUNCH SPLASH
+    // Expands literally from the clicked tile's (x, y, w, h) rect
+    // to fullscreen while the real app launches in parallel!
+    // =========================================================
     PanelWindow {
         id: splashOverlay
         visible: shellRoot.splashActive || splashCard.opacity > 0.01
         anchors {
             top: true
             bottom: true
-            left: !shellRoot.splashHalfRight
+            left: true
             right: true
         }
-        implicitWidth: shellRoot.splashHalfRight ? (rightPaneWin.screen ? Math.round(rightPaneWin.screen.width / 2) : 640) : 0
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        exclusiveZone: 0
+
+        readonly property real targetX: shellRoot.splashHalfRight ? Math.round(width / 2) : 0
+        readonly property real targetW: shellRoot.splashHalfRight ? Math.round(width / 2) : width
+        readonly property real startX: shellRoot.splashHasRect ? shellRoot.splashStartX : Math.round((width - 220) / 2)
+        readonly property real startY: shellRoot.splashHasRect ? shellRoot.splashStartY : Math.round((height - 220) / 2)
+        readonly property real startW: shellRoot.splashHasRect ? shellRoot.splashStartW : 220
+        readonly property real startH: shellRoot.splashHasRect ? shellRoot.splashStartH : 220
 
         Rectangle {
             id: splashCard
-            anchors.fill: parent
+            x: shellRoot.splashExpanded ? splashOverlay.targetX : splashOverlay.startX
+            y: shellRoot.splashExpanded ? 0 : splashOverlay.startY
+            width: shellRoot.splashExpanded ? splashOverlay.targetW : splashOverlay.startW
+            height: shellRoot.splashExpanded ? splashOverlay.height : splashOverlay.startH
             color: shellRoot.splashColor
             opacity: shellRoot.splashActive ? 1.0 : 0.0
-            scale: shellRoot.splashActive ? 1.0 : 1.06
-            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 240; easing.type: Easing.OutCubic } }
+            scale: shellRoot.splashActive ? 1.0 : 1.04
+            Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
+            Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
+            Behavior on width { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
+            Behavior on height { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
+            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
 
             Column {
                 anchors.centerIn: parent
-                spacing: 18
+                spacing: 16
+                opacity: shellRoot.splashExpanded ? 1.0 : 0.55
+                scale: shellRoot.splashExpanded ? 1.0 : 0.65
+                Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutExpo } }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: shellRoot.splashGlyph

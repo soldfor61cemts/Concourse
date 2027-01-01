@@ -138,7 +138,7 @@ Item {
 
     Timer {
         id: hideGraceTimer
-        interval: 450
+        interval: 650
         repeat: false
         onTriggered: {
             if (!root.barHovered && !root.edgeHovered && root.activePanel === "") {
@@ -468,27 +468,25 @@ Item {
         };
     }
 
-    // ── 1) Invisible 4px bottom-edge pull trigger (only while NOT in Deck!) ──
+    // ── 1) Invisible 6px bottom-edge pull trigger (only while NOT in Deck!) ──
     PanelWindow {
         visible: !root.isDeckView
         anchors { bottom: true; left: true; right: true }
-        implicitHeight: 4
+        implicitHeight: 6
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        MouseArea {
+        Item {
             anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
-            onEntered: {
-                hideGraceTimer.stop();
-                root.edgeHovered = true;
-            }
-            onExited: {
-                root.edgeHovered = false;
-                hideGraceTimer.restart();
+            HoverHandler {
+                id: edgeHover
+                onHoveredChanged: {
+                    root.edgeHovered = hovered;
+                    if (hovered) hideGraceTimer.stop();
+                    else hideGraceTimer.restart();
+                }
             }
         }
     }
@@ -547,17 +545,13 @@ Item {
                 color: "#333333"
             }
 
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.NoButton
-                onEntered: {
-                    hideGraceTimer.stop();
-                    root.barHovered = true;
-                }
-                onExited: {
-                    root.barHovered = false;
-                    hideGraceTimer.restart();
+            // HoverHandler stays hovered across ALL child buttons/MouseAreas!
+            HoverHandler {
+                id: barHover
+                onHoveredChanged: {
+                    root.barHovered = hovered;
+                    if (hovered) hideGraceTimer.stop();
+                    else hideGraceTimer.restart();
                 }
             }
 
@@ -811,15 +805,23 @@ Item {
         }
     }
 
-    // ── 4) Flyout Backdrop (click outside to dismiss active flyout) ───────────
+    // ── 4) Flyout Backdrop (stays alive while closing so exit animations play!) ──
     PanelWindow {
-        visible: root.activePanel !== ""
+        id: flyoutWin
+        visible: root.activePanel !== "" || tasksFlyout.opacity > 0.01 || quickFlyout.opacity > 0.01 || centerFlyout.opacity > 0.01
         anchors { top: true; bottom: true; left: true; right: true }
         margins.bottom: 44
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.keyboardFocus: root.activePanel === "tasks" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: root.activePanel === "tasks" ? WlrKeyboardFocus.Exclusive : (root.activePanel !== "" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            opacity: root.activePanel !== "" ? 0.22 : 0.0
+            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 180; easing.type: Easing.OutCubic } }
+        }
 
         MouseArea {
             anchors.fill: parent

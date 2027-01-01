@@ -352,7 +352,9 @@ PanelWindow {
         id: fadeWrap
         anchors.fill: parent
         opacity: root.open ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        scale: root.open ? 1.0 : 0.985
+        Behavior on opacity { NumberAnimation { duration: 190; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 220; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
 
         // Uniform translucent wash so the live app (or Deck!) shows straight through behind it!
         Rectangle {
