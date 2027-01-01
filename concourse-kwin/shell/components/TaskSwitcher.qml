@@ -458,10 +458,11 @@ PanelWindow {
             opacity: Theme.isDark ? 0.08 : 0.05
         }
 
-        // Crisp white WP7 Panorama title + live window count badge
+        // Crisp WP7 Panorama title + live window count badge (never clipped by cardStrip!)
         Row {
-            x: Math.max(-60, 36 - cardStrip.contentX * 0.22)
-            y: 16
+            z: 50
+            x: 36
+            y: 18
             spacing: 16
             Text {
                 id: panoTitle
@@ -474,7 +475,7 @@ PanelWindow {
             }
             Text {
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 12
+                anchors.bottomMargin: 14
                 text: root.combinedTasks.length + (root.combinedTasks.length === 1 ? " window" : " windows")
                 color: Theme.accentText
                 font.family: Theme.fontMono
@@ -482,16 +483,50 @@ PanelWindow {
             }
         }
 
-        // Clean minimal hint with new 1/2/3 split, del close, m minimize shortcuts
-        Text {
+        // Quick multitasking action + shortcut hint
+        Row {
+            z: 50
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 44
+            anchors.topMargin: 42
             anchors.rightMargin: 36
-            text: "1/2/3 split  ·  del close  ·  m min  ·  drag ←→ reorder  ·  ↓ pin  ·  enter apply"
-            color: "#8aa096"
-            font.family: Theme.fontMono
-            font.pixelSize: 12
+            spacing: 14
+
+            Rectangle {
+                visible: root.combinedTasks.length >= 2 && root.compositor && root.compositor.hasNiri
+                width: splitBtnLbl.implicitWidth + 20
+                height: 28
+                color: qsMa.containsMouse ? Theme.accent : (Theme.isPrism ? "#1d2d4a" : "#1a1a1a")
+                border.width: 1
+                border.color: qsMa.containsMouse ? Theme.accent : Theme.borderStrong
+                Text {
+                    id: splitBtnLbl
+                    anchors.centerIn: parent
+                    text: "split 2 windows"
+                    color: "#ffffff"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                }
+                MouseArea {
+                    id: qsMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        SoundEngine.play("snap");
+                        root.compositor.snapSplitHorizontal();
+                        root.dismissed(true);
+                    }
+                }
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "1/2/3 split  ·  del close  ·  m min  ·  drag ←→  ·  ↓ pin  ·  enter"
+                color: Theme.fgDim
+                font.family: Theme.fontMono
+                font.pixelSize: 12
+            }
         }
 
         // Wheel anywhere on Panorama scrolls smoothly (clamped strictly flush to last card!) and snaps to clean detents
@@ -526,9 +561,9 @@ PanelWindow {
         ListView {
             id: cardStrip
             visible: root.combinedTasks.length > 0
-            x: 0; y: 96
+            x: 0; y: 112
             width: parent.width
-            height: parent.height - 124
+            height: parent.height - 140
             leftMargin: 36
             rightMargin: 36
             orientation: ListView.Horizontal
