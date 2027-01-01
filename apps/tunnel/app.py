@@ -36,6 +36,8 @@ gi.require_version("Vte", "2.91")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte  # noqa: E402
 
 METRO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from concourse_ui.state import get_app_state, get_window_size, update_app_state  # noqa: E402
 CONFIG_PATH = Path.home() / ".config" / "concourse" / "settings.json"
 SOUNDS_DIR = METRO_ROOT / "shared" / "sounds"
 LAUNCHER = str(METRO_ROOT / "apps" / "bin" / "launch-app.sh")
@@ -451,7 +453,7 @@ def shorten_path(path: str) -> str:
 class TunnelWindow(Gtk.Window):
     DEFAULT_FONT_SIZE = 11.5
 
-    def __init__(self, initial_cwd: str) -> None:
+    def __init__(self, initial_cwd: str | None = None) -> None:
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.theme = TunnelTheme()
         self.font_size = self.DEFAULT_FONT_SIZE
@@ -464,11 +466,30 @@ class TunnelWindow(Gtk.Window):
         self._squeeze_source: int = 0
         self._min_timer: int = 0
         self._is_maximized: bool = False
-        self._initial_cwd = initial_cwd if os.path.isdir(initial_cwd) else str(Path.home())
+        saved_state = get_app_state("tunnel")
+        if initial_cwd and os.path.isdir(initial_cwd):
+            self._initial_tabs = [initial_cwd]
+            self._initial_active = 0
+        else:
+            raw_tabs = saved_state.get("tabs", [])
+            valid_tabs = [p for p in raw_tabs if isinstance(p, str) and os.path.isdir(p)]
+            if valid_tabs:
+                self._initial_tabs = valid_tabs[:12]
+                try:
+                    self._initial_active = max(0, min(len(self._initial_tabs) - 1, int(saved_state.get("active_tab", 0))))
+                except (TypeError, ValueError):
+                    self._initial_active = 0
+            else:
+                last_dir = saved_state.get("last_dir", "")
+                fallback = last_dir if (isinstance(last_dir, str) and os.path.isdir(last_dir)) else str(Path.home())
+                self._initial_tabs = [fallback]
+                self._initial_active = 0
+        self._initial_cwd = self._initial_tabs[self._initial_active]
 
         self.set_title("tunnel — concourse")
         self.set_decorated(False)
-        self.set_default_size(1120, 720)
+        w, h = get_window_size("tunnel", 1120, 720)
+        self.set_default_size(w, h)
 
         # Install dynamic CSS provider
         self.css_provider = Gtk.CssProvider()
@@ -543,7 +564,10 @@ class TunnelWindow(Gtk.Window):
         self.connect("size-allocate", self._on_resize)
         self.connect("window-state-event", self._on_window_state)
 
-        self.add_tab(self._initial_cwd)
+        for cwd_item in self._initial_tabs:
+            self.add_tab(cwd_item)
+        if 0 <= self._initial_active < len(self.tabs):
+            self.select_tab(self._initial_active)
         self.show_all()
         self._sync_tab_strip()
         self._focus_active_term()
@@ -1456,10 +1480,25 @@ class TunnelWindow(Gtk.Window):
                 jobs.append(job)
         return jobs
 
+    def _save_ui_state(self) -> None:
+        try:
+            w, h = self.get_size()
+            cwds = [e.get("cwd", "") for e in self.tabs if os.path.isdir(e.get("cwd", ""))]
+            update_app_state("tunnel", {
+                "width": int(w),
+                "height": int(h),
+                "last_dir": self._current_cwd(),
+                "tabs": cwds[:12],
+                "active_tab": int(max(0, self.active_idx)),
+            })
+        except Exception:
+            pass
+
     def _on_delete_event(self, _widget, _event) -> bool:
         jobs = self._active_jobs()
         if jobs and not self._confirm_close_jobs(jobs):
             return True  # veto close
+        self._save_ui_state()
         return False
 
     def _on_close(self, _btn=None, *, force: bool = False) -> None:
@@ -1467,6 +1506,7 @@ class TunnelWindow(Gtk.Window):
             jobs = self._active_jobs()
             if jobs and not self._confirm_close_jobs(jobs):
                 return
+        self._save_ui_state()
         play_sound(self.theme, "toggle")
         self.destroy()
 
@@ -1477,9 +1517,7 @@ class TunnelWindow(Gtk.Window):
 def main() -> int:
     GLib.set_prgname("concourse-tunnel")
     GLib.set_application_name("tunnel")
-    cwd = sys.argv[1] if len(sys.argv) > 1 else str(Path.home())
-    if not os.path.isdir(cwd):
-        cwd = str(Path.home())
+    cwd = sys.argv[1] if len(sys.argv) > 1 and os.path.isdir(sys.argv[1]) else None
     TunnelWindow(cwd)
     Gtk.main()
     return 0

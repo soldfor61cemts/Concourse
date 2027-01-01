@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 )
 
 from concourse_ui import sound
+from concourse_ui.state import get_window_size, save_window_size
 from concourse_ui.theme import theme
 from concourse_ui.widgets import AppHeader, MetroButton
 
@@ -73,7 +74,8 @@ class ManifestWindow(QMainWindow):
     def __init__(self, initial_file: str | None = None) -> None:
         super().__init__()
         self.setWindowTitle("manifest — concourse")
-        self.resize(920, 640)
+        w, h = get_window_size("manifest", 920, 640)
+        self.resize(w, h)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
 
         self.current_file = initial_file or theme.last_manifest_file
@@ -220,6 +222,7 @@ class ManifestWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         if self._confirm_discard_if_dirty():
+            save_window_size("manifest", self.width(), self.height())
             event.accept()
         else:
             event.ignore()

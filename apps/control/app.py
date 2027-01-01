@@ -46,6 +46,7 @@ from PyQt6.QtWidgets import (
 )
 
 from concourse_ui import sound
+from concourse_ui.state import get_window_size, save_window_size
 from concourse_ui.theme import ACCENTS, METRO_ROOT, theme
 from concourse_ui.widgets import AppHeader, MetroButton, MetroToggle
 
@@ -161,7 +162,8 @@ class ControlWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("control — concourse")
-        self.resize(1040, 680)
+        w, h = get_window_size("control", 1040, 680)
+        self.resize(w, h)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
 
         central = QWidget()
@@ -1035,6 +1037,10 @@ class ControlWindow(QMainWindow):
         btn_refresh.clicked.connect(_refresh)
         QTimer.singleShot(50, _refresh)
         return w
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        save_window_size("control", self.width(), self.height())
+        super().closeEvent(event)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

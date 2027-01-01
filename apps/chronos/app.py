@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 )
 
 from concourse_ui import sound
+from concourse_ui.state import get_window_size, save_window_size
 from concourse_ui.theme import theme
 from concourse_ui.widgets import AppHeader, MetroButton
 
@@ -79,7 +80,8 @@ class ChronosWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("chronos — concourse")
-        self.resize(900, 620)
+        w, h = get_window_size("chronos", 900, 620)
+        self.resize(w, h)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
 
         # Persisted alarms: list of {"time": "HH:MM", "label": str, "enabled": bool, "fired_key": str}
@@ -397,6 +399,10 @@ class ChronosWindow(QMainWindow):
             save_alarms(self.alarms)
             sound.play("press")
             self._refresh_alarms()
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        save_window_size("chronos", self.width(), self.height())
+        super().closeEvent(event)
 
     def apply_theme(self) -> None:
         self.setStyleSheet(theme.base_qss())

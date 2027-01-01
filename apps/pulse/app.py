@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 )
 
 from concourse_ui import sound
+from concourse_ui.state import get_window_size, save_window_size
 from concourse_ui.theme import SOUNDS_DIR, theme
 from concourse_ui.widgets import AppHeader, MetroButton
 
@@ -73,7 +74,8 @@ class PulseWindow(QMainWindow):
     def __init__(self, initial_file: str | None = None) -> None:
         super().__init__()
         self.setWindowTitle("pulse — concourse")
-        self.resize(860, 600)
+        w, h = get_window_size("pulse", 860, 600)
+        self.resize(w, h)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
 
         self.tracks: list[Path] = []
@@ -407,6 +409,7 @@ class PulseWindow(QMainWindow):
             )
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        save_window_size("pulse", self.width(), self.height())
         if not self._quitting and self.proc is not None and self.tray is not None:
             event.ignore()
             self.hide()

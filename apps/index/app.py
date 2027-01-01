@@ -49,6 +49,7 @@ from PyQt6.QtWidgets import (
 )
 
 from concourse_ui import sound
+from concourse_ui.state import get_app_state, get_window_size, update_app_state
 from concourse_ui.theme import METRO_ROOT, theme
 from concourse_ui.widgets import AppHeader, MetroButton
 
@@ -708,20 +709,39 @@ class IndexWindow(QMainWindow):
     def __init__(self, start_path: str | None = None) -> None:
         super().__init__()
         self.setWindowTitle("index — concourse")
-        self.resize(1180, 720)
+        w, h = get_window_size("index", 1180, 720)
+        self.resize(w, h)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
 
-        self.current_path = Path(start_path) if (start_path and os.path.isdir(start_path)) else Path.home()
+        saved_state = get_app_state("index")
+        if start_path and os.path.isdir(start_path):
+            initial_dirs = [Path(start_path)]
+            initial_active = 0
+        else:
+            raw_tabs = saved_state.get("tabs", [])
+            initial_dirs = [Path(p) for p in raw_tabs if isinstance(p, str) and os.path.isdir(p)]
+            if not initial_dirs:
+                last_dir = saved_state.get("last_dir", "")
+                initial_dirs = [Path(last_dir)] if (isinstance(last_dir, str) and os.path.isdir(last_dir)) else [Path.home()]
+            try:
+                initial_active = max(0, min(len(initial_dirs) - 1, int(saved_state.get("active_tab", 0))))
+            except (TypeError, ValueError):
+                initial_active = 0
+
+        self.current_path = initial_dirs[initial_active]
         self.history: list[Path] = [self.current_path]
         self.hist_idx: int = 0
-        self.tabs: list[dict] = [{
-            "path": self.current_path,
-            "history": [self.current_path],
-            "hist_idx": 0,
-            "sort_mode": "name",
-            "filter": "",
-        }]
-        self.active_tab: int = 0
+        self.tabs: list[dict] = [
+            {
+                "path": d,
+                "history": [d],
+                "hist_idx": 0,
+                "sort_mode": "name",
+                "filter": "",
+            }
+            for d in initial_dirs
+        ]
+        self.active_tab: int = initial_active
         self.entries: list[Path] = []
         self.selected: Path | None = None
         self.clipboard: tuple[str, Path] | None = None  # ("copy" | "cut", path)
@@ -1711,6 +1731,23 @@ class IndexWindow(QMainWindow):
             sound.play("snap")
             self.load_dir(self.current_path, push_history=False)
             self._select(target)
+
+    def _save_ui_state(self) -> None:
+        self._save_active_tab()
+        tab_paths = [str(t["path"]) for t in self.tabs if isinstance(t.get("path"), Path)]
+        update_app_state("index", {
+            "width": int(self.width()),
+            "height": int(self.height()),
+            "last_dir": str(self.current_path),
+            "tabs": tab_paths[:12],
+            "active_tab": int(self.active_tab),
+        })
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self._save_ui_state()
+        if self._file_worker and self._file_worker.isRunning():
+            self._file_worker.cancel()
+        super().closeEvent(event)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
