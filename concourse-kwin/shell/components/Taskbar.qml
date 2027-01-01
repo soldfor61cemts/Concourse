@@ -1478,6 +1478,59 @@ Item {
                     }
                 }
 
+                // Live MPRIS Media Controls (Spotify, Firefox, mpv, VLC, etc.)
+                ColumnLayout {
+                    id: mprisBox
+                    readonly property var activePlayer: {
+                        const list = Mpris.players.values || [];
+                        if (list.length === 0) return null;
+                        return list.find(p => p.isPlaying) || list[0];
+                    }
+                    visible: activePlayer !== null
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#2b2b2b" }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                width: parent.width
+                                text: (mprisBox.activePlayer && (mprisBox.activePlayer.trackTitle || mprisBox.activePlayer.identity)) || "media"
+                                color: "#ffffff"
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: (mprisBox.activePlayer && mprisBox.activePlayer.trackArtist) ? mprisBox.activePlayer.trackArtist : ((mprisBox.activePlayer && mprisBox.activePlayer.identity) || "")
+                                color: "#888888"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Rectangle {
+                            width: 30; height: 28; color: "#222222"
+                            Text { anchors.centerIn: parent; text: "‹"; color: "#ffffff"; font.pixelSize: 16 }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (mprisBox.activePlayer && mprisBox.activePlayer.canGoPrevious) mprisBox.activePlayer.previous(); } }
+                        }
+                        Rectangle {
+                            width: 34; height: 28; color: Theme.accent
+                            Text { anchors.centerIn: parent; text: (mprisBox.activePlayer && mprisBox.activePlayer.isPlaying) ? "❚❚" : "▶"; color: "#ffffff"; font.pixelSize: 11 }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (mprisBox.activePlayer && mprisBox.activePlayer.canTogglePlaying) mprisBox.activePlayer.togglePlaying(); } }
+                        }
+                        Rectangle {
+                            width: 30; height: 28; color: "#222222"
+                            Text { anchors.centerIn: parent; text: "›"; color: "#ffffff"; font.pixelSize: 16 }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (mprisBox.activePlayer && mprisBox.activePlayer.canGoNext) mprisBox.activePlayer.next(); } }
+                        }
+                    }
+                }
+
                 // Per-App Audio Volume Mixer (PipeWire sink-inputs via pactl)
                 ColumnLayout {
                     visible: root.appAudioStreams.length > 0
