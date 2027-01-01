@@ -55,7 +55,7 @@ QtObject {
     readonly property color barBg: isDark ? "#e6000000" : "#e6f4f4f4"
     readonly property color fg: isDark ? "#ffffff" : "#111111"
     readonly property color fgMuted: isDark ? "#9a9a9a" : "#555555"
-    readonly property color fgDim: isDark ? "#555555" : "#888888"
+    readonly property color fgDim: isDark ? "#888888" : "#666666"
     readonly property color border: isDark ? "#2a2a2a" : "#d0d0d0"
     readonly property color borderStrong: isDark ? "#444444" : "#a8a8a8"
     readonly property color watermark: isDark ? "#0dffffff" : "#0b000000"

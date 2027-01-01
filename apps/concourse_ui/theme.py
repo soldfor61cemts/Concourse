@@ -136,7 +136,7 @@ class Theme(QObject):
 
     @property
     def fg_dim(self) -> str:
-        return "#5e6a65" if self.is_dark else "#888888"
+        return "#888888" if self.is_dark else "#666666"
 
     @property
     def border(self) -> str:
