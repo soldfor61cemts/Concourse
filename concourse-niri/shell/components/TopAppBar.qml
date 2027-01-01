@@ -5,12 +5,22 @@ import Quickshell.Wayland
 import "."
 
 /*
- * TopAppBar.qml
- * Universal Concourse top bar automatically shown for 3rd-party (non-Concourse) apps!
- * - Reserves 36px (exclusiveZone: 36) so Niri tiles every 3rd-party window right below it
- * - Auto-hides on Deck, Desktop, Panorama, Search, All Apps, and Concourse native apps (no double bars!)
- * - Left: clickable/draggable app name (opens Panorama or menu) + deck / tasks / search links
- * - Top-right flush: minimize (–) and close (×) ONLY
+ * TopAppBar.qml — Zero-Resize Universal App Chrome for Concourse (Niri)
+ *
+ * KEY FIX: `exclusiveZone` is ALWAYS 0!
+ * Toggling exclusiveZone between 0 and 36 forced Niri to resize EVERY window on
+ * the workspace whenever Alt+Tabbing between Metro and non-Metro apps.
+ *
+ * Universal app rule (`appChromeMode`):
+ *   - "native"      -> Concourse apps (own 58px AppHeader + push drawer). Top bar completely hidden.
+ *   - "self-headed" -> Apps with their own integrated tab bar / CSD / game chrome
+ *                      (Firefox, Chrome, Steam, Discord, VS Code, Spotify, games, floating PiP, etc.).
+ *                      Full-bleed 1920x1080 with ZERO redundant bar. Moving cursor to the exact
+ *                      top edge (2px hot strip) slides down a slim floating overlay if you ever need
+ *                      quick deck/tasks/search/–/× — never resizing the window underneath.
+ *   - "overlay"     -> Bare / legacy 3rd-party apps without rich own chrome.
+ *                      Subtle 2px top accent hairline; hovering the top edge smoothly drops down
+ *                      the floating Concourse bar (exclusiveZone still 0 — zero resize!).
  */
 PanelWindow {
     id: root
@@ -22,11 +32,22 @@ PanelWindow {
     signal openTasks()
     signal openSearch()
 
+    // Universal rule lists (lowercase substring match on appId)
+    readonly property var selfHeadedApps: [
+        "firefox", "librewolf", "zen", "floorp", "waterfox",
+        "chromium", "google-chrome", "brave", "vivaldi", "microsoft-edge",
+        "steam", "lutris", "heroic", "gamescope",
+        "discord", "vesktop", "slack", "telegram", "signal",
+        "spotify", "vlc", "mpv", "obs", "blender", "gimp", "inkscape",
+        "code", "vscodium", "zed", "obsidian", "jetbrains",
+        "konsole", "kitty", "alacritty", "foot", "wezterm", "ghostty",
+        "libreoffice", "nautilus", "dolphin", "thunar"
+    ]
+
     readonly property var focusedWin: {
         if (!compositor || !compositor.openWindows) return null;
         const foc = compositor.openWindows.find(w => w.focused && !w.minimized);
         if (foc) return foc;
-        // Keep last active window steady while overlays (Deck/Search/Panorama) hold keyboard focus!
         if (compositor.lastFocusedWinId > 0) {
             const last = compositor.openWindows.find(w => w.id === compositor.lastFocusedWinId && !w.minimized);
             if (last) return last;
@@ -34,61 +55,111 @@ PanelWindow {
         return compositor.openWindows.find(w => !w.minimized) || null;
     }
 
-    readonly property bool isConcourseApp: {
-        if (!focusedWin) return false;
-        const t = (focusedWin.title || "").toString();
-        const a = (focusedWin.appId || "").toString();
-        return t.indexOf("— concourse") !== -1 || a.indexOf("concourse-") === 0;
+    readonly property string chromeMode: {
+        if (!focusedWin) return "native";
+        const t = (focusedWin.title || "").toString().toLowerCase();
+        const a = (focusedWin.appId || "").toString().toLowerCase();
+        // 1) Native Concourse apps always own their full 58px header
+        if (t.indexOf("— concourse") !== -1 || a.indexOf("concourse-") === 0) return "native";
+        // 2) Games & floating PiP/dialogs stay completely unobstructed
+        if (a.indexOf("steam_app_") === 0 || focusedWin.isFloating || t === "picture-in-picture") return "self-headed";
+        // 3) Apps with integrated tab bars / CSD / custom window controls
+        for (let i = 0; i < selfHeadedApps.length; i++) {
+            if (a.indexOf(selfHeadedApps[i]) !== -1) return "self-headed";
+        }
+        // 4) Everything else gets the floating top-edge overlay bar (zero resize!)
+        return "overlay";
     }
 
-    // Instant show/hide on 3rd-party apps ONLY:
-    //  - Completely gone (0px) on Metro apps & empty Desktop
-    //  - Stays mapped behind full-screen WlrLayer.Overlay views (Deck/Panorama/Search/All Apps)
-    //    so 3rd-party windows NEVER resize when opening/closing overlays!
     property bool barShown: true
-    visible: barShown && focusedWin !== null && !isConcourseApp
-    anchors { top: true; left: true; right: true }
-    implicitHeight: 36
-    exclusiveZone: visible ? 36 : 0
-    color: Theme.bgElev
-    WlrLayershell.layer: WlrLayer.Top
+    property bool edgeHovered: false
+    property bool barHovered: false
 
-    property int _lastWinId: -1
-    property string _lastTitle: "concourse"
-    readonly property bool isTunnel: focusedWin !== null && (
-        (focusedWin.appId || "").toLowerCase().indexOf("alacritty") !== -1
-        || (focusedWin.appId || "").toLowerCase().indexOf("kitty") !== -1
-        || (focusedWin.title || "").toLowerCase() === "tunnel"
-    )
-
-    onFocusedWinChanged: {
-        if (!focusedWin) return;
-        const newTitle = (focusedWin.title || focusedWin.appId || "app").toLowerCase();
-        if (newTitle !== _lastTitle) _lastTitle = newTitle;
-        // ONLY animate when the actual window ID changes — NEVER on 1.2s JSON refresh polls!
-        if (focusedWin.id !== _lastWinId) {
-            _lastWinId = focusedWin.id;
-            _barScaleY = 0.90;
-            barExpandAnim.restart();
+    Timer {
+        id: hideDelayTimer
+        interval: 260
+        repeat: false
+        onTriggered: {
+            if (!root.edgeHovered && !root.barHovered) {
+                root.revealed = false;
+            }
         }
     }
-    NumberAnimation {
-        id: barExpandAnim
-        target: root
-        property: "_barScaleY"
-        to: 1.0
-        duration: 180
-        easing.type: Easing.OutCubic
+
+    property bool revealed: false
+    onEdgeHoveredChanged: {
+        if (edgeHovered) { hideDelayTimer.stop(); revealed = true; }
+        else hideDelayTimer.restart();
+    }
+    onBarHoveredChanged: {
+        if (barHovered) { hideDelayTimer.stop(); revealed = true; }
+        else hideDelayTimer.restart();
+    }
+    onFocusedWinChanged: {
+        if (chromeMode === "native") {
+            revealed = false;
+            edgeHovered = false;
+            barHovered = false;
+        }
     }
 
-    property real _barScaleY: 1.0
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.bgElev
-        opacity: 1.0
-        transform: Scale { origin.y: 0; yScale: root._barScaleY }
+    readonly property bool isNonNative: barShown && focusedWin !== null && chromeMode !== "native"
+    // Window stays mapped ONLY as a razor-thin 4px hot strip when collapsed,
+    // expanding to 36px floating overlay on top-edge hover — ALWAYS exclusiveZone: 0!
+    visible: isNonNative
+    anchors { top: true; left: true; right: true }
+    implicitHeight: revealed ? 36 : 4
+    exclusiveZone: 0
+    color: "transparent"
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        // Smooth glass sheen matching Concourse PyQt6 AppHeader!
+    // Subtle 2px top accent hairline ONLY for bare/legacy ("overlay") apps so you know
+    // the edge-peek Concourse bar is available without cluttering Firefox/Steam/games.
+    Rectangle {
+        visible: root.chromeMode === "overlay" && !root.revealed
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: 120
+        height: 2
+        color: Theme.accent
+        opacity: 0.65
+    }
+
+    // Invisible 4px top-edge hover zone across the full width
+    MouseArea {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 4
+        hoverEnabled: true
+        onEntered: root.edgeHovered = true
+        onExited: root.edgeHovered = false
+    }
+
+    // Floating overlay bar (slides cleanly over the top 36px with ZERO window resize!)
+    Rectangle {
+        id: barSurface
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 36
+        color: Theme.bgElev
+        opacity: root.revealed ? 0.98 : 0.0
+        y: root.revealed ? 0 : -36
+        Behavior on y { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        enabled: root.revealed
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+            onEntered: root.barHovered = true
+            onExited: root.barHovered = false
+        }
+
+        // Subtle glass sheen matching Concourse AppHeader
         Rectangle {
             visible: Theme.glassMode
             anchors.fill: parent
@@ -98,14 +169,14 @@ PanelWindow {
             }
         }
 
-        // Bottom crisp hairline divider
+        // Crisp accent hairline divider
         Rectangle {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
             height: 1
             color: Theme.accent
-            opacity: 0.75
+            opacity: 0.8
         }
 
         RowLayout {
@@ -113,21 +184,16 @@ PanelWindow {
             anchors.leftMargin: 20
             anchors.rightMargin: 0
             spacing: 14
-            opacity: 1.0
-            enabled: root.barShown
 
-            // App name (renders bold Metro "tunnel" header for Alacritty!)
             Text {
-                id: nameTxt
-                text: root.isTunnel ? "tunnel" : (root.focusedWin ? (root.focusedWin.title || root.focusedWin.appId || "app").toLowerCase() : root._lastTitle)
+                text: root.focusedWin ? (root.focusedWin.title || root.focusedWin.appId || "app").toLowerCase() : "concourse"
                 color: nameMa.containsMouse ? Theme.accent : Theme.fg
                 font.family: Theme.fontDisplay
-                font.pixelSize: root.isTunnel ? 22 : 16
+                font.pixelSize: 15
                 font.weight: Font.ExtraLight
-                font.letterSpacing: root.isTunnel ? -0.8 : 0.0
                 elide: Text.ElideRight
-                Layout.maximumWidth: 420
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Layout.maximumWidth: 460
+                Behavior on color { ColorAnimation { duration: 110 } }
 
                 MouseArea {
                     id: nameMa
@@ -139,49 +205,48 @@ PanelWindow {
                     onPressed: (m) => { px = m.x; py = m.y; }
                     onPositionChanged: (m) => {
                         if (pressed && Math.hypot(m.x - px, m.y - py) > 10) {
+                            root.revealed = false;
                             root.openTasks();
                         }
                     }
-                    onClicked: root.openTasks()
+                    onClicked: {
+                        root.revealed = false;
+                        root.openTasks();
+                    }
                 }
-            }
-
-            // Accent shell/cwd subtitle for standalone Alacritty/Kitty (never duplicate "tunnel"!)
-            Text {
-                readonly property string rawSub: root.focusedWin ? (root.focusedWin.title || "").toString().trim() : ""
-                readonly property bool isDup: rawSub === "" || rawSub.toLowerCase() === "tunnel" || rawSub.toLowerCase() === "alacritty" || rawSub.toLowerCase() === "kitty"
-                visible: root.isTunnel && !isDup
-                text: rawSub.toLowerCase()
-                color: Theme.accent
-                font.family: Theme.fontDisplay
-                font.pixelSize: 11
-                elide: Text.ElideRight
-                Layout.maximumWidth: 260
             }
 
             Rectangle { width: 1; height: 14; color: Theme.borderStrong }
 
-            // Quick universal escape links (always 1 click away from any 3rd-party app!)
             Text {
                 text: "deck"
                 color: deckMa.containsMouse ? Theme.accent : Theme.fgMuted
                 font.family: Theme.fontDisplay
                 font.pixelSize: 12
-                MouseArea { id: deckMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openDeck() }
+                MouseArea {
+                    id: deckMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: { root.revealed = false; root.openDeck(); }
+                }
             }
             Text {
                 text: "tasks"
                 color: tasksMa.containsMouse ? Theme.accent : Theme.fgMuted
                 font.family: Theme.fontDisplay
                 font.pixelSize: 12
-                MouseArea { id: tasksMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openTasks() }
+                MouseArea {
+                    id: tasksMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: { root.revealed = false; root.openTasks(); }
+                }
             }
             Text {
                 text: "search"
                 color: srchMa.containsMouse ? Theme.accent : Theme.fgMuted
                 font.family: Theme.fontDisplay
                 font.pixelSize: 12
-                MouseArea { id: srchMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openSearch() }
+                MouseArea {
+                    id: srchMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: { root.revealed = false; root.openSearch(); }
+                }
             }
 
             Item { Layout.fillWidth: true }
@@ -201,6 +266,7 @@ PanelWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
+                            root.revealed = false;
                             if (root.focusedWin && root.compositor) {
                                 root.compositor.minimizeWindow(root.focusedWin.id);
                             }
@@ -218,6 +284,7 @@ PanelWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
+                            root.revealed = false;
                             if (root.focusedWin && root.compositor) {
                                 root.compositor.closeWindow(root.focusedWin.id);
                             }

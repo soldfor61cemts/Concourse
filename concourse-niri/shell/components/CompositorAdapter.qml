@@ -309,6 +309,7 @@ Item {
                         appId: (w.app_id || "app").toString(),
                         plane: w.workspace_id || root.activeWorkspace,
                         focused: Boolean(w.is_focused),
+                        isFloating: Boolean(w.is_floating),
                         minimized: (root.minimizedWsId !== -1 && w.workspace_id === root.minimizedWsId)
                     }));
                     const foc = root.openWindows.find(w => w.focused && !w.minimized);

@@ -1,0 +1,144 @@
+/* Concourse Metro Theme for Firefox — integrates the tab bar cleanly to match Index & Tunnel.
+ * Sharp 0px corners, #101714 elevated header, #008a00 active tab indicator,
+ * Open Sans typography, flush top-right – / × ONLY (hides maximize □ button).
+ */
+
+:root {
+  --concourse-bg: #060b09;
+  --concourse-elev: #101714;
+  --concourse-hover: #1c2622;
+  --concourse-fg: #ffffff;
+  --concourse-muted: #a0aba6;
+  --concourse-border: #23302b;
+  --concourse-accent: #008a00;
+  --concourse-danger: #e51400;
+
+  --toolbar-bgcolor: var(--concourse-elev) !important;
+  --toolbar-color: var(--concourse-fg) !important;
+  --toolbar-field-background-color: var(--concourse-bg) !important;
+  --toolbar-field-focus-background-color: var(--concourse-bg) !important;
+  --toolbar-field-color: var(--concourse-fg) !important;
+  --toolbar-field-border-color: var(--concourse-border) !important;
+  --toolbar-field-focus-border-color: var(--concourse-accent) !important;
+  --tab-border-radius: 0px !important;
+  --toolbarbutton-border-radius: 0px !important;
+  --arrowpanel-border-radius: 0px !important;
+  --lwt-accent-color: var(--concourse-elev) !important;
+  --lwt-text-color: var(--concourse-fg) !important;
+}
+
+* {
+  font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif !important;
+}
+
+/* Integrated flush tab bar (zero wasted titlebar spacers) */
+#titlebar {
+  background: var(--concourse-elev) !important;
+  border-bottom: 1px solid var(--concourse-border) !important;
+}
+
+.titlebar-spacer[type="pre-tabs"],
+.titlebar-spacer[type="post-tabs"] {
+  display: none !important;
+}
+
+#TabsToolbar {
+  background: var(--concourse-elev) !important;
+  min-height: 40px !important;
+  padding-inline-start: 6px !important;
+}
+
+.tabbrowser-tab {
+  padding-inline: 0px !important;
+  margin: 0px !important;
+}
+
+.tab-background {
+  border-radius: 0px !important;
+  margin-block: 0px !important;
+  box-shadow: none !important;
+  border: none !important;
+  border-right: 1px solid var(--concourse-border) !important;
+  border-bottom: 2px solid transparent !important;
+  background: transparent !important;
+}
+
+.tabbrowser-tab:hover > .tab-stack > .tab-background:not([selected="true"]) {
+  background: var(--concourse-hover) !important;
+}
+
+.tab-background[selected="true"] {
+  background: var(--concourse-bg) !important;
+  border-bottom: 2px solid var(--concourse-accent) !important;
+}
+
+.tab-label {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--concourse-muted) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-label {
+  color: var(--concourse-fg) !important;
+}
+
+/* Sharp new-tab & nav controls */
+#tabs-newtab-button,
+#new-tab-button,
+.toolbarbutton-1 {
+  border-radius: 0px !important;
+}
+
+#tabs-newtab-button:hover > .toolbarbutton-icon,
+.toolbarbutton-1:hover > .toolbarbutton-icon {
+  background-color: var(--concourse-hover) !important;
+  border-radius: 0px !important;
+}
+
+/* Sleek sharp URL bar */
+#nav-bar {
+  background: var(--concourse-elev) !important;
+  border-bottom: 1px solid var(--concourse-border) !important;
+  box-shadow: none !important;
+}
+
+#urlbar-background {
+  border-radius: 0px !important;
+  background: var(--concourse-bg) !important;
+  border: 1px solid var(--concourse-border) !important;
+  box-shadow: none !important;
+}
+
+#urlbar[focused="true"] > #urlbar-background {
+  border-color: var(--concourse-accent) !important;
+}
+
+/* Flush top-right – and × ONLY (hide maximize □ button to match every Concourse app!) */
+.titlebar-buttonbox-container {
+  margin: 0px !important;
+}
+
+.titlebar-max,
+.titlebar-restore {
+  display: none !important;
+}
+
+.titlebar-button {
+  min-width: 44px !important;
+  min-height: 36px !important;
+  padding: 0px !important;
+  margin: 0px !important;
+  border-radius: 0px !important;
+  color: var(--concourse-muted) !important;
+  background: transparent !important;
+}
+
+.titlebar-min:hover {
+  background: var(--concourse-hover) !important;
+  color: var(--concourse-fg) !important;
+}
+
+.titlebar-close:hover {
+  background: var(--concourse-danger) !important;
+  color: #ffffff !important;
+}
