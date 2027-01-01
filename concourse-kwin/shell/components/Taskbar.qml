@@ -1,0 +1,1478 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import "."
+
+/*
+ * Taskbar.qml — Metro bottom taskbar + flyouts + toasts + vertical OSD.
+ *
+ * Adapted from metro-shell.html reference with user refinements:
+ * - Hidden in Deck/Dock (viewMode === "deck"); pullable from bottom edge
+ *   hover OR Meta+B whenever inside apps or desktop.
+ * - Full app names (no 2-letter abbreviations, no icon boxes) with pin/unpin.
+ * - 3 Metro flyouts: apps (left), control quick settings (right), calendar &
+ *   notifications (right).
+ * - Live hardware bindings: wpctl (output volume/mute), nmcli (wifi/airplane),
+ *   bluetoothctl (bluetooth), tuned-adm (battery saver), BAT0 (battery),
+ *   nvidia_0 backlight + dim overlay (brightness), warm tint (night light).
+ */
+Item {
+    id: root
+
+    property var compositor: null
+    property bool isDeckView: false
+    property var notifications: []
+    property var allDesktopApps: []
+    property bool forceOpen: false
+
+    signal launchConcourse(string name)
+    signal launchDesktop(var entry)
+    signal openDeck()
+    signal showDesktop()
+    signal dismissNotification(int idx)
+    signal clearNotifications()
+
+    // Live hardware/system state
+    property int volumePct: 60
+    property bool muted: false
+    property int brightnessPct: 90
+    property bool airplaneMode: false
+    property bool wifiOn: true
+    property bool btOn: true
+    property bool nightLightOn: false
+    property bool dndOn: false
+    property bool batterySaverOn: false
+    property int batteryPct: 100
+    property bool charging: false
+    property var _preAirplane: ({ wifi: true, bt: true })
+
+    // Pinned full app names (persisted in ~/.config/concourse/taskbar-pins.json)
+    property var pinnedNames: ["tunnel", "index", "control"]
+    readonly property string pinsFile: (Quickshell.env("HOME") || "") + "/.config/concourse/taskbar-pins.json"
+
+    // Flyout state: "" | "tasks" | "quick" | "center"
+    property string activePanel: ""
+    property bool edgeHovered: false
+    property bool barHovered: false
+    readonly property bool revealed: !isDeckView && (forceOpen || edgeHovered || barHovered || activePanel !== "")
+
+    // OSD state
+    property bool osdVisible: false
+    property string osdIcon: ""
+    property int osdValue: 0
+    property string osdFlag: ""
+
+    // Active toast popups
+    property var activeToasts: []
+
+    readonly property var suiteApps: [
+        { id: "tunnel",   name: "tunnel",   desc: "terminal",       isBuiltin: true },
+        { id: "index",    name: "index",    desc: "file manager",   isBuiltin: true },
+        { id: "manifest", name: "manifest", desc: "text editor",    isBuiltin: true },
+        { id: "lens",     name: "lens",     desc: "photo viewer",   isBuiltin: true },
+        { id: "pulse",    name: "pulse",    desc: "music player",   isBuiltin: true },
+        { id: "chronos",  name: "chronos",  desc: "clock & alarms", isBuiltin: true },
+        { id: "control",  name: "control",  desc: "settings",       isBuiltin: true }
+    ]
+
+    function toggleBar() {
+        if (isDeckView) return;
+        forceOpen = !forceOpen;
+        if (!forceOpen) activePanel = "";
+        SoundEngine.play("toggle");
+    }
+
+    function togglePanel(id) {
+        if (isDeckView) return;
+        if (activePanel === id) {
+            activePanel = "";
+            SoundEngine.play("toggle");
+        } else {
+            activePanel = id;
+            forceOpen = true;
+            SoundEngine.play("tick");
+            if (id === "quick") refreshSystemState();
+            if (id === "tasks") tasksFocusTimer.restart();
+        }
+    }
+
+    function closeAll() {
+        activePanel = "";
+        forceOpen = false;
+    }
+
+    function showToast(title, body) {
+        if (dndOn) return;
+        const id = Date.now() + Math.floor(Math.random() * 999);
+        const list = [{ id: id, title: String(title || "concourse"), body: String(body || "") }].concat(activeToasts).slice(0, 4);
+        activeToasts = list;
+    }
+
+    function removeToast(id) {
+        activeToasts = activeToasts.filter(t => t.id !== id);
+    }
+
+    function showOsd(icon, val, flagText) {
+        osdIcon = icon;
+        osdValue = Math.max(0, Math.min(100, val));
+        osdFlag = flagText || "";
+        osdVisible = true;
+        osdHideTimer.restart();
+    }
+
+    Timer {
+        id: osdHideTimer
+        interval: 1600
+        repeat: false
+        onTriggered: root.osdVisible = false
+    }
+
+    Timer {
+        id: tasksFocusTimer
+        interval: 40
+        repeat: false
+        onTriggered: taskFilterInput.forceActiveFocus()
+    }
+
+    Timer {
+        id: hideGraceTimer
+        interval: 450
+        repeat: false
+        onTriggered: {
+            if (!root.barHovered && !root.edgeHovered && root.activePanel === "") {
+                root.forceOpen = false;
+            }
+        }
+    }
+
+    onIsDeckViewChanged: {
+        if (isDeckView) {
+            activePanel = "";
+            forceOpen = false;
+            edgeHovered = false;
+            barHovered = false;
+        }
+    }
+
+    // ── Pin persistence ───────────────────────────────────────────────────────
+    function savePins() {
+        Quickshell.execDetached([
+            "python3", "-c",
+            "import json,os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p),exist_ok=True); open(p,'w').write(sys.argv[2])",
+            root.pinsFile,
+            JSON.stringify(root.pinnedNames)
+        ]);
+    }
+
+    function isPinned(name) {
+        const key = String(name || "").toLowerCase();
+        return pinnedNames.some(p => String(p).toLowerCase() === key);
+    }
+
+    function togglePin(name) {
+        const key = String(name || "").toLowerCase().trim();
+        if (!key) return;
+        if (isPinned(key)) {
+            pinnedNames = pinnedNames.filter(p => String(p).toLowerCase() !== key);
+        } else {
+            pinnedNames = pinnedNames.concat([key]);
+        }
+        savePins();
+        SoundEngine.play("snap");
+    }
+
+    Process {
+        id: loadPinsProc
+        command: ["sh", "-c", "cat \"$HOME/.config/concourse/taskbar-pins.json\" 2>/dev/null || true"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                if (!chunk || chunk.trim().length === 0) return;
+                try {
+                    const arr = JSON.parse(chunk);
+                    if (Array.isArray(arr)) root.pinnedNames = arr.map(s => String(s).toLowerCase());
+                } catch (e) {}
+            }
+        }
+    }
+
+    // ── System state & hardware actions ───────────────────────────────────────
+    function refreshSystemState() {
+        if (!sysPollProc.running) sysPollProc.running = true;
+    }
+
+    function setVolume(pct) {
+        const v = Math.max(0, Math.min(120, Math.round(pct)));
+        volumePct = v;
+        muted = false;
+        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
+        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", (v / 100).toFixed(2)]);
+        showOsd(v === 0 ? "mute" : "vol", Math.min(100, v), "");
+    }
+
+    function toggleMute() {
+        muted = !muted;
+        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", muted ? "1" : "0"]);
+        showOsd(muted ? "mute" : "vol", muted ? 0 : Math.min(100, volumePct), "");
+    }
+
+    function setBrightness(pct) {
+        const b = Math.max(10, Math.min(100, Math.round(pct)));
+        brightnessPct = b;
+        Quickshell.execDetached([
+            "sh", "-c",
+            "if command -v brightnessctl >/dev/null 2>&1; then brightnessctl set " + b + "% >/dev/null 2>&1; " +
+            "elif [ -w /sys/class/backlight/nvidia_0/brightness ]; then " +
+            "  mx=$(cat /sys/class/backlight/nvidia_0/max_brightness); echo $(( mx * " + b + " / 100 )) > /sys/class/backlight/nvidia_0/brightness; " +
+            "fi"
+        ]);
+        showOsd("sun", b, "");
+    }
+
+    function toggleQuick(key) {
+        SoundEngine.play("tick");
+        if (key === "air") {
+            airplaneMode = !airplaneMode;
+            if (airplaneMode) {
+                _preAirplane = { wifi: wifiOn, bt: btOn };
+                wifiOn = false;
+                btOn = false;
+                Quickshell.execDetached(["sh", "-c", "nmcli radio all off 2>/dev/null; bluetoothctl power off >/dev/null 2>&1 || true"]);
+                showOsd("air", 0, "airplane mode on");
+            } else {
+                wifiOn = _preAirplane.wifi;
+                btOn = _preAirplane.bt;
+                Quickshell.execDetached([
+                    "sh", "-c",
+                    (wifiOn ? "nmcli radio wifi on 2>/dev/null; " : "") +
+                    (btOn ? "bluetoothctl power on >/dev/null 2>&1 || true" : "")
+                ]);
+                showOsd("air", 0, "airplane mode off");
+            }
+        } else if (key === "wifi") {
+            wifiOn = !wifiOn;
+            if (wifiOn) airplaneMode = false;
+            Quickshell.execDetached(["nmcli", "radio", "wifi", wifiOn ? "on" : "off"]);
+        } else if (key === "bt") {
+            btOn = !btOn;
+            if (btOn) airplaneMode = false;
+            Quickshell.execDetached(["bluetoothctl", "power", btOn ? "on" : "off"]);
+        } else if (key === "night") {
+            nightLightOn = !nightLightOn;
+        } else if (key === "dnd") {
+            dndOn = !dndOn;
+        } else if (key === "saver") {
+            batterySaverOn = !batterySaverOn;
+            Quickshell.execDetached([
+                "sh", "-c",
+                "if command -v tuned-adm >/dev/null 2>&1; then tuned-adm profile " + (batterySaverOn ? "powersave" : "balanced") + " >/dev/null 2>&1; " +
+                "elif command -v powerprofilesctl >/dev/null 2>&1; then powerprofilesctl set " + (batterySaverOn ? "power-saver" : "balanced") + " >/dev/null 2>&1; fi"
+            ]);
+        }
+    }
+
+    Process {
+        id: sysPollProc
+        command: [
+            "sh", "-c",
+            "echo VOL=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null); " +
+            "echo WIFI=$(nmcli radio wifi 2>/dev/null); " +
+            "echo BT=$(bluetoothctl show 2>/dev/null | grep -m1 'Powered:' | awk '{print $2}'); " +
+            "echo PROF=$(tuned-adm active 2>/dev/null | sed 's/.*: //'); " +
+            "echo BAT=$(cat /sys/class/power_supply/BAT0/capacity 2>/dev/null || echo 100); " +
+            "echo STAT=$(cat /sys/class/power_supply/BAT0/status 2>/dev/null || echo Unknown)"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                const lines = chunk.split(/\r?\n/);
+                for (let i = 0; i < lines.length; i++) {
+                    const ln = lines[i].trim();
+                    if (ln.indexOf("VOL=") === 0) {
+                        const rest = ln.slice(4);
+                        const m = rest.match(/([0-9]+\.[0-9]+)/);
+                        if (m) root.volumePct = Math.round(parseFloat(m[1]) * 100);
+                        root.muted = rest.indexOf("MUTED") !== -1;
+                    } else if (ln.indexOf("WIFI=") === 0) {
+                        root.wifiOn = ln.slice(5).trim() === "enabled";
+                    } else if (ln.indexOf("BT=") === 0) {
+                        root.btOn = ln.slice(3).trim() === "yes";
+                    } else if (ln.indexOf("PROF=") === 0) {
+                        root.batterySaverOn = ln.slice(5).trim().indexOf("powersave") !== -1;
+                    } else if (ln.indexOf("BAT=") === 0) {
+                        const b = parseInt(ln.slice(4), 10);
+                        if (!isNaN(b)) root.batteryPct = b;
+                    } else if (ln.indexOf("STAT=") === 0) {
+                        root.charging = ln.slice(5).trim().toLowerCase() === "charging";
+                    }
+                }
+            }
+        }
+    }
+
+    Timer {
+        interval: 8000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.refreshSystemState()
+    }
+
+    Component.onCompleted: {
+        loadPinsProc.running = true;
+        refreshSystemState();
+        updateClock();
+    }
+
+    // ── Live clock & calendar ─────────────────────────────────────────────────
+    property string timeStr: "00:00"
+    property string dateStr: ""
+    property string monthStr: ""
+    property int todayDay: 1
+    property var calendarCells: []
+
+    function updateClock() {
+        const d = new Date();
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        timeStr = hh + ":" + mm;
+        const days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+        const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+        const fullMonths = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+        dateStr = days[d.getDay()] + " " + d.getDate() + " " + months[d.getMonth()];
+        monthStr = fullMonths[d.getMonth()] + " " + d.getFullYear();
+        todayDay = d.getDate();
+
+        const first = (new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7;
+        const totalDays = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        const cells = [];
+        for (let i = 0; i < first; i++) cells.push({ label: "", isToday: false });
+        for (let day = 1; day <= totalDays; day++) cells.push({ label: String(day), isToday: day === todayDay });
+        calendarCells = cells;
+    }
+
+    Timer {
+        interval: 10000
+        running: true
+        repeat: true
+        onTriggered: root.updateClock()
+    }
+
+    // ── Clean app name helper & live taskbar model ────────────────────────────
+    function cleanWinName(w) {
+        let aid = String(w.appId || "").replace(/^concourse-/i, "").trim().toLowerCase();
+        if (aid === "" || aid === "app") {
+            aid = String(w.title || "window").split("—")[0].split("-")[0].trim().toLowerCase();
+        }
+        return aid;
+    }
+
+    readonly property var taskbarItems: {
+        const wins = compositor ? compositor.openWindows : [];
+        const items = [];
+        const seen = {};
+
+        // 1) Pinned apps first (ordered by pinnedNames)
+        for (let i = 0; i < pinnedNames.length; i++) {
+            const pName = String(pinnedNames[i]).toLowerCase();
+            if (seen[pName]) continue;
+            seen[pName] = true;
+            const matchWin = wins.find(w => cleanWinName(w) === pName || String(w.title || "").toLowerCase().indexOf(pName) !== -1);
+            items.push({
+                name: pName,
+                pinned: true,
+                running: Boolean(matchWin),
+                focused: Boolean(matchWin && matchWin.focused && !matchWin.minimized),
+                minimized: Boolean(matchWin && matchWin.minimized),
+                winId: matchWin ? String(matchWin.id) : ""
+            });
+        }
+
+        // 2) Other running windows not pinned
+        for (let j = 0; j < wins.length; j++) {
+            const w = wins[j];
+            const nm = cleanWinName(w);
+            if (seen[nm]) continue;
+            seen[nm] = true;
+            items.push({
+                name: nm,
+                pinned: false,
+                running: true,
+                focused: Boolean(w.focused && !w.minimized),
+                minimized: Boolean(w.minimized),
+                winId: String(w.id)
+            });
+        }
+        return items;
+    }
+
+    function activateApp(name, winId, focused, minimized) {
+        activePanel = "";
+        if (winId && compositor) {
+            if (focused && !minimized) {
+                compositor.minimizeWindow(winId);
+            } else {
+                compositor.focusWindow(winId);
+            }
+            return;
+        }
+        const clean = String(name || "").toLowerCase();
+        const suiteHit = suiteApps.find(a => a.id === clean || a.name === clean);
+        if (suiteHit) {
+            launchConcourse(suiteHit.id);
+            return;
+        }
+        if (allDesktopApps) {
+            const dHit = allDesktopApps.find(d => String(d.name || "").toLowerCase() === clean || String(d.id || "").toLowerCase().indexOf(clean) !== -1);
+            if (dHit) {
+                launchDesktop(dHit);
+                return;
+            }
+        }
+    }
+
+    readonly property var flyoutAppList: {
+        const q = taskFilterInput ? taskFilterInput.text.trim().toLowerCase() : "";
+        const wins = compositor ? compositor.openWindows : [];
+        const all = [];
+        const seen = {};
+
+        for (let i = 0; i < suiteApps.length; i++) {
+            const s = suiteApps[i];
+            seen[s.name] = true;
+            const mw = wins.find(w => cleanWinName(w) === s.name);
+            all.push({ name: s.name, desc: s.desc, isBuiltin: true, id: s.id, running: Boolean(mw), winId: mw ? String(mw.id) : "", pinned: isPinned(s.name), entry: null });
+        }
+        for (let j = 0; j < wins.length; j++) {
+            const nm = cleanWinName(wins[j]);
+            if (seen[nm]) continue;
+            seen[nm] = true;
+            all.push({ name: nm, desc: "running window", isBuiltin: false, id: nm, running: true, winId: String(wins[j].id), pinned: isPinned(nm), entry: null });
+        }
+        if (allDesktopApps && q.length > 0) {
+            for (let k = 0; k < allDesktopApps.length; k++) {
+                const d = allDesktopApps[k];
+                const dn = String(d.name || "").toLowerCase();
+                if (!dn || seen[dn]) continue;
+                seen[dn] = true;
+                all.push({ name: dn, desc: "app", isBuiltin: false, id: String(d.id || dn), running: false, winId: "", pinned: isPinned(dn), entry: d });
+            }
+        }
+        const filtered = q ? all.filter(a => a.name.indexOf(q) !== -1 || a.desc.indexOf(q) !== -1) : all;
+        return {
+            pinned: filtered.filter(a => a.pinned),
+            running: filtered.filter(a => a.running && !a.pinned),
+            other: filtered.filter(a => !a.running && !a.pinned).slice(0, 12)
+        };
+    }
+
+    // ── 1) Invisible 4px bottom-edge pull trigger (only while NOT in Deck!) ──
+    PanelWindow {
+        visible: !root.isDeckView
+        anchors { bottom: true; left: true; right: true }
+        implicitHeight: 4
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+            onEntered: {
+                hideGraceTimer.stop();
+                root.edgeHovered = true;
+            }
+            onExited: {
+                root.edgeHovered = false;
+                hideGraceTimer.restart();
+            }
+        }
+    }
+
+    // ── 2) Software Night-Light / Brightness Dim layer ────────────────────────
+    PanelWindow {
+        visible: root.nightLightOn || root.brightnessPct < 98
+        anchors { top: true; bottom: true; left: true; right: true }
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        // Empty input mask so clicks pass straight through!
+        mask: Region {}
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            opacity: Math.max(0, (100 - root.brightnessPct) / 160)
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "#ff8c28"
+            opacity: root.nightLightOn ? 0.14 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 250 } }
+        }
+    }
+
+    // ── 3) Bottom 44px Metro Taskbar Strip ────────────────────────────────────
+    PanelWindow {
+        id: stripWin
+        visible: root.revealed || stripBody.y < 44
+        anchors { bottom: true; left: true; right: true }
+        implicitHeight: 44
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        Rectangle {
+            id: stripBody
+            width: parent.width
+            height: 44
+            y: root.revealed ? 0 : 44
+            color: "#ee0d0d0d"
+            border.width: 0
+            Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 240; easing.type: Easing.OutCubic } }
+
+            // Crisp 1px top hairline
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: "#333333"
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.NoButton
+                onEntered: {
+                    hideGraceTimer.stop();
+                    root.barHovered = true;
+                }
+                onExited: {
+                    root.barHovered = false;
+                    hideGraceTimer.restart();
+                }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.topMargin: 1
+                spacing: 0
+
+                // Left: "apps" flyout button
+                Rectangle {
+                    Layout.preferredWidth: 74
+                    Layout.fillHeight: true
+                    color: root.activePanel === "tasks" ? Theme.accent : (appsBtnMa.containsMouse ? "#2b2b2b" : "transparent")
+                    Text {
+                        anchors.centerIn: parent
+                        text: "apps"
+                        color: "#ffffff"
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 13
+                        font.weight: root.activePanel === "tasks" ? Font.Normal : Font.Light
+                    }
+                    MouseArea {
+                        id: appsBtnMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePanel("tasks")
+                    }
+                }
+
+                // "deck" button
+                Rectangle {
+                    Layout.preferredWidth: 68
+                    Layout.fillHeight: true
+                    color: deckBtnMa.containsMouse ? "#2b2b2b" : "transparent"
+                    Text {
+                        anchors.centerIn: parent
+                        text: "deck"
+                        color: deckBtnMa.containsMouse ? "#ffffff" : "#999999"
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 13
+                        font.weight: Font.Light
+                    }
+                    MouseArea {
+                        id: deckBtnMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.closeAll();
+                            root.openDeck();
+                        }
+                    }
+                }
+
+                // Subtle divider
+                Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; Layout.topMargin: 10; Layout.bottomMargin: 10; color: "#2b2b2b" }
+
+                // Center: FULL APP NAMES — NO 2-letter codes, NO icons!
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: dockRow.width
+                    clip: true
+                    interactive: contentWidth > width
+                    Row {
+                        id: dockRow
+                        height: 43
+                        spacing: 0
+                        Repeater {
+                            model: root.taskbarItems
+                            delegate: Rectangle {
+                                id: appStripBtn
+                                height: 43
+                                width: Math.min(180, Math.max(72, nameTxt.implicitWidth + 28))
+                                color: modelData.focused ? "#1b1b1b" : (appMa.containsMouse ? "#242424" : "transparent")
+
+                                Text {
+                                    id: nameTxt
+                                    anchors.centerIn: parent
+                                    width: Math.min(152, implicitWidth)
+                                    text: modelData.name
+                                    color: modelData.focused ? "#ffffff" : (modelData.running ? "#e0e0e0" : "#888888")
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: 13
+                                    font.weight: modelData.focused ? Font.Normal : Font.Light
+                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+
+                                // Running / Focused bottom accent bar (inset for running, full-width for focused)
+                                Rectangle {
+                                    visible: modelData.running
+                                    anchors.bottom: parent.bottom
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: modelData.focused ? 0 : 12
+                                    anchors.rightMargin: modelData.focused ? 0 : 12
+                                    height: 3
+                                    color: Theme.accent
+                                }
+
+                                // Tiny pin dot when pinned and not running
+                                Rectangle {
+                                    visible: modelData.pinned && !modelData.running
+                                    anchors.bottom: parent.bottom
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottomMargin: 4
+                                    width: 14; height: 1
+                                    color: "#555555"
+                                }
+
+                                MouseArea {
+                                    id: appMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (ev) => {
+                                        if (ev.button === Qt.RightButton) {
+                                            root.togglePin(modelData.name);
+                                            root.showToast(root.isPinned(modelData.name) ? "pinned" : "unpinned", modelData.name);
+                                        } else {
+                                            root.activateApp(modelData.name, modelData.winId, modelData.focused, modelData.minimized);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Right tray: status / volume / battery -> opens "control" quick settings flyout
+                Rectangle {
+                    Layout.preferredWidth: trayRow.implicitWidth + 24
+                    Layout.fillHeight: true
+                    color: root.activePanel === "quick" ? Theme.accent : (trayMa.containsMouse ? "#2b2b2b" : "transparent")
+                    Row {
+                        id: trayRow
+                        anchors.centerIn: parent
+                        spacing: 9
+                        Text {
+                            text: root.airplaneMode ? "✈" : (root.wifiOn ? "wifi" : "off")
+                            color: root.activePanel === "quick" ? "#ffffff" : "#bbbbbb"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                        }
+                        Text {
+                            text: (root.muted || root.volumePct === 0) ? "mute" : (root.volumePct + "%")
+                            color: root.activePanel === "quick" ? "#ffffff" : "#bbbbbb"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                        }
+                        // Crisp Metro battery bar glyph
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 0
+                            Rectangle {
+                                width: 22; height: 11
+                                color: "transparent"
+                                border.width: 1
+                                border.color: (root.batteryPct <= 20 && !root.charging) ? Theme.cCrimson : "#ffffff"
+                                Rectangle {
+                                    x: 2; y: 2
+                                    height: 7
+                                    width: Math.max(1, Math.round(18 * (root.batteryPct / 100)))
+                                    color: (root.batteryPct <= 20 && !root.charging) ? Theme.cCrimson : (root.charging ? Theme.accent : "#ffffff")
+                                }
+                            }
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 2; height: 5; color: (root.batteryPct <= 20 && !root.charging) ? Theme.cCrimson : "#ffffff" }
+                        }
+                        Text {
+                            text: (root.charging ? "+" : "") + root.batteryPct + "%"
+                            color: root.activePanel === "quick" ? "#ffffff" : "#cccccc"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                        }
+                    }
+                    MouseArea {
+                        id: trayMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePanel("quick")
+                        onWheel: (wheel) => {
+                            root.setVolume(root.volumePct + (wheel.angleDelta.y > 0 ? 5 : -5));
+                            wheel.accepted = true;
+                        }
+                    }
+                }
+
+                // Clock + Date -> opens calendar + notification center flyout
+                Rectangle {
+                    Layout.preferredWidth: 96
+                    Layout.fillHeight: true
+                    color: root.activePanel === "center" ? Theme.accent : (clkMa.containsMouse ? "#2b2b2b" : "transparent")
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 0
+                        Text {
+                            anchors.right: parent.right
+                            text: root.timeStr
+                            color: "#ffffff"
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 13
+                            font.weight: Font.Normal
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            text: root.dateStr
+                            color: root.activePanel === "center" ? "#ffffff" : "#888888"
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 10
+                        }
+                    }
+                    MouseArea {
+                        id: clkMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePanel("center")
+                    }
+                }
+
+                // Notification count badge
+                Rectangle {
+                    Layout.preferredWidth: 40
+                    Layout.fillHeight: true
+                    color: root.activePanel === "center" ? Theme.accent : (ntfMa.containsMouse ? "#2b2b2b" : "transparent")
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 22; height: 18
+                        color: root.activePanel === "center" ? "#ffffff" : (root.notifications.length > 0 ? Theme.accent : "#2b2b2b")
+                        Text {
+                            anchors.centerIn: parent
+                            text: String(root.notifications.length)
+                            color: root.activePanel === "center" ? Theme.accent : "#ffffff"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                        }
+                    }
+                    MouseArea {
+                        id: ntfMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.togglePanel("center")
+                    }
+                }
+            }
+        }
+    }
+
+    // ── 4) Flyout Backdrop (click outside to dismiss active flyout) ───────────
+    PanelWindow {
+        visible: root.activePanel !== ""
+        anchors { top: true; bottom: true; left: true; right: true }
+        margins.bottom: 44
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: root.activePanel === "tasks" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.activePanel = ""
+        }
+
+        // Escape closes any open flyout
+        Item {
+            anchors.fill: parent
+            focus: root.activePanel !== ""
+            Keys.onEscapePressed: root.activePanel = ""
+        }
+
+        // ── Flyout A: APPS (left-anchored, full names, pin/unpin, close) ──────
+        Rectangle {
+            id: tasksFlyout
+            visible: root.activePanel === "tasks" || opacity > 0.01
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            width: Math.min(420, parent.width)
+            height: Math.min(540, parent.height - 24)
+            color: "#111111"
+            border.width: 1
+            border.color: "#333333"
+            opacity: root.activePanel === "tasks" ? 1.0 : 0.0
+            transform: Translate { y: root.activePanel === "tasks" ? 0 : 28; Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } } }
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+            MouseArea { anchors.fill: parent; onClicked: {} }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 10
+
+                Text {
+                    text: "apps"
+                    color: "#ffffff"
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 28
+                    font.weight: Font.ExtraLight
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    color: "#222222"
+                    border.width: taskFilterInput.activeFocus ? 1 : 0
+                    border.color: Theme.accent
+                    TextInput {
+                        id: taskFilterInput
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: "#ffffff"
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 13
+                        Keys.onEscapePressed: root.activePanel = ""
+                        Text {
+                            visible: parent.text.length === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "type to filter apps…"
+                            color: "#777777"
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 13
+                        }
+                    }
+                }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentHeight: flyoutAppsCol.height
+                    clip: true
+
+                    Column {
+                        id: flyoutAppsCol
+                        width: parent.width
+                        spacing: 4
+
+                        Repeater {
+                            model: [
+                                { title: "pinned", list: root.flyoutAppList.pinned },
+                                { title: "running", list: root.flyoutAppList.running },
+                                { title: "all apps", list: root.flyoutAppList.other }
+                            ]
+                            delegate: Column {
+                                width: flyoutAppsCol.width
+                                visible: modelData.list.length > 0
+                                spacing: 2
+
+                                Text {
+                                    topPadding: 10
+                                    bottomPadding: 4
+                                    text: modelData.title
+                                    color: "#888888"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                }
+
+                                Repeater {
+                                    model: modelData.list
+                                    delegate: Rectangle {
+                                        width: flyoutAppsCol.width
+                                        height: 44
+                                        color: rowOpenMa.containsMouse ? "#252525" : "#1a1a1a"
+                                        border.width: 0
+
+                                        // Accent left bar when running
+                                        Rectangle {
+                                            visible: modelData.running
+                                            anchors.left: parent.left
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            width: 3
+                                            color: Theme.accent
+                                        }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: modelData.running ? 14 : 12
+                                            anchors.rightMargin: 4
+                                            spacing: 4
+
+                                            Column {
+                                                Layout.fillWidth: true
+                                                Text {
+                                                    text: modelData.name
+                                                    color: "#ffffff"
+                                                    font.family: Theme.fontDisplay
+                                                    font.pixelSize: 14
+                                                    font.weight: Font.Light
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    text: modelData.desc + (modelData.running ? " · running" : "")
+                                                    color: "#777777"
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                }
+                                            }
+
+                                            // Pin / Unpin button
+                                            Rectangle {
+                                                Layout.preferredWidth: 52
+                                                Layout.fillHeight: true
+                                                color: pinMa.containsMouse ? Theme.accent : "transparent"
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: modelData.pinned ? "unpin" : "pin"
+                                                    color: modelData.pinned || pinMa.containsMouse ? "#ffffff" : "#888888"
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                }
+                                                MouseArea {
+                                                    id: pinMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: root.togglePin(modelData.name)
+                                                }
+                                            }
+
+                                            // Close button if running
+                                            Rectangle {
+                                                visible: modelData.running && modelData.winId.length > 0
+                                                Layout.preferredWidth: 34
+                                                Layout.fillHeight: true
+                                                color: clsMa.containsMouse ? Theme.cCrimson : "transparent"
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: "×"
+                                                    color: clsMa.containsMouse ? "#ffffff" : "#888888"
+                                                    font.pixelSize: 16
+                                                }
+                                                MouseArea {
+                                                    id: clsMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (root.compositor) root.compositor.closeWindow(modelData.winId);
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: rowOpenMa
+                                            anchors.fill: parent
+                                            anchors.rightMargin: modelData.running ? 92 : 56
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                if (modelData.entry) {
+                                                    root.activePanel = "";
+                                                    root.launchDesktop(modelData.entry);
+                                                } else {
+                                                    root.activateApp(modelData.name, modelData.winId, false, true);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Flyout B: CONTROL (quick settings toggles + sliders + power) ──────
+        Rectangle {
+            id: quickFlyout
+            visible: root.activePanel === "quick" || opacity > 0.01
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            width: Math.min(360, parent.width)
+            implicitHeight: quickCol.implicitHeight + 32
+            color: "#111111"
+            border.width: 1
+            border.color: "#333333"
+            opacity: root.activePanel === "quick" ? 1.0 : 0.0
+            transform: Translate { y: root.activePanel === "quick" ? 0 : 28; Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } } }
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+            MouseArea { anchors.fill: parent; onClicked: {} }
+
+            ColumnLayout {
+                id: quickCol
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 14
+
+                Text {
+                    text: "control"
+                    color: "#ffffff"
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 28
+                    font.weight: Font.ExtraLight
+                }
+
+                // 3×2 Metro Quick Toggle Grid
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 3
+                    columnSpacing: 4
+                    rowSpacing: 4
+
+                    Repeater {
+                        model: [
+                            { key: "air",   label: "airplane",       on: root.airplaneMode, glyph: "✈" },
+                            { key: "wifi",  label: "wi-fi",          on: root.wifiOn,       glyph: "◉" },
+                            { key: "bt",    label: "bluetooth",      on: root.btOn,         glyph: "ᛒ" },
+                            { key: "night", label: "night light",    on: root.nightLightOn, glyph: "☾" },
+                            { key: "dnd",   label: "do not disturb", on: root.dndOn,        glyph: "⊘" },
+                            { key: "saver", label: "battery saver",  on: root.batterySaverOn, glyph: "⚡" }
+                        ]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 74
+                            color: modelData.on ? Theme.accent : (tMa.containsMouse ? "#333333" : "#222222")
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                Text { text: modelData.glyph; color: "#ffffff"; font.pixelSize: 16 }
+                                Item { Layout.fillHeight: true }
+                                Text { text: modelData.label; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                            }
+                            MouseArea {
+                                id: tMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.toggleQuick(modelData.key)
+                            }
+                        }
+                    }
+                }
+
+                // Volume slider (click label to mute)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Text {
+                        Layout.preferredWidth: 38
+                        text: root.muted ? "mute" : "vol"
+                        color: root.muted ? Theme.cCrimson : "#bbbbbb"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMute() }
+                    }
+                    Rectangle {
+                        id: volTrack
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 8
+                        color: "#2b2b2b"
+                        Rectangle {
+                            height: parent.height
+                            width: Math.round(parent.width * Math.min(1, root.volumePct / 100))
+                            color: Theme.accent
+                        }
+                        Rectangle {
+                            width: 10; height: 22
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Math.max(0, Math.min(parent.width - width, Math.round(parent.width * Math.min(1, root.volumePct / 100)) - 5))
+                            color: "#ffffff"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.topMargin: -10
+                            anchors.bottomMargin: -10
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: (ev) => root.setVolume((ev.x / volTrack.width) * 100)
+                            onPositionChanged: (ev) => { if (pressed) root.setVolume((ev.x / volTrack.width) * 100); }
+                        }
+                    }
+                    Text {
+                        Layout.preferredWidth: 32
+                        horizontalAlignment: Text.AlignRight
+                        text: String(root.volumePct)
+                        color: "#ffffff"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                    }
+                }
+
+                // Brightness slider
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Text {
+                        Layout.preferredWidth: 38
+                        text: "bri"
+                        color: "#bbbbbb"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                    }
+                    Rectangle {
+                        id: briTrack
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 8
+                        color: "#2b2b2b"
+                        Rectangle {
+                            height: parent.height
+                            width: Math.round(parent.width * ((root.brightnessPct - 10) / 90))
+                            color: Theme.accent
+                        }
+                        Rectangle {
+                            width: 10; height: 22
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Math.max(0, Math.min(parent.width - width, Math.round(parent.width * ((root.brightnessPct - 10) / 90)) - 5))
+                            color: "#ffffff"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.topMargin: -10
+                            anchors.bottomMargin: -10
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: (ev) => root.setBrightness(10 + (ev.x / briTrack.width) * 90)
+                            onPositionChanged: (ev) => { if (pressed) root.setBrightness(10 + (ev.x / briTrack.width) * 90); }
+                        }
+                    }
+                    Text {
+                        Layout.preferredWidth: 32
+                        horizontalAlignment: Text.AlignRight
+                        text: String(root.brightnessPct)
+                        color: "#ffffff"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                    }
+                }
+
+                // Footer: battery + network status
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: "battery " + root.batteryPct + "% · " + (root.charging ? "charging" : "on battery")
+                        color: "#888888"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: root.airplaneMode ? "airplane mode" : (root.wifiOn ? "online" : "offline")
+                        color: "#888888"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                    }
+                }
+            }
+        }
+
+        // ── Flyout C: CALENDAR + NOTIFICATIONS ────────────────────────────────
+        Rectangle {
+            id: centerFlyout
+            visible: root.activePanel === "center" || opacity > 0.01
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            width: Math.min(340, parent.width)
+            height: Math.min(540, parent.height - 24)
+            color: "#111111"
+            border.width: 1
+            border.color: "#333333"
+            opacity: root.activePanel === "center" ? 1.0 : 0.0
+            transform: Translate { y: root.activePanel === "center" ? 0 : 28; Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } } }
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+            MouseArea { anchors.fill: parent; onClicked: {} }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 10
+
+                Text {
+                    text: root.monthStr
+                    color: "#ffffff"
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 26
+                    font.weight: Font.ExtraLight
+                }
+
+                // 7-col Calendar
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 7
+                    columnSpacing: 2
+                    rowSpacing: 2
+                    Repeater {
+                        model: ["mo", "tu", "we", "th", "fr", "sa", "su"]
+                        delegate: Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: modelData
+                            color: "#777777"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                        }
+                    }
+                    Repeater {
+                        model: root.calendarCells
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 28
+                            color: modelData.isToday ? Theme.accent : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                color: modelData.isToday ? "#ffffff" : "#dddddd"
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 12
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
+                    Text {
+                        text: "notifications"
+                        color: "#888888"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        visible: root.notifications.length > 0
+                        text: "clear all"
+                        color: clrMa.containsMouse ? Theme.accent : "#999999"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        MouseArea { id: clrMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clearNotifications() }
+                    }
+                }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentHeight: ntfCol.height
+                    clip: true
+                    Column {
+                        id: ntfCol
+                        width: parent.width
+                        spacing: 4
+                        Text {
+                            visible: root.notifications.length === 0
+                            text: "nothing new"
+                            color: "#666666"
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 13
+                        }
+                        Repeater {
+                            model: root.notifications
+                            delegate: Rectangle {
+                                width: ntfCol.width
+                                height: nContent.implicitHeight + 20
+                                color: "#1a1a1a"
+                                Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: Theme.accent }
+                                Column {
+                                    id: nContent
+                                    x: 12; y: 10
+                                    width: parent.width - 40
+                                    spacing: 2
+                                    Text { text: modelData.title || "notification"; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Normal; elide: Text.ElideRight; width: parent.width }
+                                    Text { text: modelData.body || ""; color: "#aaaaaa"; font.family: Theme.fontDisplay; font.pixelSize: 12; wrapMode: Text.Wrap; width: parent.width }
+                                }
+                                Text {
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.topMargin: 6
+                                    anchors.rightMargin: 10
+                                    text: "×"
+                                    color: "#888888"
+                                    font.pixelSize: 15
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.dismissNotification(index) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── 5) Toast Notification Stack (top-right, hover holds toast) ────────────
+    PanelWindow {
+        visible: root.activeToasts.length > 0
+        anchors { top: true; right: true }
+        margins.top: 24
+        implicitWidth: 340
+        implicitHeight: Math.max(80, toastCol.implicitHeight + 8)
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        Column {
+            id: toastCol
+            width: 340
+            spacing: 6
+            Repeater {
+                model: root.activeToasts
+                delegate: Rectangle {
+                    id: toastCard
+                    width: 340
+                    height: tc.implicitHeight + 28
+                    color: Theme.accent
+                    property bool hovered: false
+                    Timer {
+                        interval: 4200
+                        running: !toastCard.hovered
+                        repeat: false
+                        onTriggered: root.removeToast(modelData.id)
+                    }
+                    Column {
+                        id: tc
+                        x: 16; y: 14
+                        width: 290
+                        spacing: 3
+                        Text { text: modelData.title; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Normal; width: parent.width; elide: Text.ElideRight }
+                        Text { text: modelData.body; color: "#e6ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12; width: parent.width; wrapMode: Text.Wrap }
+                    }
+                    Text {
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 8
+                        anchors.rightMargin: 12
+                        text: "×"
+                        color: "#ffffff"
+                        font.pixelSize: 16
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.removeToast(modelData.id) }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.NoButton
+                        onEntered: toastCard.hovered = true
+                        onExited: toastCard.hovered = false
+                    }
+                }
+            }
+        }
+    }
+
+    // ── 6) Vertical Metro OSD (volume / brightness / airplane flag) ───────────
+    PanelWindow {
+        visible: root.osdVisible || osdCard.x > -195
+        anchors { top: true; left: true }
+        margins.top: 24
+        margins.left: 24
+        implicitWidth: root.osdFlag.length > 0 ? 180 : 68
+        implicitHeight: root.osdFlag.length > 0 ? 64 : 210
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region {}
+
+        Rectangle {
+            id: osdCard
+            width: parent.width
+            height: parent.height
+            x: root.osdVisible ? 0 : -200
+            color: "#ee1b1b1b"
+            border.width: 1
+            border.color: "#333333"
+            Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
+
+            // Flag OSD (airplane mode on/off)
+            Text {
+                visible: root.osdFlag.length > 0
+                anchors.centerIn: parent
+                text: (root.osdIcon === "air" ? "✈  " : "") + root.osdFlag
+                color: "#ffffff"
+                font.family: Theme.fontDisplay
+                font.pixelSize: 13
+            }
+
+            // Vertical bar OSD (volume / brightness)
+            Column {
+                visible: root.osdFlag.length === 0
+                anchors.centerIn: parent
+                spacing: 12
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.osdIcon === "sun" ? "☀" : (root.osdIcon === "mute" ? "✕" : "♪")
+                    color: "#ffffff"
+                    font.pixelSize: 18
+                }
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 10; height: 118
+                    color: "#2b2b2b"
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: Math.round(parent.height * (root.osdValue / 100))
+                        color: Theme.accent
+                        Behavior on height { NumberAnimation { duration: 100 } }
+                    }
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: String(root.osdValue)
+                    color: "#ffffff"
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 18
+                    font.weight: Font.ExtraLight
+                }
+            }
+        }
+    }
+}

@@ -221,6 +221,9 @@ ShellRoot {
         const arr = notifications.slice();
         arr.unshift({ id: Date.now(), title: title, body: body, time: timeStr });
         notifications = arr;
+        if (typeof taskbar !== "undefined" && taskbar.showToast) {
+            taskbar.showToast(title, body);
+        }
     }
 
     function _ensureRunning(name) {
@@ -534,6 +537,33 @@ ShellRoot {
         }
         function toggleAppMenu(): void {
             shellRoot.appMenuOpen = !shellRoot.appMenuOpen;
+        }
+        function toggleTaskbar(): void {
+            taskbar.toggleBar();
+        }
+        function toggleQuickSettings(): void {
+            taskbar.togglePanel("quick");
+        }
+        function toggleActionCenter(): void {
+            taskbar.togglePanel("center");
+        }
+        function volumeUp(): void {
+            taskbar.setVolume(taskbar.volumePct + 5);
+        }
+        function volumeDown(): void {
+            taskbar.setVolume(taskbar.volumePct - 5);
+        }
+        function volumeMute(): void {
+            taskbar.toggleMute();
+        }
+        function brightnessUp(): void {
+            taskbar.setBrightness(taskbar.brightnessPct + 10);
+        }
+        function brightnessDown(): void {
+            taskbar.setBrightness(taskbar.brightnessPct - 10);
+        }
+        function toggleAirplane(): void {
+            taskbar.toggleQuick("air");
         }
         function snapSplit(): void {
             shellRoot.enterHalfSplit();
@@ -2801,7 +2831,29 @@ ShellRoot {
     }
 
     // =========================================================
-    // 10. FORCED TILE-TO-APP LAUNCH SPLASH (expands into glyph + title!)
+    // 10. METRO BOTTOM TASKBAR + FLYOUTS + TOASTS + OSD
+    // (Hidden in Deck; pull from bottom edge or press Meta+B!)
+    // =========================================================
+    Taskbar {
+        id: taskbar
+        compositor: compositor
+        isDeckView: shellRoot.viewMode === "deck"
+        notifications: shellRoot.notifications
+        allDesktopApps: typeof DesktopEntries !== "undefined" && DesktopEntries.applications ? DesktopEntries.applications.values : []
+        onLaunchConcourse: (name) => shellRoot.openBuiltinApp(name)
+        onLaunchDesktop: (entry) => shellRoot.launchDesktopApp(entry)
+        onOpenDeck: shellRoot.viewMode = "deck"
+        onShowDesktop: shellRoot.showDesktop()
+        onDismissNotification: (idx) => {
+            const copy = shellRoot.notifications.slice();
+            copy.splice(idx, 1);
+            shellRoot.notifications = copy;
+        }
+        onClearNotifications: shellRoot.notifications = []
+    }
+
+    // =========================================================
+    // 11. REAL TILE-TO-APP LAUNCH SPLASH (parallel launch + smooth fade!)
     // =========================================================
     PanelWindow {
         id: splashOverlay

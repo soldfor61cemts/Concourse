@@ -122,6 +122,8 @@ def main() -> int:
 
     desired = {
         "ConcourseDeck": ("Concourse: Toggle Deck", [META | ord("D")]),
+        "ConcourseTaskbar": ("Concourse: Toggle Taskbar", [META | ord("B")]),
+        "ConcourseQuickSettings": ("Concourse: Quick Settings", [META | ord("A")]),
         "ConcourseAppMenu": ("Concourse: App Menu Drawer", [META | ord("M")]),
         "ConcourseSearch": ("Concourse: Global Search", [META | KEY_SPACE]),
         "ConcourseSearchAlt": ("Concourse: Global Search (Alt)", [CTRL | ALT | KEY_SPACE]),

@@ -149,6 +149,8 @@ function switchPlane(idx) {
 if (typeof registerShortcut === "function") {
     // Core shell & window navigation
     registerShortcut("ConcourseDeck", "Concourse: Toggle Deck", "Meta+D", function() { fireAction("toggleDeck"); });
+    registerShortcut("ConcourseTaskbar", "Concourse: Toggle Taskbar", "Meta+B", function() { fireAction("toggleTaskbar"); });
+    registerShortcut("ConcourseQuickSettings", "Concourse: Quick Settings", "Meta+A", function() { fireAction("toggleQuickSettings"); });
     registerShortcut("ConcourseAppMenu", "Concourse: App Menu Drawer", "Meta+M", function() { fireAction("toggleAppMenu"); });
     registerShortcut("ConcourseSearch", "Concourse: Global Search", "Meta+Space", function() { fireAction("toggleSearch"); });
     registerShortcut("ConcourseSearchAlt", "Concourse: Global Search (Alt)", "Ctrl+Alt+Space", function() { fireAction("toggleSearch"); });

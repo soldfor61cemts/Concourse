@@ -287,7 +287,9 @@ class KWinBridge(dbus.service.Object):
             allowed = {
                 "toggleDeck", "toggleDesktop", "toggleSearch",
                 "toggleTasks", "quickAltTab", "releaseAltTab",
-                "toggleAppMenu",
+                "toggleAppMenu", "toggleTaskbar", "toggleQuickSettings", "toggleActionCenter",
+                "volumeUp", "volumeDown", "volumeMute",
+                "brightnessUp", "brightnessDown", "toggleAirplane",
                 "openTunnel", "openIndex", "openManifest", "openLens",
                 "openPulse", "openChronos", "openControl",
             }
