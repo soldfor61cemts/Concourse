@@ -524,7 +524,7 @@ Rectangle {
                     }
 
                     // =====================================================
-                    // DISPLAY (resolution, scaling, refresh via niri msg output)
+                    // DISPLAY (resolution, scaling, refresh via kscreen-doctor)
                     // =====================================================
                     Column {
                         visible: root.activeSection === "display"
@@ -585,11 +585,11 @@ Rectangle {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         SoundEngine.play("snap");
-                                        if (root.compositor && root.compositor.hasNiri) {
-                                            root.compositor.launchCommand("niri msg output '*' mode " + root.displayRes + "@" + root.displayRate + " && niri msg output '*' scale " + root.displayScale);
+                                        if (root.compositor && root.compositor.hasKWin) {
+                                            root.compositor.launchCommand("kscreen-doctor output.1.mode." + root.displayRes + "@" + root.displayRate + " output.1.scale." + root.displayScale);
                                             root.displayStatus = "applied " + root.displayRes + " @" + root.displayRate + "Hz (" + root.displayScale + "×)";
                                         } else {
-                                            root.displayStatus = "preview mode (applies on niri)";
+                                            root.displayStatus = "preview mode (applies on kwin)";
                                         }
                                     }
                                 }
@@ -634,7 +634,7 @@ Rectangle {
 
                         Rectangle { width: parent.width; height: 1; color: Theme.border }
                         Text {
-                            text: "environment: concourse shell (niri)\nbackend: " + (root.compositor && root.compositor.hasNiri ? "niri ipc" : "detached") + "\n\nshortcuts:\n  mod+d          deck\n  mod+shift+d    desktop\n  alt+tab        panorama switcher\n  mod+o          live overview\n  mod+s          compact mini dock\n  mod+t / , / e  tunnel / control / index\n  mod+1/2/3      switch plane"
+                            text: "environment: concourse shell (kwin 6)\nbackend: " + (root.compositor && root.compositor.hasKWin ? "kwin dbus bridge + kdecoration3" : "detached") + "\n\nshortcuts:\n  meta / meta+d   deck\n  meta+space      global search (double-tap meta)\n  alt+tab         quick switch / panorama\n  meta+tab        panorama multitasking\n  meta+return     tunnel\n  meta+q          close active window\n  print           screenshot"
                             color: Theme.fgMuted
                             font.family: Theme.fontMono
                             font.pixelSize: 12
