@@ -253,11 +253,14 @@ ShellRoot {
     }
 
     function pushNotif(title, body) {
-        SoundEngine.play("notify");
+        const dnd = (typeof taskbar !== "undefined" && taskbar.dndOn);
+        if (!dnd) {
+            SoundEngine.play("notify");
+        }
         const arr = notifications.slice();
         arr.unshift({ id: Date.now(), title: title, body: body, time: timeStr });
         notifications = arr;
-        if (typeof taskbar !== "undefined" && taskbar.showToast) {
+        if (!dnd && typeof taskbar !== "undefined" && taskbar.showToast) {
             taskbar.showToast(title, body);
         }
     }
