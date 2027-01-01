@@ -342,6 +342,14 @@ ShellRoot {
         }
     }
 
+    function lockSession() {
+        SoundEngine.play("lock");
+        Quickshell.execDetached([
+            "sh", "-c",
+            "loginctl lock-session >/dev/null 2>&1 || qdbus-qt6 org.freedesktop.ScreenSaver /ScreenSaver Lock >/dev/null 2>&1"
+        ]);
+    }
+
     function showDesktop() {
         SoundEngine.play("toggle");
         railOpen = false;
@@ -2082,7 +2090,7 @@ ShellRoot {
                                 id: pmiMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     shellRoot.powerMenuOpen = false;
-                                    if (modelData.id === "lock") shellRoot.showDesktop();
+                                    if (modelData.id === "lock") shellRoot.lockSession();
                                     else if (modelData.id === "reload") {
                                         SoundEngine.play("toggle");
                                         Quickshell.execDetached(["pkill", "-x", "quickshell"]);
@@ -2941,7 +2949,7 @@ ShellRoot {
                             id: pwMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 shellRoot.userMenuOpen = false;
-                                if (modelData.id === "lock") { SoundEngine.play("lock"); shellRoot.showDesktop(); }
+                                if (modelData.id === "lock") { shellRoot.lockSession(); }
                                 else { SoundEngine.play("shutdown"); Quickshell.execDetached(["sh", "-c", modelData.cmd]); }
                             }
                         }
