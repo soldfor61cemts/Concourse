@@ -164,6 +164,13 @@ if (typeof registerShortcut === "function") {
     registerShortcut("ConcourseScreenshot", "Concourse: Screenshot", "Print", function() { fireAction("screenshot"); });
     registerShortcut("ConcourseScreenshotAlt", "Concourse: Screenshot (Alt)", "Meta+Shift+S", function() { fireAction("screenshot"); });
 
+    // Hardware Volume & Brightness keys -> Concourse vertical Metro OSD
+    registerShortcut("ConcourseVolUp", "Concourse: Volume Up", "Volume Up", function() { fireAction("volumeUp"); });
+    registerShortcut("ConcourseVolDown", "Concourse: Volume Down", "Volume Down", function() { fireAction("volumeDown"); });
+    registerShortcut("ConcourseVolMute", "Concourse: Volume Mute", "Volume Mute", function() { fireAction("volumeMute"); });
+    registerShortcut("ConcourseBriUp", "Concourse: Brightness Up", "Monitor Brightness Up", function() { fireAction("brightnessUp"); });
+    registerShortcut("ConcourseBriDown", "Concourse: Brightness Down", "Monitor Brightness Down", function() { fireAction("brightnessDown"); });
+
     // Concourse Suite Apps (replaces KDE app defaults)
     registerShortcut("ConcourseTunnel", "Concourse: Open Tunnel", "Meta+Return", function() { fireAction("openTunnel"); });
     registerShortcut("ConcourseTunnelAlt", "Concourse: Open Tunnel (Alt)", "Ctrl+Alt+T", function() { fireAction("openTunnel"); });

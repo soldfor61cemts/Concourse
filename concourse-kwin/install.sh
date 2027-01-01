@@ -135,6 +135,11 @@ PYEOF
     "org.kde.plasma-systemmonitor.desktop"; do
     kwriteconfig6 --file kglobalshortcutsrc --group "services" --group "$svc" --key "_launch" "none"
   done
+
+  # Disable kmix default volume shortcuts so Concourse owns physical Volume keys + Metro OSD
+  for kact in "increase_volume" "decrease_volume" "increase_volume_small" "decrease_volume_small" "mute"; do
+    kwriteconfig6 --file kglobalshortcutsrc --group "kmix" --key "$kact" "none,none,$kact"
+  done
 fi
 
 echo "Installed Concourse KWin decoration -> $DEC_DEST"

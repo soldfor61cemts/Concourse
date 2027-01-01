@@ -207,6 +207,7 @@ Item {
         const v = Math.max(0, Math.min(120, Math.round(pct)));
         volumePct = v;
         muted = false;
+        SoundEngine.play("tick");
         Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
         Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", (v / 100).toFixed(2)]);
         showOsd(v === 0 ? "mute" : "vol", Math.min(100, v), "");
@@ -214,6 +215,7 @@ Item {
 
     function toggleMute() {
         muted = !muted;
+        SoundEngine.play("toggle");
         Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", muted ? "1" : "0"]);
         showOsd(muted ? "mute" : "vol", muted ? 0 : Math.min(100, volumePct), "");
     }

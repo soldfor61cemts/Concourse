@@ -27,6 +27,14 @@ STRIP_COMPONENTS = {
     "nb-launcher-2.desktop",
 }
 
+STRIP_KMIX_ACTIONS = {
+    "increase_volume",
+    "decrease_volume",
+    "increase_volume_small",
+    "decrease_volume_small",
+    "mute",
+}
+
 STRIP_KWIN_ACTIONS = {
     "Show Desktop",
     "Overview",
@@ -80,6 +88,7 @@ def main() -> int:
                 cn in STRIP_COMPONENTS
                 or (cn == "plasmashell" and an == "activate application launcher")
                 or (cn == "kwin" and an in STRIP_KWIN_ACTIONS)
+                or (cn == "kmix" and an in STRIP_KMIX_ACTIONS)
             )
             if should_clear:
                 action_id = dbus.Array([cn, an, str(comp_friendly), str(friendly)], signature="s")
@@ -143,6 +152,11 @@ def main() -> int:
         "ConcoursePlane1": ("Concourse: Plane 01", [META | ord("1")]),
         "ConcoursePlane2": ("Concourse: Plane 02", [META | ord("2")]),
         "ConcoursePlane3": ("Concourse: Plane 03", [META | ord("3")]),
+        "ConcourseVolDown": ("Concourse: Volume Down", [16777328]),
+        "ConcourseVolMute": ("Concourse: Volume Mute", [16777329]),
+        "ConcourseVolUp": ("Concourse: Volume Up", [16777330]),
+        "ConcourseBriUp": ("Concourse: Brightness Up", [16777394]),
+        "ConcourseBriDown": ("Concourse: Brightness Down", [16777395]),
     }
 
     for action_name, (friendly, keys) in desired.items():
