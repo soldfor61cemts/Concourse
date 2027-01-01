@@ -66,8 +66,7 @@ Decoration {
                 anchors.fill: parent
 
                 // Signature Concourse Metro lowercase Open Sans Light 28px window title.
-                // NO burger icon — when the app exposes a native Wayland AppMenu, clicking the
-                // title text itself opens it (exact typographic parity with Index & Tunnel!).
+                // NO burger icon — clicking the title opens Concourse's 264px left slide drawer!
                 Text {
                     id: caption
                     textFormat: Text.PlainText
@@ -76,7 +75,7 @@ Decoration {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, Math.max(80, ctrlRow.x - 36))
                     text: (decoration.client.caption || "").toLowerCase()
-                    color: appMenuBtn.hovered && decoration.client.hasApplicationMenu
+                    color: titleMa.containsMouse
                         ? root.accentColor
                         : (root.isActive ? root.fgActive : root.fgInactive)
                     font.family: "Open Sans"
@@ -87,12 +86,16 @@ Decoration {
                     renderType: Text.NativeRendering
                     Behavior on color { ColorAnimation { duration: 110 } }
 
-                    // Invisible ApplicationMenu button spanning strictly the title text itself
-                    DecorationButton {
-                        id: appMenuBtn
-                        visible: decoration.client.hasApplicationMenu
-                        buttonType: DecorationOptions.DecorationButtonApplicationMenu
+                    MouseArea {
+                        id: titleMa
                         anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            var xhr = new XMLHttpRequest();
+                            xhr.open("GET", "http://127.0.0.1:47891/toggleAppMenu", true);
+                            xhr.send();
+                        }
                     }
                 }
 

@@ -142,6 +142,7 @@ function fireAction(name) {
 
 if (typeof registerShortcut === "function") {
     registerShortcut("ConcourseDeck", "Concourse: Toggle Deck", "Meta+D", function() { fireAction("toggleDeck"); });
+    registerShortcut("ConcourseAppMenu", "Concourse: App Menu Drawer", "Meta+M", function() { fireAction("toggleAppMenu"); });
     registerShortcut("ConcourseSearch", "Concourse: Global Search", "Meta+Space", function() { fireAction("toggleSearch"); });
     registerShortcut("ConcourseSearchAlt", "Concourse: Global Search (Alt)", "Ctrl+Alt+Space", function() { fireAction("toggleSearch"); });
     registerShortcut("ConcoursePanorama", "Concourse: Panorama Tasks", "Meta+Tab", function() { fireAction("toggleTasks"); });

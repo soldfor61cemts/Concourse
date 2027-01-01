@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Standalone Concourse DE on KWin 6 Wayland (zero plasmashell bloat!).
 # Runs KWin + kded6 under an ISOLATED XDG_CONFIG_HOME (~/.config/concourse-kwin)
-# so your regular KDE Plasma shortcuts, kwinrc, and rules stay 100% separate!
+# so regular KDE Plasma shortcuts, kwinrc, and rules stay 100% separate!
 # Normal user apps get the regular XDG_CONFIG_HOME (~/.config) restored.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,6 +20,7 @@ export MOZ_ENABLE_WAYLAND=1
 bash "$SCRIPT_DIR/install.sh" >/dev/null 2>&1 || true
 
 # Helper executed INSIDE KWin once WAYLAND_DISPLAY is exported.
+# Supervises quickshell so restarting/reloading quickshell NEVER logs you out!
 SESSION_INIT="$(mktemp /tmp/concourse-kwin-init.XXXXXX.sh)"
 cat > "$SESSION_INIT" <<EOF
 #!/usr/bin/env bash
@@ -30,9 +31,11 @@ export XDG_SESSION_TYPE="wayland"
 export QT_QPA_PLATFORMTHEME="kde"
 export MOZ_ENABLE_WAYLAND=1
 
-# Keep kded6 (AppMenu) & kglobalacceld reading Concourse's isolated config, then restore ~/.config for user apps!
+LOGOUT_FLAG="/tmp/concourse-kwin-logout-\$\$"
+rm -f "\$LOGOUT_FLAG"
+
+# Keep kded6 (AppMenu) reading Concourse's isolated config, then restore ~/.config for user apps!
 XDG_CONFIG_HOME="$KWIN_CFG_HOME" kded6 >/dev/null 2>&1 &
-[ -x /usr/libexec/kglobalacceld ] && (XDG_CONFIG_HOME="$KWIN_CFG_HOME" /usr/libexec/kglobalacceld >/dev/null 2>&1 &)
 sleep 0.4
 command -v busctl >/dev/null 2>&1 && busctl --user call org.kde.kded6 /kded org.kde.kded6 loadModule s appmenu >/dev/null 2>&1 || true
 
@@ -52,11 +55,14 @@ qdbus-qt6 org.kde.KWin /Scripting start >/dev/null 2>&1 || true
 python3 "$SCRIPT_DIR/bin/mod-tap-daemon.py" >/tmp/concourse-modtap.log 2>&1 &
 TAP_PID=\$!
 
-trap 'kill "\$BRIDGE_PID" "\$TAP_PID" 2>/dev/null || true; rm -f "$SESSION_INIT"' EXIT
+trap 'kill "\$BRIDGE_PID" "\$TAP_PID" 2>/dev/null || true; rm -f "$SESSION_INIT" "\$LOGOUT_FLAG"' EXIT
 
-exec quickshell -p "$CONCOURSE_SHELL" >/tmp/concourse-qs.log 2>&1
+# Supervisor loop: reloading/restarting quickshell restarts cleanly instead of ending the session!
+while [ ! -f "\$LOGOUT_FLAG" ]; do
+  quickshell -p "$CONCOURSE_SHELL" >/tmp/concourse-qs.log 2>&1 || true
+  sleep 0.25
+done
 EOF
 chmod +x "$SESSION_INIT"
 
-# Run KWin itself strictly with Concourse's isolated config directory!
 exec env XDG_CONFIG_HOME="$KWIN_CFG_HOME" kwin_wayland --xwayland --exit-with-session="$SESSION_INIT"

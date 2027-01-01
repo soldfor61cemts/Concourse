@@ -14,6 +14,7 @@ import os
 import subprocess
 import tempfile
 import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import dbus
@@ -286,6 +287,7 @@ class KWinBridge(dbus.service.Object):
             allowed = {
                 "toggleDeck", "toggleDesktop", "toggleSearch",
                 "toggleTasks", "quickAltTab", "releaseAltTab",
+                "toggleAppMenu",
                 "openTunnel", "openIndex", "openManifest", "openLens",
                 "openPulse", "openChronos", "openControl",
             }
@@ -345,10 +347,34 @@ class KWinBridge(dbus.service.Object):
             pass
 
 
+def _start_title_trigger_server(bridge: KWinBridge) -> None:
+    """Tiny loopback-only trigger so Aurorae QML title clicks open AppMenuDrawer."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == "/toggleAppMenu":
+                bridge.ShellAction("toggleAppMenu")
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok")
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, _fmt, *_args) -> None:
+            pass
+
+    try:
+        srv = HTTPServer(("127.0.0.1", 47891), Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    except OSError:
+        pass
+
+
 def main() -> int:
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
-    KWinBridge(bus)
+    bridge = KWinBridge(bus)
+    _start_title_trigger_server(bridge)
     loop = GLib.MainLoop()
     try:
         loop.run()

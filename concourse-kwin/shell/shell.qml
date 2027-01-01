@@ -20,7 +20,8 @@ ShellRoot {
     property bool barHover: false       // true while cursor is at top edge / over bar
     property bool userMenuOpen: false   // top-right user + notifications popover
     property bool userHover: false
-    property bool searchOpen: false     // universal search overlay (click "welcome"!)
+    property bool searchOpen: false
+    property bool appMenuOpen: false     // universal search overlay (click "welcome"!)
     property bool powerMenuOpen: false  // bottom-right "shutdown ↗" menu
     property int typedChars: 0          // typewriter animation length on avatar hover
     property bool useStandaloneApps: true   // Launch real standalone PyQt6 apps instead of embedded QML!
@@ -446,6 +447,9 @@ ShellRoot {
             SoundEngine.play("toggle");
             shellRoot.searchOpen = !shellRoot.searchOpen;
         }
+        function toggleAppMenu(): void {
+            shellRoot.appMenuOpen = !shellRoot.appMenuOpen;
+        }
         function snapSplit(): void {
             shellRoot.enterHalfSplit();
         }
@@ -465,6 +469,18 @@ ShellRoot {
     // =========================================================
     // 1. MINIMAL SWISS STATUS / UNIVERSAL SWITCHER BAR
     // =========================================================
+    AppMenuDrawer {
+        id: appMenuDrawer
+        compositor: compositor
+        open: shellRoot.appMenuOpen
+        onDismissed: {
+            shellRoot.appMenuOpen = false;
+            compositor.restoreLastFocus();
+        }
+        onOpenDeck: { SoundEngine.play("toggle"); shellRoot.viewMode = "deck"; }
+        onOpenTasks: shellRoot.openTasks()
+        onOpenSearch: { SoundEngine.play("toggle"); shellRoot.searchOpen = true; }
+    }
     PanelWindow {
         id: statusBar
         visible: shellRoot.barVisible
