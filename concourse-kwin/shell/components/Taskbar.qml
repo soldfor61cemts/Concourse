@@ -44,8 +44,10 @@ Item {
     property bool nightLightOn: false
     property bool dndOn: false
     property bool batterySaverOn: false
+    property bool hasBattery: true
     property int batteryPct: 100
     property bool charging: false
+    property bool onAcPower: false
     property bool _sysInitDone: false
     property bool _warnedLow: false
     property bool _warnedCrit: false
@@ -345,19 +347,23 @@ Item {
             "echo WIFI=$(nmcli radio wifi 2>/dev/null); " +
             "echo BT=$(bluetoothctl show 2>/dev/null | grep -m1 'Powered:' | awk '{print $2}'); " +
             "echo PROF=$(tuned-adm active 2>/dev/null | sed 's/.*: //'); " +
-            "echo BAT=$(cat /sys/class/power_supply/BAT0/capacity 2>/dev/null || echo 100); " +
-            "echo STAT=$(cat /sys/class/power_supply/BAT0/status 2>/dev/null || echo Unknown)"
+            "BAT_DIR=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -n1); " +
+            "if [ -n \"$BAT_DIR\" ]; then echo HASBAT=1; echo BAT=$(cat \"$BAT_DIR/capacity\" 2>/dev/null || echo 100); echo STAT=$(cat \"$BAT_DIR/status\" 2>/dev/null || echo Unknown); else echo HASBAT=0; fi; " +
+            "AC=0; for p in /sys/class/power_supply/*; do [ -f \"$p/type\" ] && [ \"$(cat \"$p/type\")\" = \"Mains\" ] && [ \"$(cat \"$p/online\" 2>/dev/null)\" = \"1\" ] && AC=1; done; echo AC=$AC"
         ]
         stdout: SplitParser {
             splitMarker: ""
             onRead: (chunk) => {
                 const lines = chunk.split(/\r?\n/);
+                let nextStat = "";
+                let nextAc = root.onAcPower;
+                let sawStat = false;
                 for (let i = 0; i < lines.length; i++) {
                     const ln = lines[i].trim();
                     if (ln.indexOf("VOL=") === 0) {
                         const rest = ln.slice(4);
                         const m = rest.match(/([0-9]+\.[0-9]+)/);
-                        if (m) root.volumePct = Math.round(parseFloat(m[1]) * 100);
+                        if (m) root.volumePct = Math.min(100, Math.round(parseFloat(m[1]) * 100));
                         root.muted = rest.indexOf("MUTED") !== -1;
                     } else if (ln.indexOf("WIFI=") === 0) {
                         root.wifiOn = ln.slice(5).trim() === "enabled";
@@ -365,11 +371,15 @@ Item {
                         root.btOn = ln.slice(3).trim() === "yes";
                     } else if (ln.indexOf("PROF=") === 0) {
                         root.batterySaverOn = ln.slice(5).trim().indexOf("powersave") !== -1;
+                    } else if (ln.indexOf("HASBAT=") === 0) {
+                        root.hasBattery = ln.slice(7).trim() === "1";
+                    } else if (ln.indexOf("AC=") === 0) {
+                        nextAc = ln.slice(3).trim() === "1";
                     } else if (ln.indexOf("BAT=") === 0) {
                         const b = parseInt(ln.slice(4), 10);
                         if (!isNaN(b)) {
                             root.batteryPct = b;
-                            if (root._sysInitDone && !root.charging) {
+                            if (root._sysInitDone && !root.onAcPower && !root.charging) {
                                 if (b <= 10 && !root._warnedCrit) {
                                     root._warnedCrit = true;
                                     SoundEngine.play("battery-critical");
@@ -383,15 +393,19 @@ Item {
                             if (b > 22) { root._warnedLow = false; root._warnedCrit = false; }
                         }
                     } else if (ln.indexOf("STAT=") === 0) {
-                        const nextCharging = ln.slice(5).trim().toLowerCase() === "charging";
-                        if (root._sysInitDone && nextCharging !== root.charging) {
-                            SoundEngine.play(nextCharging ? "charger-in" : "charger-out");
-                            root.showToast("power", nextCharging ? "charger connected" : "running on battery");
-                        }
-                        root.charging = nextCharging;
-                        root._sysInitDone = true;
+                        nextStat = ln.slice(5).trim().toLowerCase();
+                        sawStat = true;
                     }
                 }
+                const statPlugged = (nextStat === "charging" || nextStat === "full" || nextStat === "not charging");
+                const pluggedNow = nextAc || statPlugged;
+                if (root._sysInitDone && pluggedNow !== root.onAcPower && root.hasBattery) {
+                    SoundEngine.play(pluggedNow ? "charger-in" : "charger-out");
+                    root.showToast("power", pluggedNow ? "charger connected" : "running on battery");
+                }
+                root.onAcPower = pluggedNow;
+                if (sawStat) root.charging = (nextStat === "charging");
+                root._sysInitDone = true;
             }
         }
     }
@@ -826,26 +840,28 @@ Item {
                             font.family: Theme.fontMono
                             font.pixelSize: 10
                         }
-                        // Crisp Metro battery bar glyph
+                        // Crisp Metro battery bar glyph (hidden cleanly on desktops with no battery)
                         Row {
+                            visible: root.hasBattery
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 0
                             Rectangle {
                                 width: 22; height: 11
                                 color: "transparent"
                                 border.width: 1
-                                border.color: (root.batteryPct <= 20 && !root.charging) ? Theme.cCrimson : "#ffffff"
+                                border.color: (root.batteryPct <= 20 && !root.onAcPower) ? Theme.cCrimson : "#ffffff"
                                 Rectangle {
                                     x: 2; y: 2
                                     height: 7
                                     width: Math.max(1, Math.round(18 * (root.batteryPct / 100)))
-                                    color: (root.batteryPct <= 20 && !root.charging) ? Theme.cCrimson : (root.charging ? Theme.accent : "#ffffff")
+                                    color: (root.batteryPct <= 20 && !root.onAcPower) ? Theme.cCrimson : (root.onAcPower ? Theme.accent : "#ffffff")
                                 }
                             }
-                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 2; height: 5; color: (root.batteryPct <= 20 && !root.charging) ? Theme.cCrimson : "#ffffff" }
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 2; height: 5; color: (root.batteryPct <= 20 && !root.onAcPower) ? Theme.cCrimson : "#ffffff" }
                         }
                         Text {
-                            text: (root.charging ? "+" : "") + root.batteryPct + "%"
+                            visible: root.hasBattery
+                            text: (root.onAcPower ? "+" : "") + root.batteryPct + "%"
                             color: root.activePanel === "quick" ? "#ffffff" : "#cccccc"
                             font.family: Theme.fontMono
                             font.pixelSize: 10
@@ -1384,7 +1400,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
-                        text: "battery " + root.batteryPct + "% · " + (root.charging ? "charging" : "on battery")
+                        text: root.hasBattery ? ("battery " + root.batteryPct + "% · " + (root.charging ? "charging" : (root.onAcPower ? "plugged in" : "on battery"))) : "ac power"
                         color: "#888888"
                         font.family: Theme.fontMono
                         font.pixelSize: 10
