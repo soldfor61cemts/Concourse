@@ -35,9 +35,12 @@ if command -v kwriteconfig6 >/dev/null 2>&1; then
   # 3 virtual desktops (Planes 01/02/03)
   kwriteconfig6 --file kwinrc --group Desktops --key Number 3
   kwriteconfig6 --file kwinrc --group Desktops --key Rows 1
-  # Disable KWin screen-edge overview so Concourse Panorama owns multitasking
+  # Disable KWin screen-edge overview & built-in overlay effects so Concourse Panorama owns multitasking
   kwriteconfig6 --file kwinrc --group ElectricBorders --key TopLeft "None"
   kwriteconfig6 --file kwinrc --group ElectricBorders --key Top "None"
+  kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled "false"
+  kwriteconfig6 --file kwinrc --group Plugins --key windowviewEnabled "false"
+  kwriteconfig6 --file kwinrc --group Plugins --key tileseditorEnabled "false"
   # Always draw our Metro title bar even on maximized SSD windows
   kwriteconfig6 --file kwinrc --group Windows --key BorderlessMaximizedWindows "false"
   # Enable Concourse bridge script
