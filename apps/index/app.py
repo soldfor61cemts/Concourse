@@ -112,6 +112,22 @@ def entry_glyph(path: Path) -> str:
     return "▭"
 
 
+def validate_rename_target(src: Path, new_name: str) -> tuple[Path | None, str]:
+    """Validate a rename destination without risking overwrites or path traversal."""
+    if not new_name:
+        return None, "rename failed: name cannot be empty"
+    if new_name in (".", ".."):
+        return None, "rename failed: '.' and '..' are not valid names"
+    if "/" in new_name or "\x00" in new_name:
+        return None, "rename failed: name cannot contain '/' or null bytes"
+    dest = src.parent / new_name
+    if dest == src:
+        return None, ""
+    if dest.exists() or dest.is_symlink():
+        return None, f"rename refused: '{new_name}' already exists"
+    return dest, ""
+
+
 def unique_dest(dest: Path) -> Path:
     if not dest.exists():
         return dest
@@ -1046,15 +1062,21 @@ class IndexWindow(QMainWindow):
         dlg = RenameDialog(src.name, self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             new_name = dlg.name_inp.text().strip()
-            if new_name and new_name != src.name:
-                dest = src.parent / new_name
-                try:
-                    src.rename(dest)
-                    sound.play("snap")
-                    self.load_dir(self.current_path, push_history=False)
-                    self._select(dest)
-                except Exception as exc:
-                    self.ins_meta.setText(f"rename failed: {exc}")
+            dest, err = validate_rename_target(src, new_name)
+            if err:
+                sound.play("error")
+                self.ins_meta.setText(err)
+                return
+            if dest is None:
+                return
+            try:
+                src.rename(dest)
+                sound.play("snap")
+                self.load_dir(self.current_path, push_history=False)
+                self._select(dest)
+            except Exception as exc:
+                sound.play("error")
+                self.ins_meta.setText(f"rename failed: {exc}")
 
     def _trash_selected(self) -> None:
         if not self.selected or not self.selected.exists():
