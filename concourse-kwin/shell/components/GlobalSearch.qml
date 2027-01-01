@@ -430,9 +430,9 @@ PanelWindow {
             anchors.fill: parent
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Theme.isDark ? "#f5000000" : "#f5f4f4f4" }
-                GradientStop { position: 0.45; color: Theme.isDark ? "#e0000000" : "#e0f4f4f4" }
-                GradientStop { position: 1.0; color: Theme.isDark ? "#9e000000" : "#9ef4f4f4" }
+                GradientStop { position: 0.0; color: Theme.isDark ? (Theme.isPrism ? "#f50b101b" : "#f5000000") : "#f5f4f4f4" }
+                GradientStop { position: 0.45; color: Theme.isDark ? (Theme.isPrism ? "#e00b101b" : "#e0000000") : "#e0f4f4f4" }
+                GradientStop { position: 1.0; color: Theme.isDark ? (Theme.isPrism ? "#a20b101b" : "#9e000000") : "#9ef4f4f4" }
             }
             MouseArea { anchors.fill: parent; onClicked: root.dismissed() }
         }

@@ -179,7 +179,6 @@ class ControlWindow(QMainWindow):
             description="Full system, audio, network, power, display, Bluetooth, and appearance settings for Concourse.",
         )
         self.header.add_menu_item("toggle glass mode", lambda: (setattr(theme, "glass_mode", not theme.glass_mode), theme.save()), checked_getter=lambda: theme.glass_mode)
-        self.header.add_menu_item("toggle prism deck", lambda: (setattr(theme, "deck_style", "minimal" if theme.deck_style == "prism" else "prism"), theme.save()), checked_getter=lambda: theme.deck_style == "prism")
         self.header.add_menu_item("toggle dark / light", lambda: (setattr(theme, "theme_mode", "light" if theme.is_dark else "dark"), theme.save()))
         self.header.add_menu_separator()
         self.header.add_menu_item("reload settings", theme.load)
@@ -318,15 +317,6 @@ class ControlWindow(QMainWindow):
         tr.addStretch(1)
         dl.addLayout(tr)
 
-        dl.addWidget(self._cap("DECK STYLE"))
-        dsr = QHBoxLayout()
-        for style_id, style_lbl in (("minimal", "minimal (dark flat)"), ("prism", "prism (glossy color)")):
-            sb = MetroButton(style_lbl, primary=(theme.deck_style == style_id))
-            sb.clicked.connect(lambda _=False, s=style_id: (setattr(theme, "deck_style", s), theme.save()))
-            dsr.addWidget(sb)
-        dsr.addStretch(1)
-        dl.addLayout(dsr)
-
         dl.addWidget(self._cap("ACCENT COLOR"))
         ag = QGridLayout()
         ag.setSpacing(8)
@@ -347,6 +337,14 @@ class ControlWindow(QMainWindow):
             tog.toggled.connect(lambda val, a=attr: (setattr(theme, a, val), theme.save()))
             row.addWidget(tog)
             dl.addLayout(row)
+
+        prism_row = QHBoxLayout()
+        prism_row.addWidget(QLabel("prism theme (glossy color across system)"))
+        prism_row.addStretch(1)
+        prism_tog = MetroToggle(theme.deck_style == "prism")
+        prism_tog.toggled.connect(lambda val: (setattr(theme, "deck_style", "prism" if val else "minimal"), theme.save()))
+        prism_row.addWidget(prism_tog)
+        dl.addLayout(prism_row)
 
         dl.addWidget(self._cap("APP LAUNCH SPLASH DURATION"))
         sp_row = QHBoxLayout()

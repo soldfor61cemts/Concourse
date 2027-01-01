@@ -1173,7 +1173,7 @@ Item {
             anchors.bottomMargin: 4
             width: 176
             implicitHeight: ctxCol.implicitHeight + 12
-            color: "#111111"
+            color: Theme.bgElev
             border.width: 1
             border.color: "#444444"
             z: 60
@@ -1301,7 +1301,7 @@ Item {
             anchors.bottom: parent.bottom
             width: Math.min(420, parent.width)
             height: Math.min(540, parent.height - 24)
-            color: "#111111"
+            color: Theme.bgElev
             border.width: 1
             border.color: "#333333"
             opacity: root.activePanel === "tasks" ? 1.0 : 0.0
@@ -1539,7 +1539,7 @@ Item {
             anchors.bottom: parent.bottom
             width: Math.min(360, parent.width)
             implicitHeight: quickCol.implicitHeight + 32
-            color: "#111111"
+            color: Theme.bgElev
             border.width: 1
             border.color: "#333333"
             opacity: root.activePanel === "quick" ? 1.0 : 0.0
@@ -1842,7 +1842,7 @@ Item {
             anchors.bottom: parent.bottom
             width: Math.min(340, parent.width)
             height: Math.min(540, parent.height - 24)
-            color: "#111111"
+            color: Theme.bgElev
             border.width: 1
             border.color: "#333333"
             opacity: root.activePanel === "center" ? 1.0 : 0.0
@@ -1940,7 +1940,7 @@ Item {
                                 readonly property bool isKbFocused: root.activePanel === "center" && root.centerKbIdx === index
                                 width: ntfCol.width
                                 height: nContent.implicitHeight + 20
-                                color: "#1a1a1a"
+                                color: Theme.tileNeutral
                                 border.width: isKbFocused ? 2 : 0
                                 border.color: "#ffffff"
                                 Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: Theme.accent }

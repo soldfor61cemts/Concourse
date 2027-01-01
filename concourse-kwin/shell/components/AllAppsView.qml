@@ -317,8 +317,17 @@ PanelWindow {
     Rectangle {
         id: bgRect
         anchors.fill: parent
-        color: Theme.isDark ? "#000000" : Theme.bg
+        color: Theme.bg
         opacity: 0.0
+    }
+    Row {
+        visible: Theme.isPrism && bgRect.opacity > 0.05
+        anchors.fill: parent
+        spacing: Math.max(120, Math.round(parent.width / 8))
+        Repeater {
+            model: 9
+            Rectangle { width: 1; height: parent.height; color: "#12ffffff" }
+        }
     }
 
     FocusScope {
@@ -531,9 +540,9 @@ PanelWindow {
                                     readonly property string iconSrc: win.resolveIcon(modelData)
                                     width: (parent.width - 24) / 5
                                     height: 118
-                                    color: running ? Theme.accent : (Theme.isDark ? "#181818" : Theme.bgElev)
+                                    color: running ? Theme.accent : (Theme.isPrism ? "#1c2a44" : (Theme.isDark ? "#181818" : Theme.bgElev))
                                     border.width: isKb ? 2 : 1
-                                    border.color: isKb ? "#ffffff" : (running ? Theme.accent : (Theme.isDark ? "#262626" : Theme.border))
+                                    border.color: isKb ? "#ffffff" : (running ? Theme.accent : (Theme.isPrism ? "#42ffffff" : (Theme.isDark ? "#262626" : Theme.border)))
 
                                     ColumnLayout {
                                         anchors.fill: parent
@@ -648,9 +657,9 @@ PanelWindow {
                                         readonly property string iconSrc: win.resolveIcon(modelData)
                                         width: (parent.width - 6 * (parent.cols - 1)) / parent.cols
                                         height: 50
-                                        color: (rowMa.containsMouse || isKb) ? "#242424" : (Theme.isDark ? "#141414" : Theme.bgElev)
+                                        color: (rowMa.containsMouse || isKb) ? Theme.bgHover : (Theme.isPrism ? "#151f33" : (Theme.isDark ? "#141414" : Theme.bgElev))
                                         border.width: isKb ? 2 : 1
-                                        border.color: isKb ? "#ffffff" : (running ? Theme.accent : (Theme.isDark ? "#222222" : Theme.border))
+                                        border.color: isKb ? "#ffffff" : (running ? Theme.accent : (Theme.isPrism ? "#2c3f63" : (Theme.isDark ? "#222222" : Theme.border)))
 
                                         Rectangle {
                                             visible: running

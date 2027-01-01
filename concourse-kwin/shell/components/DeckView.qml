@@ -1484,11 +1484,24 @@ PanelWindow {
                                 readonly property real baseW: gridHost.colW
                                 width: Math.min(gridHost.width, baseW * spanMult + (spanMult > 1 ? deckWin.gap : 0))
                                 height: gridHost.pinRowH
-                                color: deckWin.tileBg
+                                color: deckWin.isPrism ? (modelData.color || Theme.accent) : deckWin.tileBg
+                                clip: true
                                 border.width: (isKb || deckWin.widgetEditMode) ? 2 : 1
                                 border.color: isKb ? "#ffffff" : (deckWin.widgetEditMode ? Theme.accent : deckWin.tileBorder)
 
+                                Canvas {
+                                    visible: deckWin.isPrism
+                                    anchors.fill: parent
+                                    onPaint: {
+                                        const ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        ctx.fillStyle = "rgba(255,255,255,0.14)";
+                                        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                                    }
+                                }
+
                                 Rectangle {
+                                    visible: !deckWin.isPrism
                                     anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
                                     height: 3
                                     color: modelData.color || Theme.accent
@@ -1625,9 +1638,13 @@ PanelWindow {
                             x: 0; y: 0
                             width: extraWidgetsHost.colW * 2 + deckWin.gap
                             height: extraWidgetsHost.rH
-                            color: deckWin.tileBg
+                            color: deckWin.isPrism ? "#2c3e50" : deckWin.tileBg
+                            gradient: deckWin.isPrism ? prismClipGrad : null
+                            Gradient { id: prismClipGrad; GradientStop { position: 0.0; color: "#3b5169" } GradientStop { position: 1.0; color: "#1d2936" } }
+                            clip: true
                             border.width: 1; border.color: deckWin.tileBorder
-                            Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: Theme.cSteel; opacity: deckWin.clipboardEntries.length > 0 ? 1.0 : 0.4 }
+                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.10)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: !deckWin.isPrism; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: Theme.cSteel; opacity: deckWin.clipboardEntries.length > 0 ? 1.0 : 0.4 }
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -1680,9 +1697,13 @@ PanelWindow {
                             x: (extraWidgetsHost.colW + deckWin.gap) * 2; y: 0
                             width: extraWidgetsHost.colW * 2 + deckWin.gap
                             height: extraWidgetsHost.rH
-                            color: deckWin.tileBg
+                            color: deckWin.isPrism ? "#8c4a00" : deckWin.tileBg
+                            gradient: deckWin.isPrism ? prismNotifGrad : null
+                            Gradient { id: prismNotifGrad; GradientStop { position: 0.0; color: "#b56500" } GradientStop { position: 1.0; color: "#5e3000" } }
+                            clip: true
                             border.width: 1; border.color: deckWin.tileBorder
-                            Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: (deckWin.notifications && deckWin.notifications.length > 0) ? Theme.cAmber : "#333333" }
+                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.10)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: !deckWin.isPrism; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: (deckWin.notifications && deckWin.notifications.length > 0) ? Theme.cAmber : "#333333" }
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -1726,8 +1747,13 @@ PanelWindow {
                         Rectangle {
                             x: 0; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
-                            color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
-                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.netTitle === "offline" ? "#333333" : Theme.cCyan }
+                            color: deckWin.isPrism ? "#0277bd" : deckWin.tileBg
+                            gradient: deckWin.isPrism ? prismNetGrad : null
+                            Gradient { id: prismNetGrad; GradientStop { position: 0.0; color: "#0288d1" } GradientStop { position: 1.0; color: "#014c78" } }
+                            clip: true
+                            border.width: 1; border.color: deckWin.tileBorder
+                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.netTitle === "offline" ? "#333333" : Theme.cCyan }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
                                 Text { text: "network"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
@@ -1742,8 +1768,13 @@ PanelWindow {
                         Rectangle {
                             x: extraWidgetsHost.colW + deckWin.gap; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
-                            color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
-                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.btTitle === "off" ? "#333333" : Theme.cCobalt }
+                            color: deckWin.isPrism ? "#283593" : deckWin.tileBg
+                            gradient: deckWin.isPrism ? prismBtGrad : null
+                            Gradient { id: prismBtGrad; GradientStop { position: 0.0; color: "#3949ab" } GradientStop { position: 1.0; color: "#1a237e" } }
+                            clip: true
+                            border.width: 1; border.color: deckWin.tileBorder
+                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.btTitle === "off" ? "#333333" : Theme.cCobalt }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
                                 Text { text: "bluetooth"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
@@ -1758,8 +1789,13 @@ PanelWindow {
                         Rectangle {
                             x: (extraWidgetsHost.colW + deckWin.gap) * 2; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
-                            color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
-                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.storagePct >= 90 ? Theme.cCrimson : Theme.cEmerald }
+                            color: deckWin.isPrism ? "#2e7d32" : deckWin.tileBg
+                            gradient: deckWin.isPrism ? prismStorGrad : null
+                            Gradient { id: prismStorGrad; GradientStop { position: 0.0; color: "#388e3c" } GradientStop { position: 1.0; color: "#1b5e20" } }
+                            clip: true
+                            border.width: 1; border.color: deckWin.tileBorder
+                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.storagePct >= 90 ? Theme.cCrimson : Theme.cEmerald }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
                                 Text { text: "storage"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
@@ -1778,8 +1814,13 @@ PanelWindow {
                         Rectangle {
                             x: (extraWidgetsHost.colW + deckWin.gap) * 3; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
-                            color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
-                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.cTeal }
+                            color: deckWin.isPrism ? "#00695c" : deckWin.tileBg
+                            gradient: deckWin.isPrism ? prismUpGrad : null
+                            Gradient { id: prismUpGrad; GradientStop { position: 0.0; color: "#00897b" } GradientStop { position: 1.0; color: "#004d40" } }
+                            clip: true
+                            border.width: 1; border.color: deckWin.tileBorder
+                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.cTeal }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
                                 Text { text: "uptime"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }

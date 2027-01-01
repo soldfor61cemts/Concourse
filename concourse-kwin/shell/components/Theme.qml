@@ -61,20 +61,20 @@ QtObject {
         return accent;
     }
 
-    // Surface palette (authentic WP/Zune pure black or crisp light)
+    // Surface palette (authentic WP/Zune pure black, midnight-navy Prism, or crisp light)
     readonly property bool isDark: themeMode === "dark"
-    readonly property color bg: isDark ? "#000000" : "#f4f4f4"
-    readonly property color bgElev: isDark ? "#111111" : "#ffffff"
-    readonly property color bgHover: isDark ? "#222222" : "#dcdcdc"
-    readonly property color barBg: isDark ? "#e6000000" : "#e6f4f4f4"
+    readonly property color bg: isDark ? (isPrism ? "#0b101b" : "#000000") : (isPrism ? "#eef2f8" : "#f4f4f4")
+    readonly property color bgElev: isDark ? (isPrism ? "#131b2b" : "#111111") : "#ffffff"
+    readonly property color bgHover: isDark ? (isPrism ? "#1d2940" : "#222222") : (isPrism ? "#d8e1f0" : "#dcdcdc")
+    readonly property color barBg: isDark ? (isPrism ? "#e60b101b" : "#e6000000") : "#e6f4f4f4"
     readonly property color fg: isDark ? "#ffffff" : "#111111"
-    readonly property color fgMuted: isDark ? "#9a9a9a" : "#555555"
-    readonly property color fgDim: isDark ? "#888888" : "#666666"
-    readonly property color border: isDark ? "#2a2a2a" : "#d0d0d0"
-    readonly property color borderStrong: isDark ? "#444444" : "#a8a8a8"
+    readonly property color fgMuted: isDark ? (isPrism ? "#b4c2d8" : "#9a9a9a") : "#555555"
+    readonly property color fgDim: isDark ? (isPrism ? "#8e9eb8" : "#888888") : "#666666"
+    readonly property color border: isDark ? (isPrism ? "#26344d" : "#2a2a2a") : (isPrism ? "#c3cfe3" : "#d0d0d0")
+    readonly property color borderStrong: isDark ? (isPrism ? "#3d5278" : "#444444") : (isPrism ? "#8fa3c4" : "#a8a8a8")
     readonly property color watermark: isDark ? "#0dffffff" : "#0b000000"
-    readonly property color tileNeutral: isDark ? "#1b1b1b" : "#e2e2e2"
-    readonly property color tileOutline: isDark ? "#33ffffff" : "#26000000"
+    readonly property color tileNeutral: isDark ? (isPrism ? "#172133" : "#1b1b1b") : (isPrism ? "#e1e8f2" : "#e2e2e2")
+    readonly property color tileOutline: isDark ? (isPrism ? "#55ffffff" : "#33ffffff") : "#26000000"
 
     // Fixed semantic tile colors
     readonly property color cCyan: "#0089c7"
