@@ -463,56 +463,42 @@ ShellRoot {
             }
         }
     }
-    // Idle screen-lock & auto-suspend timers driven by KWin ScreenSaver.GetSessionIdleTime()
+    // Native Wayland IdleMonitor (ext-idle-notify-v1) — zero polling, respects video inhibitors!
     property string lockTimeoutStr: "15m"
     property string sleepTimeoutStr: "30m"
-    property bool _idleLocked: false
-    property bool _idleSuspended: false
 
-    function _parseTimeoutMs(s) {
+    function _parseTimeoutSec(s) {
         const t = String(s || "").trim().toLowerCase();
         if (!t || t === "never" || t === "off" || t === "0") return 0;
         const m = t.match(/^(\d+)\s*(m|min|s|h)?$/);
         if (!m) return 0;
         const n = parseInt(m[1], 10);
         const unit = m[2] || "m";
-        if (unit === "s") return n * 1000;
-        if (unit === "h") return n * 3600000;
-        return n * 60000;
+        if (unit === "s") return n;
+        if (unit === "h") return n * 3600;
+        return n * 60;
     }
 
-    Process {
-        id: idlePollProc
-        command: ["qdbus-qt6", "org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver.GetSessionIdleTime"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: (chunk) => {
-                const idleMs = parseInt(String(chunk || "").trim(), 10);
-                if (isNaN(idleMs)) return;
-                const lockMs = shellRoot._parseTimeoutMs(shellRoot.lockTimeoutStr);
-                const sleepMs = shellRoot._parseTimeoutMs(shellRoot.sleepTimeoutStr);
-                if (idleMs < 10000) {
-                    shellRoot._idleLocked = false;
-                    shellRoot._idleSuspended = false;
-                    return;
-                }
-                if (lockMs > 0 && idleMs >= lockMs && !shellRoot._idleLocked) {
-                    shellRoot._idleLocked = true;
-                    shellRoot.lockSession();
-                }
-                if (sleepMs > 0 && idleMs >= sleepMs && !shellRoot._idleSuspended) {
-                    shellRoot._idleSuspended = true;
-                    Quickshell.execDetached(["sh", "-c", "loginctl lock-session >/dev/null 2>&1 || true; systemctl suspend"]);
-                }
-            }
+    IdleMonitor {
+        id: lockIdleMonitor
+        timeout: Math.max(10, shellRoot._parseTimeoutSec(shellRoot.lockTimeoutStr))
+        enabled: shellRoot._parseTimeoutSec(shellRoot.lockTimeoutStr) > 0
+        respectInhibitors: true
+        onIsIdleChanged: {
+            if (isIdle) shellRoot.lockSession();
         }
     }
 
-    Timer {
-        interval: 30000
-        running: true
-        repeat: true
-        onTriggered: { if (!idlePollProc.running) idlePollProc.running = true; }
+    IdleMonitor {
+        id: sleepIdleMonitor
+        timeout: Math.max(10, shellRoot._parseTimeoutSec(shellRoot.sleepTimeoutStr))
+        enabled: shellRoot._parseTimeoutSec(shellRoot.sleepTimeoutStr) > 0
+        respectInhibitors: true
+        onIsIdleChanged: {
+            if (isIdle) {
+                Quickshell.execDetached(["sh", "-c", "loginctl lock-session >/dev/null 2>&1 || true; systemctl suspend"]);
+            }
+        }
     }
 
     Timer {
