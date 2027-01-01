@@ -19,10 +19,13 @@ PanelWindow {
     id: root
 
     property bool open: false
+    property bool exitUpToDeck: false
+    property string initialQuery: ""
     property var compositor: null
     property var allDesktopApps: []
     property var indexedFiles: []
     property var usageHistory: ({})
+    property var clipboardItems: []
     property int selectedIndex: 0
     readonly property string historyFile: (Quickshell.env("HOME") || "") + "/.config/concourse/search-history.json"
 
@@ -44,12 +47,29 @@ PanelWindow {
 
     onOpenChanged: {
         if (open) {
-            searchInput.text = "";
+            exitUpToDeck = false;
+            searchInput.text = initialQuery || "";
+            initialQuery = "";
             selectedIndex = 0;
             _emptyScrollCount = 0;
             focusTimer.restart();
             if (indexedFiles.length === 0) fileIndexProc.running = true;
             if (!historyLoadProc.running) historyLoadProc.running = true;
+            if (!clipLoadProc.running) clipLoadProc.running = true;
+        }
+    }
+
+    Process {
+        id: clipLoadProc
+        command: ["sh", "-c", "cat \"$HOME/.config/concourse/clipboard-history.json\" 2>/dev/null || echo '[]'"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const arr = JSON.parse(chunk);
+                    if (Array.isArray(arr)) root.clipboardItems = arr.map(String);
+                } catch (e) {}
+            }
         }
     }
 
@@ -176,6 +196,7 @@ PanelWindow {
 
     // Quick shell commands (triggered via "> ..." or matching keyword)
     readonly property var quickCommands: [
+        { id: "clip",       name: "> clip",       sub: "clipboard history",         action: "clip" },
         { id: "deck",       name: "> deck",       sub: "open start deck",           action: "deck" },
         { id: "panorama",   name: "> panorama",   sub: "multitasking & splits",     action: "panorama" },
         { id: "screenshot", name: "> screenshot", sub: "capture full screen",       action: "screenshot" },
@@ -203,6 +224,20 @@ PanelWindow {
 
         if (ql.indexOf(">") === 0) {
             const cq = ql.slice(1).trim();
+            if (cq.indexOf("clip") === 0) {
+                const filter = cq.slice(4).trim();
+                for (let ci = 0; ci < clipboardItems.length && out.length < 10; ci++) {
+                    const txt = clipboardItems[ci];
+                    if (!filter || txt.toLowerCase().indexOf(filter) !== -1) {
+                        const preview = txt.replace(/\s+/g, " ").slice(0, 56);
+                        out.push({ kind: "clip", name: preview, sub: "enter to copy", value: txt });
+                    }
+                }
+                if (out.length === 0) {
+                    out.push({ kind: "calc", name: "clipboard history empty", sub: "copy text to record", value: "" });
+                }
+                return out;
+            }
             for (let c = 0; c < quickCommands.length; c++) {
                 const cmd = quickCommands[c];
                 if (!cq || cmd.name.indexOf(cq) !== -1 || cmd.sub.indexOf(cq) !== -1) {
@@ -318,11 +353,18 @@ PanelWindow {
 
     function runItem(item) {
         if (!item) return;
-        if (item.kind === "calc") {
-            SoundEngine.play("snap");
-            Quickshell.execDetached(["wl-copy", item.value]);
+        if (item.kind === "calc" || item.kind === "clip") {
+            if (item.value) {
+                SoundEngine.play("snap");
+                Quickshell.execDetached(["wl-copy", item.value]);
+            }
         } else if (item.kind === "cmd") {
             SoundEngine.play("press");
+            if (item.action === "clip") {
+                searchInput.text = "> clip ";
+                selectedIndex = 0;
+                return;
+            }
             const shellDir = Quickshell.env("CONCOURSE_SHELL") || "";
             if (item.action === "deck") Quickshell.execDetached(["quickshell", "-p", shellDir, "ipc", "call", "metro", "toggleDeck"]);
             else if (item.action === "panorama") Quickshell.execDetached(["quickshell", "-p", shellDir, "ipc", "call", "metro", "toggleTasks"]);
@@ -357,8 +399,12 @@ PanelWindow {
         id: fadeWrap
         anchors.fill: parent
         opacity: root.open ? 1.0 : 0.0
-        scale: root.open ? 1.0 : 0.985
-        Behavior on opacity { NumberAnimation { duration: 190; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
+        scale: root.open ? 1.0 : (root.exitUpToDeck ? 1.0 : 0.985)
+        transform: Translate {
+            y: root.open ? 0 : (root.exitUpToDeck ? -160 : -18)
+            Behavior on y { NumberAnimation { duration: 240; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
+        }
+        Behavior on opacity { NumberAnimation { duration: 200; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: 220; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
 
         // Uniform translucent wash so the live app (or Deck!) shows straight through behind it!
@@ -385,6 +431,7 @@ PanelWindow {
                     root._lastEmptyScrollMs = now;
                     if (root._emptyScrollCount >= 2) {
                         root._emptyScrollCount = 0;
+                        root.exitUpToDeck = true;
                         SoundEngine.play("plane");
                         root.openDeck();
                         wheel.accepted = true;

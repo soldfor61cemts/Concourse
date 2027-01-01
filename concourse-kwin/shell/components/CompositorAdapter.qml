@@ -91,6 +91,18 @@ Item {
         refreshTimer.restart();
     }
 
+    function minimizeAll() {
+        SoundEngine.play("toggle");
+        _callBridge("MinimizeAll", []);
+        refreshTimer.restart();
+    }
+
+    function restoreMinimized() {
+        SoundEngine.play("toggle");
+        _callBridge("RestoreMinimized", []);
+        refreshTimer.restart();
+    }
+
     function closeWindow(winId) {
         const wid = String(winId);
         SoundEngine.play("toggle");

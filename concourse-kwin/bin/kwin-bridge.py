@@ -35,6 +35,8 @@ class KWinBridge(dbus.service.Object):
         self.bus = bus
         self._lock = threading.Lock()
         self._seq = 0
+        self._desk_minimized_ids: list[str] = []
+        self._desk_last_active_id: str = ""
         self._state: dict = {
             "activeWorkspace": 1,
             "desktopCount": 3,
@@ -219,6 +221,56 @@ class KWinBridge(dbus.service.Object):
         """
         return self._run_kwin_js(code)
 
+    @dbus.service.method("org.concourse.KWinBridge", in_signature="", out_signature="b")
+    def MinimizeAll(self) -> bool:
+        """Remember all currently visible managed windows and minimize them to show Desktop."""
+        wins = self._state.get("windows", []) if isinstance(self._state, dict) else []
+        vis = [str(w["id"]) for w in wins if not w.get("minimized")]
+        if vis:
+            self._desk_minimized_ids = vis
+            self._desk_last_active_id = str(self._state.get("activeId", ""))
+        code = """
+        (function() {
+            var wins = workspace.windowList ? workspace.windowList() : [];
+            for (var i = 0; i < wins.length; i++) {
+                var w = wins[i];
+                if (!w || !w.normalWindow) continue;
+                var rc = (w.resourceClass || "").toString().toLowerCase();
+                if (rc === "quickshell" || rc === "plasmashell" || rc === "kwin_wayland") continue;
+                if (!w.minimized) w.minimized = true;
+            }
+        })();
+        """
+        return self._run_kwin_js(code)
+
+    @dbus.service.method("org.concourse.KWinBridge", in_signature="", out_signature="b")
+    def RestoreMinimized(self) -> bool:
+        """Restore the windows minimized by the previous Win+D MinimizeAll call."""
+        ids = list(self._desk_minimized_ids)
+        last_id = self._desk_last_active_id
+        self._desk_minimized_ids = []
+        self._desk_last_active_id = ""
+        if not ids:
+            return False
+        code = f"""
+        (function() {{
+            var targetIds = {json.dumps(ids)};
+            var lastId = {_js_str(last_id)};
+            var wins = workspace.windowList ? workspace.windowList() : [];
+            var foc = null;
+            for (var i = 0; i < wins.length; i++) {{
+                var w = wins[i];
+                var wid = String(w.internalId);
+                if (targetIds.indexOf(wid) !== -1) {{
+                    w.minimized = false;
+                    if (wid === lastId) foc = w;
+                }}
+            }}
+            if (foc) workspace.activeWindow = foc;
+        }})();
+        """
+        return self._run_kwin_js(code)
+
     @dbus.service.method("org.concourse.KWinBridge", in_signature="s", out_signature="b")
     def CloseWindow(self, win_id: str) -> bool:
         code = f"""
@@ -290,7 +342,7 @@ class KWinBridge(dbus.service.Object):
                 )
                 return True
             allowed = {
-                "toggleDeck", "toggleDesktop", "toggleSearch", "superTap",
+                "toggleDeck", "toggleDesktop", "toggleSearch", "superTap", "openClipboard",
                 "toggleTasks", "quickAltTab", "releaseAltTab",
                 "toggleAppMenu", "toggleTaskbar", "toggleQuickSettings", "toggleActionCenter",
                 "volumeUp", "volumeDown", "volumeMute",

@@ -57,7 +57,11 @@ python3 "$SCRIPT_DIR/bin/apply-shortcuts.py" >/tmp/concourse-shortcuts.log 2>&1 
 python3 "$SCRIPT_DIR/bin/mod-tap-daemon.py" >/tmp/concourse-modtap.log 2>&1 &
 TAP_PID=\$!
 
-trap 'kill "\$BRIDGE_PID" "\$TAP_PID" 2>/dev/null || true; rm -f "$SESSION_INIT" "\$LOGOUT_FLAG"' EXIT
+# Wayland clipboard history daemon (for Search > clip / Meta+V)
+python3 "$SCRIPT_DIR/bin/clipboard-daemon.py" >/tmp/concourse-clipboard.log 2>&1 &
+CLIP_PID=\$!
+
+trap 'kill "\$BRIDGE_PID" "\$TAP_PID" "\$CLIP_PID" 2>/dev/null || true; rm -f "$SESSION_INIT" "\$LOGOUT_FLAG"' EXIT
 
 # Supervisor loop: reloading/restarting quickshell restarts cleanly instead of ending the session!
 while [ ! -f "\$LOGOUT_FLAG" ]; do

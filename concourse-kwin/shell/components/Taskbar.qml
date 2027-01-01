@@ -47,6 +47,7 @@ Item {
     property int batteryPct: 100
     property bool charging: false
     property var _preAirplane: ({ wifi: true, bt: true })
+    property var appAudioStreams: []
 
     // Pinned full app names (persisted in ~/.config/concourse/taskbar-pins.json)
     property var pinnedNames: ["tunnel", "index", "control"]
@@ -93,7 +94,7 @@ Item {
             activePanel = id;
             forceOpen = true;
             SoundEngine.play("tick");
-            if (id === "quick") refreshSystemState();
+            if (id === "quick") { refreshSystemState(); refreshAppStreams(); }
             if (id === "tasks") tasksFocusTimer.restart();
         }
     }
@@ -201,6 +202,60 @@ Item {
     // ── System state & hardware actions ───────────────────────────────────────
     function refreshSystemState() {
         if (!sysPollProc.running) sysPollProc.running = true;
+    }
+
+    function refreshAppStreams() {
+        if (!streamsProc.running) streamsProc.running = true;
+    }
+
+    function setStreamVolume(streamId, pct) {
+        const v = Math.max(0, Math.min(120, Math.round(pct)));
+        appAudioStreams = appAudioStreams.map(s => String(s.id) === String(streamId) ? Object.assign({}, s, { vol: v, muted: false }) : s);
+        Quickshell.execDetached(["pactl", "set-sink-input-mute", String(streamId), "0"]);
+        Quickshell.execDetached(["pactl", "set-sink-input-volume", String(streamId), v + "%"]);
+    }
+
+    function toggleStreamMute(streamId) {
+        SoundEngine.play("toggle");
+        appAudioStreams = appAudioStreams.map(s => String(s.id) === String(streamId) ? Object.assign({}, s, { muted: !s.muted }) : s);
+        Quickshell.execDetached(["pactl", "set-sink-input-mute", String(streamId), "toggle"]);
+    }
+
+    Process {
+        id: streamsProc
+        command: [
+            "python3", "-c",
+            "import json,re,subprocess\n" +
+            "try:\n" +
+            "    out=subprocess.check_output(['pactl','list','sink-inputs'],text=True,stderr=subprocess.DEVNULL,timeout=2)\n" +
+            "except Exception:\n" +
+            "    print('[]'); raise SystemExit\n" +
+            "res=[]; cur=None\n" +
+            "for ln in out.splitlines():\n" +
+            "    m=re.match(r'^Sink Input #(\\d+)',ln)\n" +
+            "    if m:\n" +
+            "        if cur: res.append(cur)\n" +
+            "        cur={'id':m.group(1),'app':'audio','vol':100,'muted':False}\n" +
+            "    elif cur is not None:\n" +
+            "        s=ln.strip()\n" +
+            "        if s.startswith('Mute:'): cur['muted']='yes' in s.lower()\n" +
+            "        elif s.startswith('Volume:'):\n" +
+            "            vm=re.search(r'(\\d+)%',s)\n" +
+            "            if vm: cur['vol']=int(vm.group(1))\n" +
+            "        elif 'application.name =' in s:\n" +
+            "            cur['app']=s.split('=',1)[1].strip().strip('\"').lower()\n" +
+            "if cur: res.append(cur)\n" +
+            "print(json.dumps(res))"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const arr = JSON.parse(chunk);
+                    if (Array.isArray(arr)) root.appAudioStreams = arr;
+                } catch (e) {}
+            }
+        }
     }
 
     function setVolume(pct) {
@@ -1215,6 +1270,69 @@ Item {
                         color: "#ffffff"
                         font.family: Theme.fontMono
                         font.pixelSize: 11
+                    }
+                }
+
+                // Per-App Audio Volume Mixer (PipeWire sink-inputs via pactl)
+                ColumnLayout {
+                    visible: root.appAudioStreams.length > 0
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#2b2b2b" }
+                    Text {
+                        text: "app mixer"
+                        color: "#888888"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                    }
+                    Repeater {
+                        model: root.appAudioStreams
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Text {
+                                Layout.preferredWidth: 74
+                                text: modelData.muted ? ("✕ " + modelData.app) : modelData.app
+                                color: modelData.muted ? Theme.cCrimson : "#dddddd"
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleStreamMute(modelData.id) }
+                            }
+                            Rectangle {
+                                id: sTrack
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 6
+                                color: "#2b2b2b"
+                                Rectangle {
+                                    height: parent.height
+                                    width: Math.round(parent.width * Math.min(1, modelData.vol / 100))
+                                    color: modelData.muted ? "#555555" : Theme.accent
+                                }
+                                Rectangle {
+                                    width: 8; height: 16
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: Math.max(0, Math.min(parent.width - width, Math.round(parent.width * Math.min(1, modelData.vol / 100)) - 4))
+                                    color: "#ffffff"
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.topMargin: -8
+                                    anchors.bottomMargin: -8
+                                    cursorShape: Qt.PointingHandCursor
+                                    onPressed: (ev) => root.setStreamVolume(modelData.id, (ev.x / sTrack.width) * 100)
+                                    onPositionChanged: (ev) => { if (pressed) root.setStreamVolume(modelData.id, (ev.x / sTrack.width) * 100); }
+                                }
+                            }
+                            Text {
+                                Layout.preferredWidth: 32
+                                horizontalAlignment: Text.AlignRight
+                                text: modelData.vol + "%"
+                                color: "#aaaaaa"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                            }
+                        }
                     }
                 }
 

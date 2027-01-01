@@ -21,6 +21,8 @@ ShellRoot {
     property bool userMenuOpen: false   // top-right user + notifications popover
     property bool userHover: false
     property bool searchOpen: false
+    property bool deckFromSearch: false
+    property bool deskMinimizedActive: false
     property bool appMenuOpen: false     // universal search overlay (click "welcome"!)
     property bool powerMenuOpen: false  // bottom-right "shutdown ↗" menu
     property int typedChars: 0          // typewriter animation length on avatar hover
@@ -507,25 +509,44 @@ ShellRoot {
     IpcHandler {
         target: "metro"
         function toggleDesktop(): void {
-            if (shellRoot.viewMode === "desktop" && !shellRoot.deckOpen && !shellRoot.appsOpen && !shellRoot.tasksOpen && !shellRoot.searchOpen) {
-                compositor.restoreLastFocus();
+            if (shellRoot.viewMode === "desktop" && shellRoot.deskMinimizedActive) {
+                shellRoot.deskMinimizedActive = false;
+                compositor.restoreMinimized();
             } else {
-                shellRoot.showDesktop();
+                shellRoot.deskMinimizedActive = true;
+                shellRoot.railOpen = false;
+                shellRoot.userMenuOpen = false;
+                shellRoot.searchOpen = false;
+                shellRoot.splitMode = false;
+                shellRoot.viewMode = "desktop";
+                compositor.minimizeAll();
             }
         }
         function toggleDeck(): void {
+            shellRoot.deckFromSearch = false;
             shellRoot.showDeck();
+        }
+        function openClipboard(): void {
+            SoundEngine.play("toggle");
+            shellRoot.railOpen = false;
+            shellRoot.userMenuOpen = false;
+            shellRoot.powerMenuOpen = false;
+            globalSearch.initialQuery = "> clip ";
+            shellRoot.searchOpen = true;
         }
         function superTap(): void {
             // Single-tap Super flow:
             //   Search closed -> open Search
-            //   Search open   -> close Search & open Deck (with bg -> tile flip!)
+            //   Search open   -> vertical infinite-scroll DOWN straight into Deck!
             //   Deck open     -> close Deck back to app/desktop
             if (shellRoot.searchOpen) {
+                shellRoot.deckFromSearch = true;
+                globalSearch.exitUpToDeck = true;
                 shellRoot.searchOpen = false;
                 SoundEngine.play("plane");
                 shellRoot.viewMode = "deck";
             } else if (shellRoot.deckOpen) {
+                shellRoot.deckFromSearch = false;
                 shellRoot.showDeck();
             } else {
                 SoundEngine.play("toggle");
@@ -980,13 +1001,14 @@ ShellRoot {
             anchors.fill: parent
             color: Theme.bg
             opacity: (shellRoot.deckOpen && !shellRoot.splashExpanded) ? 1.0 : 0.0
-            scale: shellRoot.deckOpen ? 1.0 : 0.975
+            scale: shellRoot.deckOpen ? 1.0 : 0.985
             transform: Translate {
-                x: shellRoot.deckOpen ? 0 : -44
-                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 240; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
+                // Distinct VERTICAL infinite-scroll canvas transition (top -> bottom / bottom -> top)!
+                y: shellRoot.deckOpen ? 0 : (shellRoot.deckFromSearch ? 180 : 64)
+                Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
             }
             Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 240; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
 
         // Atmospheric glass backdrop (accent-tinted vertical light ribbons, fast even on pixman)
         Rectangle {
@@ -1212,13 +1234,13 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 0; y: 1; z: 0 }
-                                angle: deckOverlay.revealStep >= 1 ? 0 : 72
+                                axis { x: 1; y: 0; z: 0 }
+                                angle: deckOverlay.revealStep >= 1 ? 0 : 28
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                x: deckOverlay.revealStep >= 1 ? 0 : -26
-                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
+                                y: deckOverlay.revealStep >= 1 ? 0 : 56
+                                Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
                         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
@@ -1289,13 +1311,13 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 0; y: 1; z: 0 }
-                                angle: deckOverlay.revealStep >= 2 ? 0 : 72
+                                axis { x: 1; y: 0; z: 0 }
+                                angle: deckOverlay.revealStep >= 2 ? 0 : 28
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                x: deckOverlay.revealStep >= 2 ? 0 : -26
-                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
+                                y: deckOverlay.revealStep >= 2 ? 0 : 56
+                                Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
                         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
@@ -1377,13 +1399,13 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 0; y: 1; z: 0 }
-                                angle: deckOverlay.revealStep >= 3 ? 0 : 72
+                                axis { x: 1; y: 0; z: 0 }
+                                angle: deckOverlay.revealStep >= 3 ? 0 : 28
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                x: deckOverlay.revealStep >= 3 ? 0 : -26
-                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
+                                y: deckOverlay.revealStep >= 3 ? 0 : 56
+                                Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
                         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
@@ -1441,13 +1463,13 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 0; y: 1; z: 0 }
-                                angle: deckOverlay.revealStep >= 4 ? 0 : 72
+                                axis { x: 1; y: 0; z: 0 }
+                                angle: deckOverlay.revealStep >= 4 ? 0 : 28
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                x: deckOverlay.revealStep >= 4 ? 0 : -26
-                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
+                                y: deckOverlay.revealStep >= 4 ? 0 : 56
+                                Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
                         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
@@ -1516,13 +1538,13 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 0; y: 1; z: 0 }
-                                angle: deckOverlay.revealStep >= 5 ? 0 : 72
+                                axis { x: 1; y: 0; z: 0 }
+                                angle: deckOverlay.revealStep >= 5 ? 0 : 28
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                x: deckOverlay.revealStep >= 5 ? 0 : -26
-                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
+                                y: deckOverlay.revealStep >= 5 ? 0 : 56
+                                Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
                         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
@@ -1582,13 +1604,13 @@ ShellRoot {
                         transform: [
                             Rotation {
                                 origin.x: 80; origin.y: 120
-                                axis { x: 0; y: 1; z: 0 }
-                                angle: deckOverlay.revealStep >= 6 ? 0 : 72
+                                axis { x: 1; y: 0; z: 0 }
+                                angle: deckOverlay.revealStep >= 6 ? 0 : 28
                                 Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo } }
                             },
                             Translate {
-                                x: deckOverlay.revealStep >= 6 ? 0 : -26
-                                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutCubic } }
+                                y: deckOverlay.revealStep >= 6 ? 0 : 56
+                                Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 300; easing.type: Easing.OutExpo } }
                             }
                         ]
                         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
@@ -2998,53 +3020,111 @@ ShellRoot {
             }
         }
 
-        // Top-left: Real ~/Desktop folder items (click opens, right-click pins to Deck!)
+        // Authentic Metro atmospheric backdrop (matches Deck editorial depth when no wallpaper!)
+        Rectangle {
+            visible: Theme.wallpaperPath.length === 0
+            anchors.fill: parent
+            color: Theme.isDark ? "#050b09" : "#eaf1ef"
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.accent
+                opacity: Theme.isDark ? 0.16 : 0.10
+            }
+            Rectangle {
+                x: parent.width * 0.18; y: 0; width: 180; height: parent.height
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#14ffffff" }
+                    GradientStop { position: 1.0; color: "#00000000" }
+                }
+            }
+            Rectangle {
+                x: parent.width * 0.62; y: 0; width: 220; height: parent.height
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#10ffffff" }
+                    GradientStop { position: 1.0; color: "#00000000" }
+                }
+            }
+        }
+
+        // Click empty Desktop canvas to exit hold-to-edit mode cleanly
+        MouseArea {
+            anchors.fill: parent
+            z: 2
+            onClicked: desktopOverlay.editMode = false
+        }
+
+        // Desktop edit mode (activated ONLY by press-and-hold 380ms on a tile!)
+        property bool editMode: false
+
+        // Editorial Metro header (top-left)
         Column {
-            x: 48; y: 40
-            spacing: 10
+            x: 52; y: 36
+            spacing: 4
             z: 10
+            RowLayout {
+                spacing: 18
+                Text {
+                    text: "desktop"
+                    color: Theme.fg
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 56
+                    font.weight: Font.ExtraLight
+                    font.letterSpacing: -2.0
+                }
+                Rectangle {
+                    visible: desktopOverlay.editMode
+                    width: 82; height: 28
+                    color: Theme.accent
+                    Text { anchors.centerIn: parent; text: "done"; color: "#ffffff"; font.family: Theme.fontMono; font.pixelSize: 10 }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { SoundEngine.play("toggle"); desktopOverlay.editMode = false; } }
+                }
+            }
             Text {
-                text: "desktop  ·  " + desktopOverlay.desktopItems.length + " items"
-                color: "#b8ffffff"
+                text: "home / desktop  ·  " + desktopOverlay.desktopItems.length + " items" + (desktopOverlay.editMode ? "  ·  drag tiles to move or resize" : "  ·  hold tile to edit")
+                color: desktopOverlay.editMode ? Theme.accent : Theme.fgMuted
                 font.family: Theme.fontMono
                 font.pixelSize: 10
             }
-            Grid {
-                columns: 2
-                columnSpacing: 10
-                rowSpacing: 10
-                Repeater {
-                    model: desktopOverlay.desktopItems.slice(0, 12)
-                    delegate: Rectangle {
-                        width: 196; height: 54
-                        color: diMa.containsMouse ? "#cc1b1b1b" : "#990b0f0d"
-                        border.width: 1
-                        border.color: diMa.containsMouse ? Theme.accent : "#38ffffff"
-                        Rectangle {
-                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                            width: 3
-                            color: modelData.isDir ? Theme.cAmber : (modelData.isDesktop ? Theme.accent : "#647687")
-                        }
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left; anchors.leftMargin: 14
-                            anchors.right: parent.right; anchors.rightMargin: 10
-                            spacing: 2
-                            Text { text: modelData.name; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Light; elide: Text.ElideRight; width: parent.width }
-                            Text { text: modelData.isDir ? "folder" : (modelData.isDesktop ? "shortcut" : "file"); color: "#99ffffff"; font.family: Theme.fontMono; font.pixelSize: 9 }
-                        }
-                        MouseArea {
-                            id: diMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: (ev) => {
-                                if (ev.button === Qt.RightButton) {
-                                    shellRoot.pinAppToDeck(modelData.name, modelData.rawName);
-                                } else {
-                                    desktopOverlay.openDesktopItem(modelData);
-                                }
+        }
+
+        // Clean Metro ~/Desktop folder items grid
+        Grid {
+            x: 52; y: 142
+            columns: 3
+            columnSpacing: 10
+            rowSpacing: 10
+            z: 10
+            Repeater {
+                model: desktopOverlay.desktopItems.slice(0, 12)
+                delegate: Rectangle {
+                    width: 210; height: 62
+                    color: diMa.containsMouse ? Theme.bgHover : (Theme.isDark ? "#cc111111" : "#ccffffff")
+                    border.width: 1
+                    border.color: diMa.containsMouse ? Theme.accent : Theme.border
+                    Rectangle {
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 3
+                        color: modelData.isDir ? Theme.cAmber : (modelData.isDesktop ? Theme.accent : Theme.cSteel)
+                    }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 16
+                        anchors.right: parent.right; anchors.rightMargin: 12
+                        spacing: 3
+                        Text { text: modelData.name; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Light; elide: Text.ElideRight; width: parent.width }
+                        Text { text: modelData.isDir ? "folder" : (modelData.isDesktop ? "app shortcut" : "file"); color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 9 }
+                    }
+                    MouseArea {
+                        id: diMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: (ev) => {
+                            if (ev.button === Qt.RightButton) {
+                                shellRoot.pinAppToDeck(modelData.name, modelData.rawName);
+                            } else {
+                                desktopOverlay.openDesktopItem(modelData);
                             }
                         }
                     }
@@ -3052,7 +3132,7 @@ ShellRoot {
             }
         }
 
-        // Draggable & Resizable Desktop Tiles (drag body to move, drag corner to resize!)
+        // Hold-to-Edit Desktop Tiles (press-and-hold 380ms to move/resize; quick click launches!)
         Item {
             anchors.fill: parent
             z: 15
@@ -3067,25 +3147,25 @@ ShellRoot {
                     id: deskTile
                     readonly property var pos: desktopOverlay.layoutFor(
                         modelData.id,
-                        Math.max(40, desktopOverlay.width - 52 - (4 - index) * 108),
-                        Math.max(40, desktopOverlay.height - 150),
-                        98, 98
+                        Math.max(40, desktopOverlay.width - 52 - (4 - index) * 116),
+                        Math.max(40, desktopOverlay.height - 156),
+                        106, 106
                     )
                     x: pos.x
                     y: pos.y
                     width: pos.w
                     height: pos.h
-                    color: Theme.glassMode ? modelData.color : "#cc161616"
-                    border.width: dTileMa.containsMouse ? 2 : 1
-                    border.color: dTileMa.containsMouse ? "#ffffff" : "#44ffffff"
+                    color: Theme.glassMode ? modelData.color : Theme.bgElev
+                    border.width: desktopOverlay.editMode ? 2 : 1
+                    border.color: desktopOverlay.editMode ? Theme.accent : (dTileMa.containsMouse ? Theme.fg : Theme.borderStrong)
 
                     Rectangle {
                         visible: Theme.glassMode
                         anchors.fill: parent
                         gradient: Gradient {
-                            GradientStop { position: 0.0; color: "#28ffffff" }
+                            GradientStop { position: 0.0; color: "#22ffffff" }
                             GradientStop { position: 0.6; color: "#00000000" }
-                            GradientStop { position: 1.0; color: "#28000000" }
+                            GradientStop { position: 1.0; color: "#22000000" }
                         }
                     }
 
@@ -3093,17 +3173,27 @@ ShellRoot {
                         anchors.centerIn: parent
                         spacing: 6
                         Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.glyph; color: "#ffffff"; font.pixelSize: 24 }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; color: "#eeffffff"; font.family: Theme.fontMono; font.pixelSize: 10 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; color: "#eeffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12; font.weight: Font.Light }
                     }
 
-                    // Drag to move OR click to launch!
+                    Timer {
+                        id: holdEditTimer
+                        interval: 380
+                        repeat: false
+                        onTriggered: {
+                            SoundEngine.play("snap");
+                            desktopOverlay.editMode = true;
+                        }
+                    }
+
+                    // Normal click launches; hold 380ms unlocks drag & resize!
                     MouseArea {
                         id: dTileMa
                         anchors.fill: parent
-                        anchors.rightMargin: 16
-                        anchors.bottomMargin: 16
+                        anchors.rightMargin: desktopOverlay.editMode ? 18 : 0
+                        anchors.bottomMargin: desktopOverlay.editMode ? 18 : 0
                         hoverEnabled: true
-                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                        cursorShape: desktopOverlay.editMode ? (pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor) : Qt.PointingHandCursor
                         property real startMouseX: 0
                         property real startMouseY: 0
                         property real origX: 0
@@ -3115,6 +3205,7 @@ ShellRoot {
                             origX = deskTile.x;
                             origY = deskTile.y;
                             dragged = false;
+                            if (!desktopOverlay.editMode) holdEditTimer.restart();
                         }
                         onPositionChanged: (ev) => {
                             if (!pressed) return;
@@ -3122,36 +3213,44 @@ ShellRoot {
                             const gy = ev.y + deskTile.y;
                             const dx = gx - startMouseX;
                             const dy = gy - startMouseY;
-                            if (Math.abs(dx) > 6 || Math.abs(dy) > 6) dragged = true;
+                            if (!desktopOverlay.editMode) {
+                                if (Math.abs(dx) > 10 || Math.abs(dy) > 10) holdEditTimer.stop();
+                                return;
+                            }
+                            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragged = true;
                             if (dragged) {
                                 deskTile.x = Math.max(12, Math.min(desktopOverlay.width - deskTile.width - 12, origX + dx));
                                 deskTile.y = Math.max(12, Math.min(desktopOverlay.height - deskTile.height - 12, origY + dy));
                             }
                         }
                         onReleased: {
-                            if (dragged) {
+                            holdEditTimer.stop();
+                            if (desktopOverlay.editMode && dragged) {
                                 const next = Object.assign({}, desktopOverlay.tileLayout);
                                 next[modelData.id] = { x: Math.round(deskTile.x), y: Math.round(deskTile.y), w: Math.round(deskTile.width), h: Math.round(deskTile.height) };
                                 desktopOverlay.tileLayout = next;
                                 desktopOverlay.saveDesktopLayout();
-                            } else {
+                            } else if (!desktopOverlay.editMode) {
                                 if (modelData.id === "deck") {
                                     SoundEngine.play("toggle");
+                                    shellRoot.deskMinimizedActive = false;
                                     shellRoot.viewMode = "deck";
                                 } else {
-                                    shellRoot.openBuiltinApp(modelData.id);
+                                    shellRoot.deskMinimizedActive = false;
+                                    shellRoot.launchFromTile(modelData.id, deskTile);
                                 }
                             }
                         }
                     }
 
-                    // Bottom-right corner resize grip (16×16)
+                    // Bottom-right corner resize grip (ONLY visible in hold-activated edit mode!)
                     Rectangle {
+                        visible: desktopOverlay.editMode
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        width: 14; height: 14
-                        color: rszMa.containsMouse ? "#aa000000" : "#44000000"
-                        Text { anchors.centerIn: parent; text: "◢"; color: "#ccffffff"; font.pixelSize: 9 }
+                        width: 18; height: 18
+                        color: rszMa.containsMouse ? Theme.accent : "#cc000000"
+                        Text { anchors.centerIn: parent; text: "◢"; color: "#ffffff"; font.pixelSize: 10 }
                         MouseArea {
                             id: rszMa
                             anchors.fill: parent
@@ -3162,15 +3261,15 @@ ShellRoot {
                             property real rw0: 0
                             property real rh0: 0
                             onPressed: (ev) => {
-                                rx0 = ev.x + deskTile.x + deskTile.width - 14;
-                                ry0 = ev.y + deskTile.y + deskTile.height - 14;
+                                rx0 = ev.x + deskTile.x + deskTile.width - 18;
+                                ry0 = ev.y + deskTile.y + deskTile.height - 18;
                                 rw0 = deskTile.width;
                                 rh0 = deskTile.height;
                             }
                             onPositionChanged: (ev) => {
                                 if (!pressed) return;
-                                const gx = ev.x + deskTile.x + deskTile.width - 14;
-                                const gy = ev.y + deskTile.y + deskTile.height - 14;
+                                const gx = ev.x + deskTile.x + deskTile.width - 18;
+                                const gy = ev.y + deskTile.y + deskTile.height - 18;
                                 deskTile.width = Math.max(82, Math.min(340, rw0 + (gx - rx0)));
                                 deskTile.height = Math.max(82, Math.min(240, rh0 + (gy - ry0)));
                             }
@@ -3202,6 +3301,7 @@ ShellRoot {
         onLaunchConcourse: (name) => shellRoot.openBuiltinApp(name)
         onLaunchDesktop: (entry) => shellRoot.launchDesktopApp(entry)
         onOpenDeck: {
+            shellRoot.deckFromSearch = true;
             shellRoot.searchOpen = false;
             shellRoot.viewMode = "deck";
         }
