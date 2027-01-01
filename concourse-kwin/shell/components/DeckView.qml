@@ -38,6 +38,9 @@ PanelWindow {
     signal launchBuiltin(string name)
     signal launchPinned(var tile)
     signal cyclePinnedSize(int idx, string curSize)
+    signal movePinned(int idx, int delta)
+    signal cyclePinnedColor(int idx)
+    signal removePinned(int idx)
     signal resumeWindow(string winId)
     signal openRecentFile(string filePath)
     signal dismissNotification(int idx)
@@ -47,6 +50,36 @@ PanelWindow {
     readonly property color tileBg: Theme.isDark ? "#181818" : Theme.bgElev
     readonly property color tileBorder: Theme.isDark ? "#262626" : Theme.border
     readonly property color dimFg: Theme.isDark ? "#888888" : "#666666"
+
+    property bool widgetEditMode: false
+
+    function _widgetIconSrc(tile) {
+        if (!tile) return "";
+        const aid = String(tile.appId || "").toLowerCase().replace(/\.desktop$/i, "").replace(/^concourse-/, "");
+        const nm = String(tile.name || "").toLowerCase();
+        const apps = allDesktopApps || [];
+        const hit = apps.find(d => {
+            if (!d) return false;
+            const did = String(d.id || "").toLowerCase().replace(/\.desktop$/i, "").replace(/^concourse-/, "");
+            const dnm = String(d.name || "").toLowerCase();
+            return did === aid || did.split(".").pop() === aid || dnm === nm;
+        });
+        if (hit && hit.icon && typeof Quickshell.iconPath === "function") {
+            return Quickshell.iconPath(hit.icon, true) || "";
+        }
+        return "";
+    }
+
+    function _widgetRunningWin(tile) {
+        if (!tile || !compositor || !compositor.openWindows) return null;
+        const aid = String(tile.appId || "").toLowerCase().replace(/\.desktop$/i, "").replace(/^concourse-/, "");
+        const nm = String(tile.name || "").toLowerCase();
+        return compositor.openWindows.find(w => {
+            const wid = String(w.appId || "").toLowerCase().replace(/^concourse-/, "");
+            const shortW = wid.split(".").pop();
+            return wid === aid || shortW === aid || (nm.length > 2 && (w.title || "").toLowerCase().includes(nm));
+        }) || null;
+    }
 
     // Ambient live-flip state (toggles smoothly on offset intervals when idle)
     property bool flipAlarm: false
@@ -1298,7 +1331,7 @@ PanelWindow {
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(6) }
                     }
 
-                    // ── 7+: PINNED TILES ROW (only shown when user has pins) ──
+                    // ── 7+: CUSTOMIZABLE APP WIDGETS (place, reorder, resize, color, remove) ──
                     Row {
                         visible: gridHost.hasPins
                         x: 0
@@ -1311,30 +1344,119 @@ PanelWindow {
                             model: deckWin.pinnedTiles || []
                             delegate: Rectangle {
                                 readonly property bool isKb: deckWin.kbIdx === (7 + index)
-                                width: Math.max(120, Math.min(gridHost.colW, (gridHost.width - deckWin.gap * Math.max(0, (deckWin.pinnedTiles.length - 1))) / Math.max(1, deckWin.pinnedTiles.length)))
+                                readonly property string wSize: modelData.size || "1x1"
+                                readonly property var runWin: deckWin._widgetRunningWin(modelData)
+                                readonly property string iconSrc: deckWin._widgetIconSrc(modelData)
+                                readonly property real spanMult: (wSize === "2x1" || wSize === "wide" || wSize === "2x2" || wSize === "large") ? 2 : 1
+                                readonly property real baseW: gridHost.colW
+                                width: Math.min(gridHost.width, baseW * spanMult + (spanMult > 1 ? deckWin.gap : 0))
                                 height: gridHost.pinRowH
                                 color: deckWin.tileBg
-                                border.width: isKb ? 2 : 1
-                                border.color: isKb ? "#ffffff" : deckWin.tileBorder
+                                border.width: (isKb || deckWin.widgetEditMode) ? 2 : 1
+                                border.color: isKb ? "#ffffff" : (deckWin.widgetEditMode ? Theme.accent : deckWin.tileBorder)
+
+                                Rectangle {
+                                    anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                                    height: 3
+                                    color: modelData.color || Theme.accent
+                                    opacity: runWin ? 1.0 : 0.65
+                                }
 
                                 ColumnLayout {
                                     anchors.fill: parent
-                                    anchors.margins: 16
-                                    Text {
-                                        text: "pinned"
-                                        color: deckWin.dimFg
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 12
+                                    anchors.margins: 14
+                                    spacing: 4
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Rectangle {
+                                            width: 24; height: 24
+                                            color: "#222222"
+                                            Image {
+                                                id: wIc
+                                                anchors.fill: parent; anchors.margins: 2
+                                                source: iconSrc
+                                                fillMode: Image.PreserveAspectFit
+                                                asynchronous: true
+                                                visible: status === Image.Ready && iconSrc.length > 0
+                                            }
+                                            Text {
+                                                anchors.centerIn: parent
+                                                visible: !wIc.visible
+                                                text: (modelData.name || "A").charAt(0).toUpperCase()
+                                                color: "#ffffff"
+                                                font.family: Theme.fontDisplay
+                                                font.pixelSize: 12
+                                            }
+                                        }
+                                        Text {
+                                            text: runWin ? "running" : "widget"
+                                            color: runWin ? Theme.accentText : deckWin.dimFg
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 12
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Text {
+                                            visible: !deckWin.widgetEditMode
+                                            text: (wSize === "wide" ? "2x1" : (wSize === "large" ? "2x2" : (wSize === "medium" ? "1x1" : wSize)))
+                                            color: deckWin.dimFg
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 12
+                                        }
                                     }
+
                                     Item { Layout.fillHeight: true }
+
                                     Text {
                                         Layout.fillWidth: true
-                                        text: (modelData.name || "app").toLowerCase()
+                                        text: runWin && spanMult > 1 ? (runWin.title || modelData.name || "app") : (modelData.name || "app").toLowerCase()
                                         color: Theme.fg
                                         font.family: Theme.fontDisplay
-                                        font.pixelSize: 20
+                                        font.pixelSize: 14
                                         font.weight: Font.Light
                                         elide: Text.ElideRight
+                                    }
+                                }
+
+                                // Edit controls (move left/right, resize, color, remove)
+                                Row {
+                                    visible: deckWin.widgetEditMode
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.margins: 6
+                                    spacing: 3
+                                    z: 10
+
+                                    Rectangle {
+                                        width: 22; height: 22; color: "#262626"; border.width: 1; border.color: "#444444"
+                                        Text { anchors.centerIn: parent; text: "←"; color: "#ffffff"; font.pixelSize: 12 }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.movePinned(index, -1) }
+                                    }
+                                    Rectangle {
+                                        width: 22; height: 22; color: "#262626"; border.width: 1; border.color: "#444444"
+                                        Text { anchors.centerIn: parent; text: "→"; color: "#ffffff"; font.pixelSize: 12 }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.movePinned(index, 1) }
+                                    }
+                                    Rectangle {
+                                        width: 34; height: 22; color: "#262626"; border.width: 1; border.color: "#444444"
+                                        Text { anchors.centerIn: parent; text: "size"; color: "#ffffff"; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                const nextSz = (wSize === "2x1" || wSize === "wide") ? "1x1" : "2x1";
+                                                deckWin.cyclePinnedSize(index, nextSz);
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 22; height: 22; color: modelData.color || Theme.accent; border.width: 1; border.color: "#ffffff"
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.cyclePinnedColor(index) }
+                                    }
+                                    Rectangle {
+                                        width: 22; height: 22; color: Theme.cCrimson
+                                        Text { anchors.centerIn: parent; text: "×"; color: "#ffffff"; font.pixelSize: 12 }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.removePinned(index) }
                                     }
                                 }
 
@@ -1344,9 +1466,10 @@ PanelWindow {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: (ev) => {
                                         if (ev.button === Qt.RightButton) {
-                                            deckWin.cyclePinnedSize(index, modelData.size || "medium");
-                                        } else {
-                                            deckWin.launchPinned(modelData);
+                                            deckWin.widgetEditMode = !deckWin.widgetEditMode;
+                                        } else if (!deckWin.widgetEditMode) {
+                                            if (runWin) deckWin.resumeWindow(String(runWin.id));
+                                            else deckWin.launchPinned(modelData);
                                         }
                                     }
                                 }
@@ -1555,6 +1678,14 @@ PanelWindow {
                         font.pixelSize: 12
                     }
                     Item { Layout.fillWidth: true }
+                    Text {
+                        visible: gridHost.hasPins
+                        text: deckWin.widgetEditMode ? "done editing widgets" : "edit widgets"
+                        color: deckWin.widgetEditMode ? Theme.accentText : deckWin.dimFg
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.widgetEditMode = !deckWin.widgetEditMode }
+                    }
                     Text {
                         text: "all apps →"
                         color: deckWin.dimFg
