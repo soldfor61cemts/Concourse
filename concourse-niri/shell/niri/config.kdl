@@ -93,8 +93,9 @@ animations {
 spawn-sh-at-startup "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP NIRI_SOCKET >/dev/null 2>&1 || true"
 spawn-sh-at-startup "command -v kwalletd6 >/dev/null 2>&1 && exec kwalletd6 || true"
 
-// Launch Concourse Niri-only shell + optional single/double-tap Super/Ctrl daemon
+// Launch Concourse Niri-only shell + global AppMenu registrar + single/double-tap Super/Ctrl daemon
 spawn-sh-at-startup "pkill -x quickshell 2>/dev/null || true; if [ -d /mnt/metro/concourse-niri/shell ]; then exec quickshell -p /mnt/metro/concourse-niri/shell; else exec quickshell -p \"$HOME/data/Other/Modeling/METRO/concourse-niri/shell\"; fi"
+spawn-sh-at-startup "if [ -f \"$HOME/data/Other/Modeling/METRO/concourse-niri/bin/appmenu-registrar.py\" ]; then exec python3 \"$HOME/data/Other/Modeling/METRO/concourse-niri/bin/appmenu-registrar.py\"; fi"
 spawn-sh-at-startup "if [ -x \"$HOME/data/Other/Modeling/METRO/concourse-niri/bin/mod-tap-daemon.py\" ]; then exec python3 \"$HOME/data/Other/Modeling/METRO/concourse-niri/bin/mod-tap-daemon.py\"; fi"
 
 // Clean sharp window geometry for every app

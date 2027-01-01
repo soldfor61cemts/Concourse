@@ -6,21 +6,21 @@ import Quickshell.Wayland
 import "."
 
 /*
- * SsdTitleBar.qml — Pure-QML Metro Title Bar for SSD apps (e.g. KWrite, Kate, Okular, etc.)
+ * SsdTitleBar.qml — Global Metro Title Bar for SSD apps (KWrite, KCalc, Kate, Okular, etc.)
  *
  * Strictly ignores:
- *   - Concourse native apps (already have their own 58px AppHeader + 264px push drawer)
+ *   - Concourse native apps (already own their 58px AppHeader + 264px push drawer)
  *   - Self-headed apps with integrated tab bars / CSD / games (Firefox, Chrome, Steam, games, PiP, etc.)
  *
- * For apps that rely on the DE for titlebar controls (like org.kde.kwrite):
- *   - Renders the exact Concourse Metro title bar (glass sheen, Open Sans light lowercase name,
- *     live subtitle, subtle "+ new" action, flush top-right – / × ONLY).
- *   - Clicking the app name slides open the matching 264px full-height LEFT side menu populated with:
- *       1) Real app menu actions via KDE DBus (`org.kde.KMainWindow.activateAction`) when available
- *       2) Universal window actions (split 50/50, panorama, workspaces, push/overlay mode toggle)
- *   - Mode toggle inside the side menu lets you switch cleanly between:
- *       - "overlay" (exclusiveZone: 0 — zero resizing when Alt+Tabbing!)
- *       - "push"    (exclusiveZone: 44 — reserves space above SSD app like KDE Breeze decorations!)
+ * For SSD apps:
+ *   - Renders the exact 58px Concourse Metro header (glass sheen, 28px Open Sans light lowercase name,
+ *     live subtitle, 30px "+ new" / "deck" buttons, flush top-right 44×34 – / × ONLY).
+ *   - Clicking the app name opens the matching 264px full-height LEFT side menu populated from:
+ *       1) Global AppMenu (`org.concourse.AppMenu` / `com.canonical.dbusmenu`) — full live menu tree
+ *          with submenu drill-down (`File ›`, `Edit ›`, `Constants ›`, `Settings ›`, `Help ›`, `‹ back`).
+ *       2) Fallback: KDE `org.kde.KMainWindow.actions` via DBus if not registered via XWayland AppMenu.
+ *       3) Universal window actions (`panorama / tasks`, `global search`, `split 50/50`,
+ *          `push title bar` toggle, and pinned `about`).
  */
 PanelWindow {
     id: root
@@ -30,13 +30,13 @@ PanelWindow {
     signal openTasks()
     signal openSearch()
 
-    // Apps that already draw their own integrated tab bars / CSD / custom game chrome
+    // Apps that ship their own integrated tab bars / CSD / custom game chrome
     readonly property var selfHeadedApps: [
         "firefox", "librewolf", "zen", "floorp", "waterfox",
         "chromium", "google-chrome", "brave", "vivaldi", "microsoft-edge",
         "steam", "lutris", "heroic", "gamescope",
         "discord", "vesktop", "slack", "telegram", "signal",
-        "spotify", "vlc", "mpv", "obs", "blender", "gimp", "inkscape",
+        "spotify", "mpv", "obs", "blender", "gimp", "inkscape",
         "code", "vscodium", "zed", "obsidian", "jetbrains",
         "alacritty", "kitty", "foot", "wezterm", "ghostty"
     ]
@@ -50,26 +50,26 @@ PanelWindow {
         if (!focusedWin) return false;
         const t = (focusedWin.title || "").toString().toLowerCase();
         const a = (focusedWin.appId || "").toString().toLowerCase();
-        // Native Concourse apps always own their header
         if (t.indexOf("— concourse") !== -1 || a.indexOf("concourse-") === 0) return false;
-        // Games & floating PiP/dialogs stay unobstructed
         if (a.indexOf("steam_app_") === 0 || focusedWin.isFloating || t === "picture-in-picture") return false;
-        // Skip self-headed apps with integrated tab bars / CSD
         for (let i = 0; i < selfHeadedApps.length; i++) {
             if (a.indexOf(selfHeadedApps[i]) !== -1) return false;
         }
         return true;
     }
 
-    // User-switchable directly from the side menu: "overlay" (zero resize) or "push" (like KDE Breeze)
     property string barMode: "push"
     property bool menuOpen: false
     property bool barActive: true
     readonly property int headerH: 58
     readonly property int drawerW: 264
 
-    // Live KDE DBus service & actions for the focused SSD window
     property int _lastPid: -1
+    // Source 1: Global DBusMenu (com.canonical.AppMenu.Registrar -> org.concourse.AppMenu)
+    property bool hasGlobalMenu: false
+    property var globalMenuItems: []      // currently displayed level
+    property var menuBreadcrumb: []       // stack of { id, label }
+    // Source 2: Fallback KDE KMainWindow DBus actions
     property string dbusService: ""
     property string dbusObjPath: ""
     property var appMenuItems: []
@@ -84,7 +84,6 @@ PanelWindow {
     readonly property string cleanSubtitle: {
         if (!focusedWin) return "";
         let t = (focusedWin.title || "").toString().trim();
-        // Strip trailing " — KWrite" style duplicate app suffix
         const idx = t.lastIndexOf("—");
         if (idx > 0) t = t.slice(0, idx).trim();
         const idx2 = t.lastIndexOf(" - ");
@@ -103,19 +102,72 @@ PanelWindow {
         if (focusedWin.pid !== _lastPid) {
             menuOpen = false;
             _lastPid = focusedWin.pid || -1;
+            hasGlobalMenu = false;
+            globalMenuItems = [];
+            menuBreadcrumb = [];
             dbusService = "";
             dbusObjPath = "";
             appMenuItems = [];
             if (needsTitleBar && _lastPid > 0) {
+                fetchGlobalMenu(_lastPid, 0);
                 probeKdeApp(_lastPid, shortAppName);
+            }
+        }
+    }
+
+    onMenuOpenChanged: {
+        if (menuOpen && focusedWin && focusedWin.pid > 0) {
+            menuBreadcrumb = [];
+            fetchGlobalMenu(focusedWin.pid, 0);
+            if (!hasGlobalMenu && dbusService === "") {
+                probeKdeApp(focusedWin.pid, shortAppName);
             }
         }
     }
 
     onNeedsTitleBarChanged: {
         if (!needsTitleBar) menuOpen = false;
-        else if (focusedWin && focusedWin.pid > 0 && dbusService === "") {
-            probeKdeApp(focusedWin.pid, shortAppName);
+        else if (focusedWin && focusedWin.pid > 0) {
+            fetchGlobalMenu(focusedWin.pid, 0);
+            if (dbusService === "") probeKdeApp(focusedWin.pid, shortAppName);
+        }
+    }
+
+    function fetchGlobalMenu(pid, parentId) {
+        globalMenuProc.command = [
+            "python3", "-c",
+            "import sys,dbus; bus=dbus.SessionBus(); obj=bus.get_object('org.concourse.AppMenu','/com/canonical/AppMenu/Registrar'); print(obj.GetMenuJson(int(sys.argv[1]), int(sys.argv[2]), dbus_interface='org.concourse.AppMenu'))",
+            String(pid), String(parentId)
+        ];
+        globalMenuProc.running = true;
+    }
+
+    function activateGlobalItem(itemId) {
+        if (!focusedWin || focusedWin.pid <= 0) return;
+        SoundEngine.play("press");
+        Quickshell.execDetached([
+            "python3", "-c",
+            "import sys,dbus; bus=dbus.SessionBus(); obj=bus.get_object('org.concourse.AppMenu','/com/canonical/AppMenu/Registrar'); obj.ActivateItem(int(sys.argv[1]), int(sys.argv[2]), dbus_interface='org.concourse.AppMenu')",
+            String(focusedWin.pid), String(itemId)
+        ]);
+    }
+
+    Process {
+        id: globalMenuProc
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const data = JSON.parse(chunk);
+                    if (data && data.found) {
+                        root.hasGlobalMenu = true;
+                        root.globalMenuItems = data.items || [];
+                    } else if (root.menuBreadcrumb.length === 0) {
+                        root.hasGlobalMenu = false;
+                        root.globalMenuItems = [];
+                    }
+                } catch (e) {}
+            }
         }
     }
 
@@ -177,8 +229,6 @@ PanelWindow {
         }
     }
 
-    // Window spans full height when the 264px left side menu is open,
-    // otherwise just the crisp 48px Metro header bar!
     visible: barActive && needsTitleBar
     anchors {
         top: true
@@ -192,7 +242,6 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: menuOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    // Dismiss backdrop when the left side menu is open
     MouseArea {
         visible: root.menuOpen
         anchors.fill: parent
@@ -200,7 +249,7 @@ PanelWindow {
         onClicked: root.menuOpen = false
     }
 
-    // ── Exact Metro AppHeader ─────────────────────────────────────────────────
+    // ── Exact 58px Metro AppHeader ────────────────────────────────────────────
     Rectangle {
         id: hdr
         anchors.top: parent.top
@@ -209,7 +258,6 @@ PanelWindow {
         height: root.headerH
         color: Theme.bgElev
 
-        // Glass sheen matching Concourse PyQt6/GTK AppHeader
         Rectangle {
             visible: Theme.glassMode
             anchors.fill: parent
@@ -219,7 +267,6 @@ PanelWindow {
             }
         }
 
-        // Bottom hairline divider
         Rectangle {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
@@ -234,7 +281,7 @@ PanelWindow {
             anchors.rightMargin: 0
             spacing: 14
 
-            // Click app name -> opens 264px Metro side menu! Drag -> opens Panorama!
+            // Click app name -> 264px Metro side menu! Drag -> Panorama!
             Text {
                 id: nameTxt
                 text: root.shortAppName
@@ -283,7 +330,7 @@ PanelWindow {
 
             Item { Layout.fillWidth: true }
 
-            // Subtle Metro action buttons (exact 30px height matching index "+ new" / tunnel "+ tab")
+            // Exact 30px sharp Metro buttons matching index/tunnel
             Rectangle {
                 visible: root.appMenuItems.some(it => it.id === "file_new")
                 height: 30
@@ -333,7 +380,7 @@ PanelWindow {
                 }
             }
 
-            // Flush top-right minimize (–) and close (×) ONLY (exact AppHeader parity!)
+            // Flush top-right 44×34 minimize (–) and close (×) ONLY
             Row {
                 spacing: 0
                 Layout.fillHeight: true
@@ -390,7 +437,6 @@ PanelWindow {
         visible: width > 1
         Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
 
-        // Crisp right border
         Rectangle {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -401,99 +447,212 @@ PanelWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.topMargin: 22
+            anchors.topMargin: 18
             anchors.bottomMargin: 20
             spacing: 0
 
-            // 1) Real app menu items (from KDE DBus when available!)
-            Repeater {
-                model: root.appMenuItems
-                delegate: Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    color: rowMa.containsMouse ? Theme.accent : "transparent"
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left
-                        anchors.leftMargin: 24
-                        text: modelData.label
-                        color: rowMa.containsMouse ? "#ffffff" : Theme.fg
-                        font.family: Theme.fontDisplay
-                        font.pixelSize: 18
-                        font.weight: Font.Light
-                    }
-                    MouseArea {
-                        id: rowMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.menuOpen = false;
-                            root.triggerDbusAction(modelData.id);
-                        }
-                    }
-                }
-            }
-
-            // Separator between app actions and window actions
-            Item {
-                visible: root.appMenuItems.length > 0
+            // Submenu "‹ back" header when drilled into a real Global AppMenu submenu
+            Rectangle {
+                visible: root.hasGlobalMenu && root.menuBreadcrumb.length > 0
                 Layout.fillWidth: true
-                Layout.preferredHeight: 17
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: root.drawerW - 40
-                    height: 1
-                    color: Theme.borderStrong
+                Layout.preferredHeight: 42
+                color: backMa.containsMouse ? Theme.accent : "transparent"
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 24
+                    text: "‹  " + (root.menuBreadcrumb.length > 0 ? root.menuBreadcrumb[root.menuBreadcrumb.length - 1].label.toLowerCase() : "back")
+                    color: backMa.containsMouse ? "#ffffff" : Theme.accent
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 15
+                    font.weight: Font.Normal
+                }
+                MouseArea {
+                    id: backMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        SoundEngine.play("tick");
+                        const next = root.menuBreadcrumb.slice(0, -1);
+                        root.menuBreadcrumb = next;
+                        const parentId = next.length > 0 ? next[next.length - 1].id : 0;
+                        if (root.focusedWin && root.focusedWin.pid > 0) root.fetchGlobalMenu(root.focusedWin.pid, parentId);
+                    }
                 }
             }
 
-            // 2) Universal Concourse window controls
-            Repeater {
-                model: [
-                    { label: "panorama / tasks", action: "tasks" },
-                    { label: "global search", action: "search" },
-                    { label: "split 50/50", action: "split" },
-                    { label: root.barMode === "push" ? "✓  push title bar" : "○  push title bar", action: "mode" }
-                ]
-                delegate: Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    color: winMa.containsMouse ? Theme.accent : "transparent"
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left
-                        anchors.leftMargin: 24
-                        text: modelData.label
-                        color: winMa.containsMouse ? "#ffffff" : Theme.fg
-                        font.family: Theme.fontDisplay
-                        font.pixelSize: 18
-                        font.weight: Font.Light
-                    }
-                    MouseArea {
-                        id: winMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            SoundEngine.play("press");
-                            if (modelData.action === "mode") {
-                                root.barMode = (root.barMode === "push") ? "overlay" : "push";
-                                return;
+            // Scrollable menu rows (handles big menus like KCalc Constants or KWrite File!)
+            Flickable {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: width
+                contentHeight: menuCol.implicitHeight
+
+                Column {
+                    id: menuCol
+                    width: parent.width
+                    spacing: 0
+
+                    // 1A) Live Global AppMenu items (with submenu drill-down!)
+                    Repeater {
+                        model: root.hasGlobalMenu ? root.globalMenuItems : []
+                        delegate: Item {
+                            width: menuCol.width
+                            height: modelData.type === "separator" ? 17 : 44
+
+                            Rectangle {
+                                visible: modelData.type === "separator"
+                                anchors.centerIn: parent
+                                width: menuCol.width - 40
+                                height: 1
+                                color: Theme.borderStrong
                             }
-                            root.menuOpen = false;
-                            if (modelData.action === "tasks") root.openTasks();
-                            else if (modelData.action === "search") root.openSearch();
-                            else if (modelData.action === "split" && root.compositor) root.compositor.snapSplitHorizontal();
+
+                            Rectangle {
+                                visible: modelData.type !== "separator"
+                                anchors.fill: parent
+                                color: (gMa.containsMouse && modelData.enabled) ? Theme.accent : "transparent"
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 24
+                                    anchors.right: subArrow.left
+                                    anchors.rightMargin: 8
+                                    elide: Text.ElideRight
+                                    text: ((modelData.toggleType ? (modelData.checked ? "✓  " : "○  ") : "") + modelData.label).toLowerCase()
+                                    color: !modelData.enabled ? Theme.fgDim : (gMa.containsMouse ? "#ffffff" : Theme.fg)
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: 17
+                                    font.weight: Font.Light
+                                }
+
+                                Text {
+                                    id: subArrow
+                                    visible: Boolean(modelData.hasSubmenu)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 20
+                                    text: "›"
+                                    color: gMa.containsMouse ? "#ffffff" : Theme.fgMuted
+                                    font.pixelSize: 18
+                                }
+
+                                MouseArea {
+                                    id: gMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: Boolean(modelData.enabled)
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (modelData.hasSubmenu) {
+                                            SoundEngine.play("tick");
+                                            const next = root.menuBreadcrumb.slice();
+                                            next.push({ id: modelData.id, label: modelData.label });
+                                            root.menuBreadcrumb = next;
+                                            if (root.focusedWin && root.focusedWin.pid > 0) root.fetchGlobalMenu(root.focusedWin.pid, modelData.id);
+                                        } else {
+                                            root.menuOpen = false;
+                                            root.activateGlobalItem(modelData.id);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 1B) Fallback KDE KMainWindow DBus actions (only when Global AppMenu isn't registered)
+                    Repeater {
+                        model: (!root.hasGlobalMenu) ? root.appMenuItems : []
+                        delegate: Rectangle {
+                            width: menuCol.width
+                            height: 48
+                            color: rowMa.containsMouse ? Theme.accent : "transparent"
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 24
+                                text: modelData.label
+                                color: rowMa.containsMouse ? "#ffffff" : Theme.fg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 18
+                                font.weight: Font.Light
+                            }
+                            MouseArea {
+                                id: rowMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.menuOpen = false;
+                                    root.triggerDbusAction(modelData.id);
+                                }
+                            }
+                        }
+                    }
+
+                    // Separator between app actions and Concourse window controls
+                    Item {
+                        visible: (root.hasGlobalMenu && root.globalMenuItems.length > 0) || (!root.hasGlobalMenu && root.appMenuItems.length > 0)
+                        width: menuCol.width
+                        height: 17
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: menuCol.width - 40
+                            height: 1
+                            color: Theme.borderStrong
+                        }
+                    }
+
+                    // 2) Universal Concourse window controls (hidden while drilled into a submenu)
+                    Repeater {
+                        model: root.menuBreadcrumb.length === 0 ? [
+                            { label: "panorama / tasks", action: "tasks" },
+                            { label: "global search", action: "search" },
+                            { label: "split 50/50", action: "split" },
+                            { label: root.barMode === "push" ? "✓  push title bar" : "○  push title bar", action: "mode" }
+                        ] : []
+                        delegate: Rectangle {
+                            width: menuCol.width
+                            height: 48
+                            color: winMa.containsMouse ? Theme.accent : "transparent"
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 24
+                                text: modelData.label
+                                color: winMa.containsMouse ? "#ffffff" : Theme.fg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 18
+                                font.weight: Font.Light
+                            }
+                            MouseArea {
+                                id: winMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    SoundEngine.play("press");
+                                    if (modelData.action === "mode") {
+                                        root.barMode = (root.barMode === "push") ? "overlay" : "push";
+                                        return;
+                                    }
+                                    root.menuOpen = false;
+                                    if (modelData.action === "tasks") root.openTasks();
+                                    else if (modelData.action === "search") root.openSearch();
+                                    else if (modelData.action === "split" && root.compositor) root.compositor.snapSplitHorizontal();
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            Item { Layout.fillHeight: true }
-
-            // Bottom separator + pinned "about" row (exact parity with Index & Tunnel!)
+            // Bottom separator + pinned "about" row (exact Index / Tunnel parity!)
             Item {
+                visible: root.dbusService.length > 0 && !root.hasGlobalMenu
                 Layout.fillWidth: true
                 Layout.preferredHeight: 17
                 Rectangle {
@@ -505,6 +664,7 @@ PanelWindow {
             }
 
             Rectangle {
+                visible: root.dbusService.length > 0 && !root.hasGlobalMenu
                 Layout.fillWidth: true
                 Layout.preferredHeight: 48
                 color: aboutMa.containsMouse ? Theme.accent : "transparent"

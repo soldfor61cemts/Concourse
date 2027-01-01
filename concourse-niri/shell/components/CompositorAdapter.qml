@@ -259,7 +259,15 @@ Item {
         if (hasNiri && entry.command && entry.command.length > 0) {
             const clean = entry.command.filter(a => !/^%[uUfFdDnNickvm]$/.test(String(a)));
             if (clean.length > 0) {
-                Quickshell.execDetached(["niri", "msg", "action", "spawn", "--"].concat(clean));
+                // Force XWayland (xcb) + KDE platform theme for 3rd-party Qt/KDE apps so they
+                // automatically surrender their menu bar to com.canonical.AppMenu.Registrar!
+                const idLow = String(entry.id || clean[0] || "").toLowerCase();
+                const isQtApp = idLow.indexOf("org.kde.") === 0
+                    || /^(kcalc|kwrite|kate|okular|gwenview|dolphin|konsole|ark|spectacle|vlc|qbittorrent|keepassxc)$/.test(idLow.replace(/\.desktop$/, ""));
+                const prefix = isQtApp
+                    ? ["niri", "msg", "action", "spawn", "--", "env", "QT_QPA_PLATFORM=xcb", "QT_QPA_PLATFORMTHEME=kde"]
+                    : ["niri", "msg", "action", "spawn", "--"];
+                Quickshell.execDetached(prefix.concat(clean));
                 launched(entry.name || "app");
                 refreshTimer.restart();
                 return;
