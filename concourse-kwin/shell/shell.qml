@@ -590,6 +590,128 @@ ShellRoot {
         }
     }
 
+    // Native Polkit authentication agent with flat Metro password modal!
+    PolkitAgent {
+        id: polkitAgent
+        path: "/org/concourse/PolicyKit1/AuthenticationAgent"
+    }
+
+    PanelWindow {
+        id: polkitOverlay
+        visible: polkitAgent.isActive && polkitAgent.flow !== null
+        anchors { top: true; bottom: true; left: true; right: true }
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#aa000000"
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 440
+            implicitHeight: pkCol.implicitHeight + 48
+            color: Theme.bgElev
+            border.width: 2
+            border.color: Theme.accent
+
+            ColumnLayout {
+                id: pkCol
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 14
+
+                Text {
+                    text: "authentication required"
+                    color: Theme.fg
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 24
+                    font.weight: Font.ExtraLight
+                }
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: polkitAgent.flow ? (polkitAgent.flow.message || polkitAgent.flow.actionId || "") : ""
+                    color: Theme.fgMuted
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 13
+                }
+                Text {
+                    visible: polkitAgent.flow && polkitAgent.flow.supplementaryMessage && polkitAgent.flow.supplementaryMessage.length > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: polkitAgent.flow ? polkitAgent.flow.supplementaryMessage : ""
+                    color: (polkitAgent.flow && polkitAgent.flow.supplementaryIsError) ? Theme.cCrimson : Theme.accent
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 12
+                }
+                Rectangle {
+                    visible: polkitAgent.flow && polkitAgent.flow.isResponseRequired
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
+                    color: Theme.bg
+                    border.width: 1
+                    border.color: Theme.accent
+                    TextInput {
+                        id: pkPassInp
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: Theme.fg
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 14
+                        echoMode: (polkitAgent.flow && polkitAgent.flow.responseVisible) ? TextInput.Normal : TextInput.Password
+                        focus: polkitOverlay.visible
+                        Keys.onReturnPressed: {
+                            if (polkitAgent.flow) {
+                                polkitAgent.flow.submit(text);
+                                text = "";
+                            }
+                        }
+                        Keys.onEscapePressed: {
+                            if (polkitAgent.flow) polkitAgent.flow.cancelAuthenticationRequest();
+                            text = "";
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        width: 88; height: 34
+                        color: "transparent"; border.width: 1; border.color: Theme.borderStrong
+                        Text { anchors.centerIn: parent; text: "cancel"; color: Theme.fg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (polkitAgent.flow) polkitAgent.flow.cancelAuthenticationRequest();
+                                pkPassInp.text = "";
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 112; height: 34
+                        color: Theme.accent
+                        Text { anchors.centerIn: parent; text: "authenticate"; color: "#ffffff"; font.family: Theme.fontMono; font.pixelSize: 12 }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (polkitAgent.flow) {
+                                    polkitAgent.flow.submit(pkPassInp.text);
+                                    pkPassInp.text = "";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // IPC handler so Sway keybindings drive Concourse natively
     IpcHandler {
         target: "metro"
