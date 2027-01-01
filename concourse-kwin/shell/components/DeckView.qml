@@ -1,0 +1,1035 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import Quickshell.Services.Mpris
+import Quickshell.Services.UPower
+import "."
+
+/*
+ * DeckView.qml — Concourse 4-column Metro Deck
+ * - Reference layout: 1920x1080, fills available height, 6px gaps, 0px corners, pure #000000 bg.
+ * - Colour means something: ONLY the Continue tile uses Theme.accent; all other tiles are #181818.
+ * - No icon-only tiles, no watermark, no glass light ribbons, nothing under 12px.
+ * - Real live data: last window + preview, MPRIS, alarms.json, UPower/storage, recently-used.xbel, CPU/RAM.
+ */
+PanelWindow {
+    id: deckWin
+
+    property var compositor: null
+    property var sysMon: null
+    property var pinnedTiles: []
+    property var allDesktopApps: []
+    property bool open: false
+    property bool fromSearch: false
+    property string prevView: "desktop"
+    property string weekdayStr: ""
+    property string dateStr: ""
+    property string timeStr: ""
+    property int topMargin: 0
+    property bool splashExpanded: false
+
+    signal goDesktop()
+    signal goAllApps()
+    signal openSearch()
+    signal launchBuiltin(string name)
+    signal launchPinned(var tile)
+    signal cyclePinnedSize(int idx, string curSize)
+    signal resumeWindow(string winId)
+    signal openRecentFile(string filePath)
+
+    readonly property int animMs: Theme.reduceMotion ? 0 : 220
+    readonly property int gap: 6
+    readonly property color tileBg: Theme.isDark ? "#181818" : Theme.bgElev
+    readonly property color tileBorder: Theme.isDark ? "#262626" : Theme.border
+    readonly property color dimFg: Theme.isDark ? "#888888" : "#666666"
+
+    // ── Real Data State ───────────────────────────────────────────────────────
+    property string nextAlarmText: "no alarms"
+    property string nextAlarmSub: "open chronos"
+    property var recentFiles: []         // [{ name, path, dir }]
+    property string storageFree: "—"
+    property string storageTotal: ""
+    property int storagePct: 0
+    property bool hasBattery: false
+    property int batteryPct: 0
+    property bool onAcPower: true
+    property real mprisPosSec: 0
+    property int kbIdx: -1
+    property int revealStep: 0
+    property bool _animatingOut: false
+    property int _overscrollRight: 0
+    property int _overscrollLeft: 0
+
+    // Continue tile target (last focused unminimized window, else most recent window)
+    readonly property var continueWin: {
+        const wins = (compositor && compositor.openWindows) ? compositor.openWindows : [];
+        if (wins.length === 0) return null;
+        const vis = wins.filter(w => !w.minimized);
+        const pool = vis.length > 0 ? vis : wins;
+        const foc = pool.find(w => w.focused);
+        return foc || pool[0];
+    }
+    readonly property string continuePreviewUrl: {
+        if (!continueWin || !continueWin.id) return "";
+        const cleanId = String(continueWin.id).replace(/[{}]/g, "");
+        return "file:///tmp/concourse-previews/win-" + cleanId + ".png";
+    }
+
+    // Active MPRIS player
+    readonly property var activePlayer: {
+        const list = (typeof Mpris !== "undefined" && Mpris.players) ? Mpris.players.values : [];
+        if (!list || list.length === 0) return null;
+        const playing = list.find(p => p.isPlaying);
+        return playing || list[0];
+    }
+
+    // Deduped total app count (built-ins + .desktop entries)
+    readonly property int appCount: {
+        const seen = {};
+        const builtins = ["tunnel", "index", "manifest", "lens", "pulse", "chronos", "control"];
+        for (let i = 0; i < builtins.length; i++) seen[builtins[i]] = true;
+        const arr = allDesktopApps || [];
+        let count = builtins.length;
+        for (let i = 0; i < arr.length; i++) {
+            const e = arr[i];
+            if (!e || e.noDisplay) continue;
+            const id = String(e.id || "").toLowerCase().replace(/\.desktop$/i, "").replace(/^concourse-/, "");
+            if (!seen[id]) {
+                seen[id] = true;
+                count += 1;
+            }
+        }
+        return count;
+    }
+
+    readonly property int totalKbItems: 7 + (pinnedTiles ? pinnedTiles.length : 0)
+
+    function fmtDur(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
+    }
+
+    function refreshLiveData() {
+        if (!alarmProc.running) alarmProc.running = true;
+        if (!recentProc.running) recentProc.running = true;
+        if (!storageProc.running) storageProc.running = true;
+        syncBattery();
+        if (activePlayer && activePlayer.position !== undefined) {
+            mprisPosSec = activePlayer.position;
+        }
+    }
+
+    function syncBattery() {
+        const dev = (typeof UPower !== "undefined") ? UPower.displayDevice : null;
+        if (dev && dev.isPresent && dev.type === UPowerDeviceType.Battery) {
+            hasBattery = true;
+            batteryPct = Math.round((dev.percentage <= 1 ? dev.percentage * 100 : dev.percentage) || 0);
+            onAcPower = !UPower.onBattery || dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged;
+        } else {
+            hasBattery = false;
+        }
+    }
+
+    function activateKb(idx) {
+        if (idx === 0) {
+            if (continueWin) resumeWindow(String(continueWin.id));
+            else openSearch();
+        } else if (idx === 1) {
+            if (activePlayer && activePlayer.canTogglePlaying) activePlayer.togglePlaying();
+            else launchBuiltin("pulse");
+        } else if (idx === 2) {
+            if (recentFiles.length > 0) openRecentFile(recentFiles[0].path);
+            else launchBuiltin("index");
+        } else if (idx === 3) {
+            launchBuiltin("chronos");
+        } else if (idx === 4) {
+            launchBuiltin("control");
+        } else if (idx === 5) {
+            launchBuiltin("control");
+        } else if (idx === 6) {
+            goAllApps();
+        } else {
+            const pi = idx - 7;
+            if (pinnedTiles && pi >= 0 && pi < pinnedTiles.length) {
+                launchPinned(pinnedTiles[pi]);
+            }
+        }
+    }
+
+    // ── Processes for real OS data ────────────────────────────────────────────
+    Process {
+        id: alarmProc
+        command: [
+            "python3", "-c",
+            "import json,os,datetime; p=os.path.expanduser('~/.config/concourse/alarms.json'); " +
+            "arr=json.load(open(p)) if os.path.isfile(p) else []; " +
+            "now=datetime.datetime.now(); best=None; " +
+            "\nfor a in arr:\n" +
+            " if not isinstance(a,dict) or not a.get('enabled'): continue\n" +
+            " t=str(a.get('time',''))\n" +
+            " if len(t)!=5 or t[2]!=':': continue\n" +
+            " hh,mm=int(t[:2]),int(t[3:])\n" +
+            " dt=now.replace(hour=hh,minute=mm,second=0,microsecond=0)\n" +
+            " if dt<=now: dt+=datetime.timedelta(days=1)\n" +
+            " diff=int((dt-now).total_seconds()//60)\n" +
+            " if best is None or diff<best[0]: best=(diff,t,str(a.get('label','')))\n" +
+            "print(json.dumps({'none':True} if not best else {'time':best[1],'label':best[2],'mins':best[0]}))"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const obj = JSON.parse(chunk.trim());
+                    if (obj.none) {
+                        deckWin.nextAlarmText = "no alarms";
+                        deckWin.nextAlarmSub = "open chronos";
+                    } else {
+                        deckWin.nextAlarmText = obj.time;
+                        const h = Math.floor(obj.mins / 60);
+                        const m = obj.mins % 60;
+                        const eta = h > 0 ? ("in " + h + "h " + m + "m") : ("in " + m + "m");
+                        deckWin.nextAlarmSub = (obj.label ? obj.label + " · " : "") + eta;
+                    }
+                } catch (e) {
+                    deckWin.nextAlarmText = "no alarms";
+                    deckWin.nextAlarmSub = "open chronos";
+                }
+            }
+        }
+    }
+
+    Process {
+        id: recentProc
+        command: [
+            "python3", "-c",
+            "import json,os,urllib.parse,xml.etree.ElementTree as ET; " +
+            "p=os.path.expanduser('~/.local/share/recently-used.xbel'); out=[]; " +
+            "\nif os.path.isfile(p):\n" +
+            " tree=ET.parse(p); bms=tree.findall('.//bookmark')\n" +
+            " bms.sort(key=lambda b: b.attrib.get('modified',''), reverse=True)\n" +
+            " seen=set()\n" +
+            " for b in bms:\n" +
+            "  href=b.attrib.get('href','')\n" +
+            "  if not href.startswith('file://'): continue\n" +
+            "  fp=urllib.parse.unquote(urllib.parse.urlparse(href).path)\n" +
+            "  if fp in seen or not os.path.exists(fp): continue\n" +
+            "  seen.add(fp)\n" +
+            "  nm=os.path.basename(fp.rstrip('/')) or fp\n" +
+            "  out.append({'name':nm,'path':fp,'dir':os.path.dirname(fp)})\n" +
+            "  if len(out)>=4: break\n" +
+            "print(json.dumps(out))"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const arr = JSON.parse(chunk.trim());
+                    if (Array.isArray(arr)) deckWin.recentFiles = arr;
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: storageProc
+        command: [
+            "python3", "-c",
+            "import json,shutil; u=shutil.disk_usage('/'); " +
+            "gb=lambda b: f'{b/(1024**3):.0f} gb'; " +
+            "print(json.dumps({'free':gb(u.free),'total':gb(u.total),'pct':round(u.used/u.total*100) if u.total else 0}))"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const o = JSON.parse(chunk.trim());
+                    deckWin.storageFree = o.free || "—";
+                    deckWin.storageTotal = o.total || "";
+                    deckWin.storagePct = o.pct || 0;
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        interval: 30000
+        repeat: true
+        running: deckWin.visible
+        onTriggered: deckWin.refreshLiveData()
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: deckWin.visible && deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying
+        onTriggered: {
+            if (deckWin.activePlayer && deckWin.activePlayer.position !== undefined) {
+                deckWin.mprisPosSec = deckWin.activePlayer.position;
+            }
+        }
+    }
+
+    Timer {
+        id: staggerTimer
+        interval: Theme.reduceMotion ? 0 : 45
+        repeat: true
+        onTriggered: {
+            deckWin.revealStep += 1;
+            if (deckWin.revealStep >= 8) staggerTimer.stop();
+        }
+    }
+
+    Timer {
+        id: overscrollDecay
+        interval: 450
+        repeat: false
+        onTriggered: {
+            deckWin._overscrollRight = 0;
+            deckWin._overscrollLeft = 0;
+        }
+    }
+
+    // ── Enter / Exit Animations (one consistent timing) ───────────────────────
+    function _startEnter() {
+        exitAnim.stop();
+        _animatingOut = false;
+        _overscrollRight = 0;
+        _overscrollLeft = 0;
+        kbIdx = -1;
+        revealStep = Theme.reduceMotion ? 8 : 0;
+        if (fromSearch) {
+            tx.x = 0;
+            tx.y = Math.round(height * 0.24) || 200;
+        } else if (prevView === "apps") {
+            tx.x = -120;
+            tx.y = 0;
+        } else {
+            tx.x = 120;
+            tx.y = 0;
+        }
+        rootWrap.opacity = Theme.reduceMotion ? 1.0 : 0.0;
+        enterAnim.restart();
+        if (!Theme.reduceMotion) staggerTimer.restart();
+        refreshLiveData();
+        kbScope.forceActiveFocus();
+    }
+
+    function _startExit() {
+        enterAnim.stop();
+        staggerTimer.stop();
+        if (splashExpanded) {
+            rootWrap.opacity = 0.0;
+            _animatingOut = false;
+            return;
+        }
+        _animatingOut = true;
+        exitX.to = (prevView === "apps") ? -120 : 120;
+        exitY.to = 0;
+        exitAnim.restart();
+    }
+
+    onOpenChanged: {
+        if (open) _startEnter();
+        else if (!_animatingOut && rootWrap.opacity > 0.01) _startExit();
+    }
+
+    ParallelAnimation {
+        id: enterAnim
+        NumberAnimation { target: tx; property: "x"; to: 0; duration: deckWin.animMs; easing.type: Easing.OutExpo }
+        NumberAnimation { target: tx; property: "y"; to: 0; duration: deckWin.animMs; easing.type: Easing.OutExpo }
+        NumberAnimation { target: rootWrap; property: "opacity"; to: 1.0; duration: deckWin.animMs; easing.type: Easing.OutCubic }
+    }
+
+    ParallelAnimation {
+        id: exitAnim
+        NumberAnimation { id: exitX; target: tx; property: "x"; to: 120; duration: deckWin.animMs; easing.type: Easing.OutCubic }
+        NumberAnimation { id: exitY; target: tx; property: "y"; to: 0; duration: deckWin.animMs; easing.type: Easing.OutCubic }
+        NumberAnimation { target: rootWrap; property: "opacity"; to: 0.0; duration: deckWin.animMs; easing.type: Easing.OutCubic }
+        onFinished: deckWin._animatingOut = false
+    }
+
+    // ── PanelWindow Geometry ──────────────────────────────────────────────────
+    visible: open || _animatingOut || rootWrap.opacity > 0.01
+    anchors { top: true; bottom: true; left: true; right: true }
+    margins.top: topMargin
+    color: "transparent"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+    FocusScope {
+        id: kbScope
+        anchors.fill: parent
+        focus: deckWin.open
+        Keys.onEscapePressed: {
+            if (deckWin.kbIdx >= 0) deckWin.kbIdx = -1;
+            else deckWin.goDesktop();
+        }
+        Keys.onPressed: (ev) => {
+            const total = deckWin.totalKbItems;
+            if (total <= 0) return;
+            if (ev.key === Qt.Key_Right) {
+                deckWin.kbIdx = deckWin.kbIdx < 0 ? 0 : (deckWin.kbIdx + 1) % total;
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_Left) {
+                deckWin.kbIdx = deckWin.kbIdx <= 0 ? total - 1 : deckWin.kbIdx - 1;
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_Down) {
+                if (deckWin.kbIdx < 0) deckWin.kbIdx = 0;
+                else if (deckWin.kbIdx === 0) deckWin.kbIdx = 3;
+                else if (deckWin.kbIdx === 1) deckWin.kbIdx = 2;
+                else if (deckWin.kbIdx === 2) deckWin.kbIdx = 5;
+                else if (deckWin.kbIdx <= 6 && deckWin.pinnedTiles.length > 0) deckWin.kbIdx = 7;
+                else deckWin.kbIdx = Math.min(total - 1, deckWin.kbIdx + 1);
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_Up) {
+                if (deckWin.kbIdx < 0) deckWin.kbIdx = 0;
+                else if (deckWin.kbIdx >= 7) deckWin.kbIdx = 3;
+                else if (deckWin.kbIdx === 3 || deckWin.kbIdx === 4) deckWin.kbIdx = 0;
+                else if (deckWin.kbIdx === 5 || deckWin.kbIdx === 6) deckWin.kbIdx = 2;
+                else if (deckWin.kbIdx === 2) deckWin.kbIdx = 1;
+                else deckWin.openSearch();
+                ev.accepted = true;
+            } else if ((ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) && deckWin.kbIdx >= 0) {
+                deckWin.activateKb(deckWin.kbIdx);
+                ev.accepted = true;
+            }
+        }
+
+        Rectangle {
+            id: rootWrap
+            anchors.fill: parent
+            color: Theme.isDark ? "#000000" : Theme.bg
+            opacity: 1.0
+            transform: Translate { id: tx; x: 0; y: 0 }
+
+            // Deliberate wheel resistance (5 ticks required to switch Desktop <-> Deck <-> All Apps)
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                z: 50
+                onWheel: (wheel) => {
+                    const dy = wheel.angleDelta.y;
+                    const dx = wheel.angleDelta.x;
+                    const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+                    if (Math.abs(delta) < 15) return;
+                    overscrollDecay.restart();
+                    if (delta < 0) {
+                        deckWin._overscrollRight += 1;
+                        deckWin._overscrollLeft = 0;
+                        if (deckWin._overscrollRight >= 5) {
+                            deckWin._overscrollRight = 0;
+                            SoundEngine.play("plane");
+                            deckWin.goAllApps();
+                        }
+                    } else {
+                        deckWin._overscrollLeft += 1;
+                        deckWin._overscrollRight = 0;
+                        if (deckWin._overscrollLeft >= 5) {
+                            deckWin._overscrollLeft = 0;
+                            SoundEngine.play("plane");
+                            deckWin.goDesktop();
+                        }
+                    }
+                    wheel.accepted = true;
+                }
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Math.round(Math.max(28, parent.width * 0.032))
+                anchors.rightMargin: Math.round(Math.max(28, parent.width * 0.032))
+                anchors.topMargin: Math.round(Math.max(22, parent.height * 0.028))
+                anchors.bottomMargin: Math.round(Math.max(24, parent.height * 0.03))
+                spacing: 20
+
+                // ── HEADER: weekday large left, date & time right ────────────
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 24
+
+                    Text {
+                        text: deckWin.weekdayStr
+                        color: Theme.fg
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 64
+                        font.weight: Font.ExtraLight
+                        font.letterSpacing: -2
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Column {
+                        Layout.alignment: Qt.AlignBottom
+                        spacing: 2
+                        Text {
+                            anchors.right: parent.right
+                            text: deckWin.timeStr
+                            color: Theme.fg
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 28
+                            font.weight: Font.Light
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            text: deckWin.dateStr
+                            color: deckWin.dimFg
+                            font.family: Theme.fontMono
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+
+                // ── 4-COLUMN GRID FILLING AVAILABLE HEIGHT (6px gaps) ────────
+                Item {
+                    id: gridHost
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    readonly property real colW: (width - deckWin.gap * 3) / 4
+                    readonly property bool hasPins: deckWin.pinnedTiles && deckWin.pinnedTiles.length > 0
+                    readonly property real pinRowH: hasPins ? Math.max(96, Math.round(height * 0.16)) : 0
+                    readonly property real mainH: hasPins ? (height - pinRowH - deckWin.gap) : height
+                    readonly property real rowH: (mainH - deckWin.gap * 2) / 3
+
+                    // ── 0: CONTINUE (2x2) — ONLY tile filled with Theme.accent ──
+                    Rectangle {
+                        id: tileContinue
+                        x: 0
+                        y: 0
+                        width: gridHost.colW * 2 + deckWin.gap
+                        height: gridHost.rowH * 2 + deckWin.gap
+                        color: Theme.accent
+                        border.width: deckWin.kbIdx === 0 ? 3 : 0
+                        border.color: "#ffffff"
+                        clip: true
+                        opacity: deckWin.revealStep >= 1 ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        Image {
+                            id: contPreview
+                            anchors.fill: parent
+                            source: deckWin.continuePreviewUrl
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: false
+                            visible: status === Image.Ready && deckWin.continueWin !== null
+                            opacity: 0.42
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#22000000" }
+                                GradientStop { position: 1.0; color: "#aa000000" }
+                            }
+                        }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 28
+                            spacing: 6
+
+                            Text {
+                                text: "continue"
+                                color: "#e6ffffff"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                            }
+
+                            Item { Layout.fillHeight: true }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: deckWin.continueWin ? (deckWin.continueWin.title || deckWin.continueWin.appId || "active window") : "nothing open"
+                                color: "#ffffff"
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 28
+                                font.weight: Font.Light
+                                elide: Text.ElideRight
+                                maximumLineCount: 2
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: deckWin.continueWin
+                                      ? ((deckWin.continueWin.appId || "window").toLowerCase() + "  ·  enter or click to resume")
+                                      : "press super + space to search or open an app"
+                                color: "#ddffffff"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: deckWin.activateKb(0)
+                        }
+                    }
+
+                    // ── 1: NOW PLAYING (2x1) — MPRIS ──────────────────────────
+                    Rectangle {
+                        id: tileNowPlaying
+                        x: (gridHost.colW + deckWin.gap) * 2
+                        y: 0
+                        width: gridHost.colW * 2 + deckWin.gap
+                        height: gridHost.rowH
+                        color: deckWin.tileBg
+                        border.width: deckWin.kbIdx === 1 ? 2 : 1
+                        border.color: deckWin.kbIdx === 1 ? "#ffffff" : deckWin.tileBorder
+                        opacity: deckWin.revealStep >= 2 ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 22
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "now playing"
+                                    color: deckWin.dimFg
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 12
+                                }
+                                Item { Layout.fillWidth: true }
+                                Text {
+                                    visible: deckWin.activePlayer !== null
+                                    text: deckWin.fmtDur(deckWin.mprisPosSec) +
+                                          (deckWin.activePlayer && deckWin.activePlayer.length > 0 ? (" / " + deckWin.fmtDur(deckWin.activePlayer.length)) : "")
+                                    color: deckWin.dimFg
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 12
+                                }
+                            }
+
+                            Item { Layout.fillHeight: true }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: (deckWin.activePlayer && deckWin.activePlayer.trackTitle) ? deckWin.activePlayer.trackTitle : "nothing playing"
+                                color: Theme.fg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 20
+                                font.weight: Font.Light
+                                elide: Text.ElideRight
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.activePlayer.trackArtist : "start music in pulse or a browser"
+                                    color: deckWin.dimFg
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                }
+                                Row {
+                                    visible: deckWin.activePlayer !== null
+                                    spacing: 6
+                                    Repeater {
+                                        model: [
+                                            { label: "prev", act: "prev" },
+                                            { label: (deckWin.activePlayer && deckWin.activePlayer.isPlaying) ? "pause" : "play", act: "toggle" },
+                                            { label: "next", act: "next" }
+                                        ]
+                                        delegate: Rectangle {
+                                            width: mpLbl.implicitWidth + 18
+                                            height: 28
+                                            color: mpMa.containsMouse ? "#2c2c2c" : "#222222"
+                                            border.width: 1
+                                            border.color: "#333333"
+                                            Text {
+                                                id: mpLbl
+                                                anchors.centerIn: parent
+                                                text: modelData.label
+                                                color: Theme.fg
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 12
+                                            }
+                                            MouseArea {
+                                                id: mpMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const pl = deckWin.activePlayer;
+                                                    if (!pl) return;
+                                                    if (modelData.act === "prev" && pl.canGoPrevious) pl.previous();
+                                                    else if (modelData.act === "next" && pl.canGoNext) pl.next();
+                                                    else if (modelData.act === "toggle" && pl.canTogglePlaying) pl.togglePlaying();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Thin bottom playback progress bar
+                        Rectangle {
+                            visible: deckWin.activePlayer !== null && deckWin.activePlayer.length > 0
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            height: 3
+                            width: Math.max(0, Math.min(parent.width, parent.width * (deckWin.mprisPosSec / Math.max(1, deckWin.activePlayer ? deckWin.activePlayer.length : 1))))
+                            color: Theme.fg
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            z: -1
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: deckWin.activateKb(1)
+                        }
+                    }
+
+                    // ── 2: RECENT FILES (2x1) — clickable real files ──────────
+                    Rectangle {
+                        id: tileRecent
+                        x: (gridHost.colW + deckWin.gap) * 2
+                        y: gridHost.rowH + deckWin.gap
+                        width: gridHost.colW * 2 + deckWin.gap
+                        height: gridHost.rowH
+                        color: deckWin.tileBg
+                        border.width: deckWin.kbIdx === 2 ? 2 : 1
+                        border.color: deckWin.kbIdx === 2 ? "#ffffff" : deckWin.tileBorder
+                        opacity: deckWin.revealStep >= 3 ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 22
+                            spacing: 8
+
+                            Text {
+                                text: "recent files"
+                                color: deckWin.dimFg
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                            }
+
+                            Text {
+                                visible: deckWin.recentFiles.length === 0
+                                text: "no recent files"
+                                color: deckWin.dimFg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 20
+                                font.weight: Font.Light
+                            }
+
+                            Column {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                visible: deckWin.recentFiles.length > 0
+                                spacing: 4
+                                Repeater {
+                                    model: deckWin.recentFiles
+                                    delegate: Rectangle {
+                                        width: parent.width
+                                        height: 28
+                                        color: rfMa.containsMouse ? "#252525" : "transparent"
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 4
+                                            anchors.rightMargin: 4
+                                            spacing: 10
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.name
+                                                color: Theme.fg
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 14
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                text: "open"
+                                                visible: rfMa.containsMouse
+                                                color: deckWin.dimFg
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 12
+                                            }
+                                        }
+                                        MouseArea {
+                                            id: rfMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: deckWin.openRecentFile(modelData.path)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── 3: NEXT ALARM (1x1) ───────────────────────────────────
+                    Rectangle {
+                        id: tileAlarm
+                        x: 0
+                        y: (gridHost.rowH + deckWin.gap) * 2
+                        width: gridHost.colW
+                        height: gridHost.rowH
+                        color: deckWin.tileBg
+                        border.width: deckWin.kbIdx === 3 ? 2 : 1
+                        border.color: deckWin.kbIdx === 3 ? "#ffffff" : deckWin.tileBorder
+                        opacity: deckWin.revealStep >= 4 ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 22
+                            spacing: 4
+                            Text { text: "next alarm"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                            Item { Layout.fillHeight: true }
+                            Text {
+                                text: deckWin.nextAlarmText
+                                color: Theme.fg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 28
+                                font.weight: Font.Light
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: deckWin.nextAlarmSub
+                                color: deckWin.dimFg
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(3) }
+                    }
+
+                    // ── 4: BATTERY (1x1) or STORAGE when no battery ───────────
+                    Rectangle {
+                        id: tilePowerOrStorage
+                        x: gridHost.colW + deckWin.gap
+                        y: (gridHost.rowH + deckWin.gap) * 2
+                        width: gridHost.colW
+                        height: gridHost.rowH
+                        color: deckWin.tileBg
+                        border.width: deckWin.kbIdx === 4 ? 2 : 1
+                        border.color: deckWin.kbIdx === 4 ? "#ffffff" : deckWin.tileBorder
+                        opacity: deckWin.revealStep >= 5 ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 22
+                            spacing: 4
+                            Text {
+                                text: deckWin.hasBattery ? "battery" : "storage"
+                                color: deckWin.dimFg
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                            }
+                            Item { Layout.fillHeight: true }
+                            Text {
+                                text: deckWin.hasBattery ? (deckWin.batteryPct + "%") : (deckWin.storageFree + " free")
+                                color: Theme.fg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 28
+                                font.weight: Font.Light
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 4
+                                color: "#2b2b2b"
+                                Rectangle {
+                                    height: parent.height
+                                    width: Math.round(parent.width * Math.min(1, (deckWin.hasBattery ? deckWin.batteryPct : deckWin.storagePct) / 100))
+                                    color: Theme.fg
+                                }
+                            }
+                            Text {
+                                text: deckWin.hasBattery
+                                      ? (deckWin.onAcPower ? "plugged in" : "on battery")
+                                      : (deckWin.storageTotal ? (deckWin.storagePct + "% of " + deckWin.storageTotal) : "root disk")
+                                color: deckWin.dimFg
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(4) }
+                    }
+
+                    // ── 5: SYSTEM (1x1) — live CPU & RAM ──────────────────────
+                    Rectangle {
+                        id: tileSystem
+                        x: (gridHost.colW + deckWin.gap) * 2
+                        y: (gridHost.rowH + deckWin.gap) * 2
+                        width: gridHost.colW
+                        height: gridHost.rowH
+                        color: deckWin.tileBg
+                        border.width: deckWin.kbIdx === 5 ? 2 : 1
+                        border.color: deckWin.kbIdx === 5 ? "#ffffff" : deckWin.tileBorder
+                        opacity: deckWin.revealStep >= 6 ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 22
+                            spacing: 6
+                            Text { text: "system"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                            Item { Layout.fillHeight: true }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "cpu"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38 }
+                                Rectangle {
+                                    Layout.fillWidth: true; Layout.preferredHeight: 4; color: "#2b2b2b"
+                                    Rectangle { height: parent.height; width: Math.round(parent.width * Math.min(1, ((deckWin.sysMon ? deckWin.sysMon.cpuPercent : 0) / 100))); color: Theme.fg }
+                                }
+                                Text { text: (deckWin.sysMon ? deckWin.sysMon.cpuPercent : 0) + "%"; color: Theme.fg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: "ram"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38 }
+                                Rectangle {
+                                    Layout.fillWidth: true; Layout.preferredHeight: 4; color: "#2b2b2b"
+                                    Rectangle { height: parent.height; width: Math.round(parent.width * Math.min(1, ((deckWin.sysMon ? deckWin.sysMon.ramPercent : 0) / 100))); color: Theme.fg }
+                                }
+                                Text { text: (deckWin.sysMon ? deckWin.sysMon.ramPercent : 0) + "%"; color: Theme.fg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(5) }
+                    }
+
+                    // ── 6: ALL APPS (1x1) ─────────────────────────────────────
+                    Rectangle {
+                        id: tileAllApps
+                        x: (gridHost.colW + deckWin.gap) * 3
+                        y: (gridHost.rowH + deckWin.gap) * 2
+                        width: gridHost.colW
+                        height: gridHost.rowH
+                        color: deckWin.tileBg
+                        border.width: deckWin.kbIdx === 6 ? 2 : 1
+                        border.color: deckWin.kbIdx === 6 ? "#ffffff" : deckWin.tileBorder
+                        opacity: deckWin.revealStep >= 7 ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 22
+                            spacing: 4
+                            Text { text: "all apps"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                            Item { Layout.fillHeight: true }
+                            Text {
+                                text: String(deckWin.appCount)
+                                color: Theme.fg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 28
+                                font.weight: Font.Light
+                            }
+                            Text {
+                                text: "browse installed →"
+                                color: deckWin.dimFg
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(6) }
+                    }
+
+                    // ── 7+: PINNED TILES ROW (only shown when user has pins) ──
+                    Row {
+                        visible: gridHost.hasPins
+                        x: 0
+                        y: gridHost.mainH + deckWin.gap
+                        width: gridHost.width
+                        height: gridHost.pinRowH
+                        spacing: deckWin.gap
+
+                        Repeater {
+                            model: deckWin.pinnedTiles || []
+                            delegate: Rectangle {
+                                readonly property bool isKb: deckWin.kbIdx === (7 + index)
+                                width: Math.max(120, Math.min(gridHost.colW, (gridHost.width - deckWin.gap * Math.max(0, (deckWin.pinnedTiles.length - 1))) / Math.max(1, deckWin.pinnedTiles.length)))
+                                height: gridHost.pinRowH
+                                color: deckWin.tileBg
+                                border.width: isKb ? 2 : 1
+                                border.color: isKb ? "#ffffff" : deckWin.tileBorder
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 16
+                                    Text {
+                                        text: "pinned"
+                                        color: deckWin.dimFg
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 12
+                                    }
+                                    Item { Layout.fillHeight: true }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: (modelData.name || "app").toLowerCase()
+                                        color: Theme.fg
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 20
+                                        font.weight: Font.Light
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (ev) => {
+                                        if (ev.button === Qt.RightButton) {
+                                            deckWin.cyclePinnedSize(index, modelData.size || "medium");
+                                        } else {
+                                            deckWin.launchPinned(modelData);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── SUBTLE FOOTER HINTS ──────────────────────────────────────
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 24
+                    Text {
+                        text: "← desktop"
+                        color: deckWin.dimFg
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.goDesktop() }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: "↑ search  ·  arrows + enter  ·  esc desktop"
+                        color: deckWin.dimFg
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: "all apps →"
+                        color: deckWin.dimFg
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.goAllApps() }
+                    }
+                }
+            }
+        }
+    }
+}
