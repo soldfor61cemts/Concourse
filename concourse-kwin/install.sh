@@ -58,11 +58,16 @@ if command -v kwriteconfig6 >/dev/null 2>&1; then
   kwriteconfig6 --file kdeglobals --group General --key font "Open Sans,10,-1,5,400,0,0,0,0,0"
   kwriteconfig6 --file kdeglobals --group MainWindow --key MenuBar "Disabled"
 
-  # Clean isolated shortcut file — disable KWin Alt+Tab / Overview conflicts without touching KDE!
+  # Clean isolated shortcut file — disable KWin Alt+Tab / Overview & KDE/NB launchers without touching KDE!
+  kwriteconfig6 --file kwinrc --group ModifierOnlyShortcuts --key "Meta" ""
   kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "Walk Through Windows" "none,Alt+Tab,Walk Through Windows"
   kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "Walk Through Windows (Reverse)" "none,Alt+Shift+Tab,Walk Through Windows (Reverse)"
   kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "Overview" "none,Meta+W,Overview"
   kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "Window Close" "Alt+F4,Alt+F4,Close Window"
+  kwriteconfig6 --file kglobalshortcutsrc --group "services" --group "nb-launcher-2.desktop" --key "_launch" "none"
+  kwriteconfig6 --file kglobalshortcutsrc --group "nb-launcher" --key "run" "none,Alt+F2,Run"
+  kwriteconfig6 --file kglobalshortcutsrc --group "plasmashell" --key "activate application launcher" "none,none,Activate Application Launcher"
+  kwriteconfig6 --file kglobalshortcutsrc --group "services" --group "org.kde.krunner.desktop" --key "_launch" "none"
 fi
 
 echo "Installed Concourse KWin decoration -> $DEC_DEST"

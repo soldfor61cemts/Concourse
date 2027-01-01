@@ -30,8 +30,9 @@ export XDG_SESSION_TYPE="wayland"
 export QT_QPA_PLATFORMTHEME="kde"
 export MOZ_ENABLE_WAYLAND=1
 
-# Keep kded6 (AppMenu) reading Concourse's isolated config, then restore ~/.config for user apps!
+# Keep kded6 (AppMenu) & kglobalacceld reading Concourse's isolated config, then restore ~/.config for user apps!
 XDG_CONFIG_HOME="$KWIN_CFG_HOME" kded6 >/dev/null 2>&1 &
+[ -x /usr/libexec/kglobalacceld ] && (XDG_CONFIG_HOME="$KWIN_CFG_HOME" /usr/libexec/kglobalacceld >/dev/null 2>&1 &)
 sleep 0.4
 command -v busctl >/dev/null 2>&1 && busctl --user call org.kde.kded6 /kded org.kde.kded6 loadModule s appmenu >/dev/null 2>&1 || true
 
