@@ -427,7 +427,7 @@ PanelWindow {
         // Uniform translucent wash so the live app (or Deck!) shows straight through behind it!
         Rectangle {
             anchors.fill: parent
-            color: Theme.isDark ? "#bf030806" : "#ccecf2ef"
+            color: Theme.isDark ? "#f2000000" : "#f2f4f4f4"
             MouseArea { anchors.fill: parent; onClicked: root.dismissed() }
         }
 
@@ -557,36 +557,58 @@ PanelWindow {
                 }
             }
 
-            // Same clean borderless "name  ↗" recommendation rows!
+            // Clean result rows with left accent bar + white text on selection
             Column {
                 width: parent.width
-                spacing: 8
+                spacing: 4
                 Repeater {
                     model: root.results
-                    delegate: Row {
-                        spacing: 12
-                        Text {
-                            text: modelData.name + (modelData.kind === "calc" ? "" : "  ↗")
-                            color: modelData.kind === "calc" ? Theme.accentText : ((index === root.selectedIndex || rMa.containsMouse) ? Theme.accentText : Theme.fg)
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: modelData.kind === "calc" ? 28 : 22
-                            font.weight: Font.ExtraLight
-                            MouseArea {
-                                id: rMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onEntered: root.selectedIndex = index
-                                onClicked: root.runItem(modelData)
+                    delegate: Rectangle {
+                        readonly property bool isSel: index === root.selectedIndex || rMa.containsMouse
+                        width: parent.width
+                        height: 44
+                        color: isSel ? (Theme.isDark ? "#1e1e1e" : "#e2e2e2") : "transparent"
+
+                        Rectangle {
+                            visible: isSel
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: 3
+                            color: Theme.accent
+                        }
+
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 14
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            spacing: 12
+                            Text {
+                                text: modelData.name + (modelData.kind === "calc" ? "" : "  ↗")
+                                color: isSel ? "#ffffff" : Theme.fg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: modelData.kind === "calc" ? 28 : 20
+                                font.weight: isSel ? Font.Normal : Font.Light
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.sub
+                                color: isSel ? "#cccccc" : Theme.fgDim
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
                             }
                         }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData.sub
-                            color: Theme.fgDim
-                            font.family: Theme.fontMono
-                            font.pixelSize: 12
-                            elide: Text.ElideRight
+
+                        MouseArea {
+                            id: rMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.selectedIndex = index
+                            onClicked: root.runItem(modelData)
                         }
                     }
                 }
