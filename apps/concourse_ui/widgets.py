@@ -121,7 +121,12 @@ class AppHeader(QWidget):
         self.btn_min = QPushButton("–")
         self.btn_min.setFixedSize(44, 34)
         self.btn_min.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_min.clicked.connect(self._on_minimize)
+        self.btn_min.setToolTip("Click: minimize  ·  Double-click: maximize / restore")
+        self._min_timer = QTimer(self)
+        self._min_timer.setSingleShot(True)
+        self._min_timer.setInterval(230)
+        self._min_timer.timeout.connect(self._on_minimize)
+        self.btn_min.clicked.connect(self._on_min_btn_clicked)
 
         self.btn_close = QPushButton("×")
         self.btn_close.setFixedSize(44, 34)
@@ -247,6 +252,21 @@ class AppHeader(QWidget):
         sound.play("toggle")
         dlg = AboutDialog(self.app_name, self.description, parent=self._window or self)
         dlg.exec()
+
+    def _on_min_btn_clicked(self) -> None:
+        if self._min_timer.isActive():
+            self._min_timer.stop()
+            self._on_toggle_maximize()
+        else:
+            self._min_timer.start()
+
+    def _on_toggle_maximize(self) -> None:
+        sound.play("toggle")
+        if self._window is not None:
+            if self._window.isMaximized():
+                self._window.showNormal()
+            else:
+                self._window.showMaximized()
 
     def _on_minimize(self) -> None:
         sound.play("toggle")

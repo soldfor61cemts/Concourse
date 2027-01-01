@@ -117,22 +117,47 @@ Decoration {
                     anchors.right: parent.right
                     spacing: 0
 
-                    DecorationButton {
+                    // Single-click = minimize; Double-click = toggle maximize/restore!
+                    Item {
                         id: minBtn
-                        buttonType: DecorationOptions.DecorationButtonMinimize
                         width: 44
                         height: 34
                         visible: decoration.client.minimizable
 
+                        Timer {
+                            id: minClickTimer
+                            interval: 230
+                            repeat: false
+                            onTriggered: decoration.requestMinimize()
+                        }
+
                         Rectangle {
                             anchors.fill: parent
-                            color: minBtn.hovered ? root.bgHover : "transparent"
+                            color: minMa.containsMouse ? root.bgHover : "transparent"
                             Text {
                                 anchors.centerIn: parent
                                 text: "–"
-                                color: minBtn.hovered ? "#ffffff" : (root.isActive ? "#a0aba6" : root.fgInactive)
+                                color: minMa.containsMouse ? "#ffffff" : (root.isActive ? "#a0aba6" : root.fgInactive)
                                 font.family: "Open Sans"
                                 font.pixelSize: 15
+                            }
+                        }
+
+                        MouseArea {
+                            id: minMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                if (minClickTimer.running) {
+                                    minClickTimer.stop();
+                                    decoration.requestToggleMaximization(Qt.LeftButton);
+                                } else {
+                                    minClickTimer.start();
+                                }
+                            }
+                            onDoubleClicked: {
+                                minClickTimer.stop();
+                                decoration.requestToggleMaximization(Qt.LeftButton);
                             }
                         }
                     }

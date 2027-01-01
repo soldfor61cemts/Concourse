@@ -454,6 +454,8 @@ class TunnelWindow(Gtk.Window):
         self._press_pos: tuple[float, float] | None = None
         self._hold_fired = False
         self._squeeze_source: int = 0
+        self._min_timer: int = 0
+        self._is_maximized: bool = False
         self._initial_cwd = initial_cwd if os.path.isdir(initial_cwd) else str(Path.home())
 
         self.set_title("tunnel — concourse")
@@ -507,6 +509,7 @@ class TunnelWindow(Gtk.Window):
         self.connect("key-press-event", self._on_window_key)
         self.connect("destroy", self._on_destroy)
         self.connect("size-allocate", self._on_resize)
+        self.connect("window-state-event", self._on_window_state)
 
         self.add_tab(self._initial_cwd)
         self.show_all()
@@ -1210,10 +1213,29 @@ class TunnelWindow(Gtk.Window):
             return True
         return False
 
+    def _on_window_state(self, _widget, event) -> bool:
+        self._is_maximized = bool(event.new_window_state & Gdk.WindowState.MAXIMIZED)
+        return False
+
     def _on_resize(self, _widget, alloc) -> None:
         self.subtitle_lbl.set_visible(alloc.width >= 540)
 
     def _on_minimize(self, _btn=None) -> None:
+        if self._min_timer:
+            GLib.source_remove(self._min_timer)
+            self._min_timer = 0
+            play_sound(self.theme, "toggle")
+            if self._is_maximized:
+                self.unmaximize()
+                self._is_maximized = False
+            else:
+                self.maximize()
+                self._is_maximized = True
+            return
+        self._min_timer = GLib.timeout_add(230, self._do_minimize)
+
+    def _do_minimize(self) -> bool:
+        self._min_timer = 0
         play_sound(self.theme, "toggle")
         if os.environ.get("NIRI_SOCKET") and shutil.which("niri"):
             subprocess.Popen(
@@ -1226,6 +1248,7 @@ class TunnelWindow(Gtk.Window):
             )
         else:
             self.iconify()
+        return False
 
     def _on_close(self, _btn=None) -> None:
         play_sound(self.theme, "toggle")

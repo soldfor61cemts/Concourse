@@ -95,9 +95,23 @@ function enforceConcourseFrameless(w) {
     }
 }
 
+function autoMaximizeWindow(w) {
+    if (!w || !w.normalWindow) return;
+    if (w.dialog || w.utility || w.splash || w.toolbar || w.skipTaskbar) return;
+    var rc = (w.resourceClass || "").toString().toLowerCase();
+    // Skip small/special popups & Picture-in-Picture
+    var cap = (w.caption || "").toString().toLowerCase();
+    if (cap === "picture-in-picture" || rc === "quickshell") return;
+    if (w.fullScreen) return;
+    try {
+        w.setMaximize(true, true);
+    } catch (e) {}
+}
+
 function attachWindow(w) {
     if (!w) return;
     enforceConcourseFrameless(w);
+    autoMaximizeWindow(w);
     w.minimizedChanged.connect(pushState);
     w.captionChanged.connect(function() { enforceConcourseFrameless(w); pushState(); });
     w.desktopsChanged.connect(pushState);

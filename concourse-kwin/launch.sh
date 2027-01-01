@@ -2,7 +2,13 @@
 set -euo pipefail
 
 # Standalone Concourse DE on KWin 6 Wayland (zero plasmashell bloat!).
+# Runs KWin + kded6 under an ISOLATED XDG_CONFIG_HOME (~/.config/concourse-kwin)
+# so your regular KDE Plasma shortcuts, kwinrc, and rules stay 100% separate!
+# Normal user apps get the regular XDG_CONFIG_HOME (~/.config) restored.
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KWIN_CFG_HOME="$HOME/.config/concourse-kwin"
+USER_CFG_HOME="$HOME/.config"
 export CONCOURSE_SHELL="$SCRIPT_DIR/shell"
 export XDG_CURRENT_DESKTOP="Concourse:KDE"
 export XDG_SESSION_DESKTOP="Concourse"
@@ -13,7 +19,7 @@ export MOZ_ENABLE_WAYLAND=1
 
 bash "$SCRIPT_DIR/install.sh" >/dev/null 2>&1 || true
 
-# Helper script executed INSIDE KWin once WAYLAND_DISPLAY is exported.
+# Helper executed INSIDE KWin once WAYLAND_DISPLAY is exported.
 SESSION_INIT="$(mktemp /tmp/concourse-kwin-init.XXXXXX.sh)"
 cat > "$SESSION_INIT" <<EOF
 #!/usr/bin/env bash
@@ -24,13 +30,17 @@ export XDG_SESSION_TYPE="wayland"
 export QT_QPA_PLATFORMTHEME="kde"
 export MOZ_ENABLE_WAYLAND=1
 
-dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME >/dev/null 2>&1 || true
-command -v kwalletd6 >/dev/null 2>&1 && (kwalletd6 >/dev/null 2>&1 &)
-command -v kded6 >/dev/null 2>&1 && (kded6 >/dev/null 2>&1 &)
+# Keep kded6 (AppMenu) reading Concourse's isolated config, then restore ~/.config for user apps!
+XDG_CONFIG_HOME="$KWIN_CFG_HOME" kded6 >/dev/null 2>&1 &
 sleep 0.4
 command -v busctl >/dev/null 2>&1 && busctl --user call org.kde.kded6 /kded org.kde.kded6 loadModule s appmenu >/dev/null 2>&1 || true
 
-# Start event-driven Concourse <-> KWin DBus bridge
+# Restore normal user XDG_CONFIG_HOME so Firefox, Steam, tunnel, index, agy use ~/.config as usual!
+export XDG_CONFIG_HOME="$USER_CFG_HOME"
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_CONFIG_HOME QT_QPA_PLATFORMTHEME >/dev/null 2>&1 || true
+command -v kwalletd6 >/dev/null 2>&1 && (kwalletd6 >/dev/null 2>&1 &)
+
+# Event-driven Concourse <-> KWin DBus bridge
 python3 "$SCRIPT_DIR/bin/kwin-bridge.py" >/tmp/concourse-kwin-bridge.log 2>&1 &
 BRIDGE_PID=\$!
 sleep 0.35
@@ -41,11 +51,11 @@ qdbus-qt6 org.kde.KWin /Scripting start >/dev/null 2>&1 || true
 python3 "$SCRIPT_DIR/bin/mod-tap-daemon.py" >/tmp/concourse-modtap.log 2>&1 &
 TAP_PID=\$!
 
-# Clean shutdown hook
 trap 'kill "\$BRIDGE_PID" "\$TAP_PID" 2>/dev/null || true; rm -f "$SESSION_INIT"' EXIT
 
 exec quickshell -p "$CONCOURSE_SHELL" >/tmp/concourse-qs.log 2>&1
 EOF
 chmod +x "$SESSION_INIT"
 
-exec kwin_wayland --xwayland --exit-with-session="$SESSION_INIT"
+# Run KWin itself strictly with Concourse's isolated config directory!
+exec env XDG_CONFIG_HOME="$KWIN_CFG_HOME" kwin_wayland --xwayland --exit-with-session="$SESSION_INIT"
