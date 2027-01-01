@@ -478,47 +478,64 @@ Item {
         const items = [];
         const seen = {};
 
-        // 1) Pinned apps first (ordered by pinnedNames)
+        // 1) Pinned apps first (ordered by pinnedNames) — group ALL windows per app!
         for (let i = 0; i < pinnedNames.length; i++) {
             const pName = String(pinnedNames[i]).toLowerCase();
             if (seen[pName]) continue;
             seen[pName] = true;
-            const matchWin = wins.find(w => cleanWinName(w) === pName);
+            const matches = wins.filter(w => cleanWinName(w) === pName);
+            const focWin = matches.find(w => w.focused && !w.minimized);
+            const primary = focWin || matches[0] || null;
             items.push({
                 name: pName,
                 pinned: true,
-                running: Boolean(matchWin),
-                focused: Boolean(matchWin && matchWin.focused && !matchWin.minimized),
-                minimized: Boolean(matchWin && matchWin.minimized),
-                winId: matchWin ? String(matchWin.id) : ""
+                running: matches.length > 0,
+                focused: Boolean(focWin),
+                minimized: primary ? Boolean(primary.minimized) : false,
+                winId: primary ? String(primary.id) : "",
+                winIds: matches.map(w => String(w.id)),
+                winCount: matches.length
             });
         }
 
-        // 2) Other running windows not pinned
+        // 2) Other running windows not pinned — grouped by app id!
         for (let j = 0; j < wins.length; j++) {
             const w = wins[j];
             const nm = cleanWinName(w);
             if (seen[nm]) continue;
             seen[nm] = true;
+            const matches = wins.filter(x => cleanWinName(x) === nm);
+            const focWin = matches.find(x => x.focused && !x.minimized);
+            const primary = focWin || matches[0];
             items.push({
                 name: nm,
                 pinned: false,
                 running: true,
-                focused: Boolean(w.focused && !w.minimized),
-                minimized: Boolean(w.minimized),
-                winId: String(w.id)
+                focused: Boolean(focWin),
+                minimized: Boolean(primary.minimized),
+                winId: String(primary.id),
+                winIds: matches.map(x => String(x.id)),
+                winCount: matches.length
             });
         }
         return items;
     }
 
-    function activateApp(name, winId, focused, minimized) {
+    function activateApp(name, winId, focused, minimized, winIds) {
         activePanel = "";
-        if (winId && compositor) {
+        const ids = Array.isArray(winIds) ? winIds : (winId ? [String(winId)] : []);
+        if (ids.length > 1 && compositor) {
+            // Multiple windows of same app: cycle cleanly through them!
+            const curIdx = ids.indexOf(String(winId));
+            const nextId = (focused && curIdx !== -1) ? ids[(curIdx + 1) % ids.length] : ids[0];
+            compositor.focusWindow(nextId);
+            return;
+        }
+        if (ids.length === 1 && compositor) {
             if (focused && !minimized) {
-                compositor.minimizeWindow(winId);
+                compositor.minimizeWindow(ids[0]);
             } else {
-                compositor.focusWindow(winId);
+                compositor.focusWindow(ids[0]);
             }
             return;
         }
@@ -737,7 +754,7 @@ Item {
                                     id: nameTxt
                                     anchors.centerIn: parent
                                     width: Math.min(152, implicitWidth)
-                                    text: modelData.name
+                                    text: modelData.name + (modelData.winCount > 1 ? (" · " + modelData.winCount) : "")
                                     color: modelData.focused ? "#ffffff" : (modelData.running ? "#e0e0e0" : "#888888")
                                     font.family: Theme.fontDisplay
                                     font.pixelSize: 13
@@ -779,7 +796,7 @@ Item {
                                             root.togglePin(modelData.name);
                                             root.showToast(root.isPinned(modelData.name) ? "pinned" : "unpinned", modelData.name);
                                         } else {
-                                            root.activateApp(modelData.name, modelData.winId, modelData.focused, modelData.minimized);
+                                            root.activateApp(modelData.name, modelData.winId, modelData.focused, modelData.minimized, modelData.winIds);
                                         }
                                     }
                                 }
@@ -1054,7 +1071,7 @@ Item {
                                             Column {
                                                 Layout.fillWidth: true
                                                 Text {
-                                                    text: modelData.name
+                                                    text: modelData.name + (modelData.winCount > 1 ? (" · " + modelData.winCount) : "")
                                                     color: "#ffffff"
                                                     font.family: Theme.fontDisplay
                                                     font.pixelSize: 14
