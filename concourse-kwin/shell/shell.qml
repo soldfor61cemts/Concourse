@@ -28,6 +28,7 @@ ShellRoot {
     property bool userMenuOpen: false   // top-right user + notifications popover
     property bool userHover: false
     property bool searchOpen: false
+    property bool cheatSheetOpen: false
     property bool deckFromSearch: false
     property bool deskMinimizedActive: false
     property bool appMenuOpen: false     // universal search overlay (click "welcome"!)
@@ -859,6 +860,10 @@ ShellRoot {
         function toggleSearch(): void {
             SoundEngine.play("toggle");
             shellRoot.searchOpen = !shellRoot.searchOpen;
+        }
+        function toggleCheatSheet(): void {
+            SoundEngine.play("toggle");
+            shellRoot.cheatSheetOpen = !shellRoot.cheatSheetOpen;
         }
         function toggleAppMenu(): void {
             shellRoot.appMenuOpen = !shellRoot.appMenuOpen;
@@ -3674,6 +3679,16 @@ ShellRoot {
                 "--", shellRoot.appLauncher, path
             ]);
             shellRoot.viewMode = "desktop";
+        }
+    }
+
+    // Keyboard shortcut cheat sheet overlay (Super+/)
+    CheatSheet {
+        id: cheatSheet
+        open: shellRoot.cheatSheetOpen
+        onDismissed: {
+            shellRoot.cheatSheetOpen = false;
+            if (shellRoot.viewMode !== "deck") compositor.restoreLastFocus();
         }
     }
 

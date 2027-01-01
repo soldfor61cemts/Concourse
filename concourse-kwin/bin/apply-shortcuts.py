@@ -136,6 +136,7 @@ def main() -> int:
         "ConcourseAppMenu": ("Concourse: App Menu Drawer", [META | ord("M")]),
         "ConcourseSearch": ("Concourse: Global Search", [META | KEY_SPACE]),
         "ConcourseSearchAlt": ("Concourse: Global Search (Alt)", [CTRL | ALT | KEY_SPACE]),
+        "ConcourseCheatSheet": ("Concourse: Shortcut Cheat Sheet", [META | ord("/")]),
         "ConcourseClipboard": ("Concourse: Clipboard History", [META | ord("V")]),
         "ConcoursePanorama": ("Concourse: Panorama Tasks", [META | KEY_TAB]),
         "ConcourseQuickAltTab": ("Concourse: Quick Alt+Tab", [ALT | KEY_TAB]),

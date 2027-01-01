@@ -154,6 +154,7 @@ if (typeof registerShortcut === "function") {
     registerShortcut("ConcourseAppMenu", "Concourse: App Menu Drawer", "Meta+M", function() { fireAction("toggleAppMenu"); });
     registerShortcut("ConcourseSearch", "Concourse: Global Search", "Meta+Space", function() { fireAction("toggleSearch"); });
     registerShortcut("ConcourseSearchAlt", "Concourse: Global Search (Alt)", "Ctrl+Alt+Space", function() { fireAction("toggleSearch"); });
+    registerShortcut("ConcourseCheatSheet", "Concourse: Shortcut Cheat Sheet", "Meta+/", function() { fireAction("toggleCheatSheet"); });
     registerShortcut("ConcourseClipboard", "Concourse: Clipboard History", "Meta+V", function() { fireAction("openClipboard"); });
     registerShortcut("ConcoursePanorama", "Concourse: Panorama Tasks", "Meta+Tab", function() { fireAction("toggleTasks"); });
     registerShortcut("ConcourseQuickAltTab", "Concourse: Quick Alt+Tab", "Alt+Tab", function() { fireAction("quickAltTab"); });
