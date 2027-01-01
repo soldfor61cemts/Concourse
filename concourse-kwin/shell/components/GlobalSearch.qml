@@ -424,11 +424,26 @@ PanelWindow {
             y: 0
         }
 
-        // Uniform translucent wash so the live app (or Deck!) shows straight through behind it!
+        // Graduated frosted backdrop: strongest directly behind Search column,
+        // progressively softer toward outer edges (true Wayland variable blur isn't exposed in QS 0.2.1)
         Rectangle {
             anchors.fill: parent
-            color: Theme.isDark ? "#f2000000" : "#f2f4f4f4"
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Theme.isDark ? "#f5000000" : "#f5f4f4f4" }
+                GradientStop { position: 0.45; color: Theme.isDark ? "#e0000000" : "#e0f4f4f4" }
+                GradientStop { position: 1.0; color: Theme.isDark ? "#9e000000" : "#9ef4f4f4" }
+            }
             MouseArea { anchors.fill: parent; onClicked: root.dismissed() }
+        }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Vertical
+                GradientStop { position: 0.0; color: Theme.isDark ? "#70000000" : "#70ffffff" }
+                GradientStop { position: 0.55; color: Theme.isDark ? "#20000000" : "#20ffffff" }
+                GradientStop { position: 1.0; color: Theme.isDark ? "#00000000" : "#00ffffff" }
+            }
         }
 
         // Double scroll with empty search input -> bring up Deck!

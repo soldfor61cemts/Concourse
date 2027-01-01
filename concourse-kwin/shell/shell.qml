@@ -1765,7 +1765,7 @@ ShellRoot {
     // =========================================================
     PanelWindow {
         id: desktopOverlay
-        visible: shellRoot.desktopOpen
+        visible: shellRoot.desktopOpen || deskScrollAnim.running
         anchors {
             top: true
             bottom: true
@@ -1776,6 +1776,8 @@ ShellRoot {
         color: Theme.isDark ? "#050a08" : "#e8efed"
         WlrLayershell.layer: WlrLayer.Bottom
         WlrLayershell.keyboardFocus: (shellRoot.desktopOpen && compositor.openWindows.filter(w => !w.minimized).length === 0) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        property real scrollOffsetX: shellRoot.desktopOpen ? 0 : -260
+        Behavior on scrollOffsetX { NumberAnimation { id: deskScrollAnim; duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutExpo } }
         property int kbIdx: -1
         readonly property var deskTileDefs: ["tunnel", "index", "control", "deck"]
         readonly property int deskItemCount: Math.min(12, desktopOverlay.desktopItems.length)

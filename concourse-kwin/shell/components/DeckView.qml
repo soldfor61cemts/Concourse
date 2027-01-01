@@ -41,11 +41,38 @@ PanelWindow {
     signal openRecentFile(string filePath)
     signal dismissNotification(int idx)
 
-    readonly property int animMs: Theme.reduceMotion ? 0 : 220
+    readonly property int animMs: Theme.reduceMotion ? 0 : 260
     readonly property int gap: 6
     readonly property color tileBg: Theme.isDark ? "#181818" : Theme.bgElev
     readonly property color tileBorder: Theme.isDark ? "#262626" : Theme.border
     readonly property color dimFg: Theme.isDark ? "#888888" : "#666666"
+
+    // Ambient live-flip state (toggles smoothly on offset intervals when idle)
+    property bool flipAlarm: false
+    property bool flipPower: false
+    property bool flipSystem: false
+    property bool flipApps: false
+    property bool flipNet: false
+    property bool flipBt: false
+    property bool flipUptime: false
+    property int _flipTick: 0
+
+    Timer {
+        id: ambientFlipTimer
+        interval: 2600
+        repeat: true
+        running: deckWin.open && !Theme.reduceMotion
+        onTriggered: {
+            deckWin._flipTick = (deckWin._flipTick + 1) % 7;
+            if (deckWin._flipTick === 0) deckWin.flipPower = !deckWin.flipPower;
+            else if (deckWin._flipTick === 1) deckWin.flipSystem = !deckWin.flipSystem;
+            else if (deckWin._flipTick === 2) deckWin.flipApps = !deckWin.flipApps;
+            else if (deckWin._flipTick === 3) deckWin.flipAlarm = !deckWin.flipAlarm;
+            else if (deckWin._flipTick === 4) deckWin.flipNet = !deckWin.flipNet;
+            else if (deckWin._flipTick === 5) deckWin.flipBt = !deckWin.flipBt;
+            else if (deckWin._flipTick === 6) deckWin.flipUptime = !deckWin.flipUptime;
+        }
+    }
 
     // ── Real Data State ───────────────────────────────────────────────────────
     property string nextAlarmText: "no alarms"
@@ -462,12 +489,12 @@ PanelWindow {
         revealStep = Theme.reduceMotion ? 8 : 0;
         if (fromSearch) {
             tx.x = 0;
-            tx.y = Math.round(height * 0.24) || 200;
+            tx.y = Math.round(height * 0.28) || 260;
         } else if (prevView === "apps") {
-            tx.x = -120;
+            tx.x = -Math.round(width * 0.38) || -360;
             tx.y = 0;
         } else {
-            tx.x = 120;
+            tx.x = Math.round(width * 0.38) || 360;
             tx.y = 0;
         }
         rootWrap.opacity = Theme.reduceMotion ? 1.0 : 0.0;
@@ -486,7 +513,7 @@ PanelWindow {
             return;
         }
         _animatingOut = true;
-        exitX.to = (prevView === "apps") ? -120 : 120;
+        exitX.to = (prevView === "apps") ? -(Math.round(width * 0.38) || 360) : (Math.round(width * 0.38) || 360);
         exitY.to = 0;
         exitAnim.restart();
     }
@@ -722,6 +749,12 @@ PanelWindow {
                         border.color: "#ffffff"
                         clip: true
                         opacity: deckWin.revealStep >= 1 ? 1.0 : 0.0
+                        transform: Rotation {
+                            origin.x: tileContinue.width / 2; origin.y: tileContinue.height / 2
+                            axis { x: 1; y: 0; z: 0 }
+                            angle: deckWin.revealStep >= 1 ? 0 : 14
+                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                        }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
                         Image {
@@ -799,7 +832,15 @@ PanelWindow {
                         border.width: deckWin.kbIdx === 1 ? 2 : 1
                         border.color: deckWin.kbIdx === 1 ? "#ffffff" : deckWin.tileBorder
                         opacity: deckWin.revealStep >= 2 ? 1.0 : 0.0
+                        transform: Rotation {
+                            origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2
+                            axis { x: 1; y: 0; z: 0 }
+                            angle: deckWin.revealStep >= 2 ? 0 : 14
+                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                        }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.cMagenta; opacity: deckWin.activePlayer && deckWin.activePlayer.isPlaying ? 1.0 : 0.45 }
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -897,7 +938,7 @@ PanelWindow {
                             anchors.bottom: parent.bottom
                             height: 3
                             width: Math.max(0, Math.min(parent.width, parent.width * (deckWin.mprisPosSec / Math.max(1, deckWin.activePlayer ? deckWin.activePlayer.length : 1))))
-                            color: Theme.fg
+                            color: Theme.cMagenta
                         }
 
                         MouseArea {
@@ -998,12 +1039,29 @@ PanelWindow {
                         border.width: deckWin.kbIdx === 3 ? 2 : 1
                         border.color: deckWin.kbIdx === 3 ? "#ffffff" : deckWin.tileBorder
                         opacity: deckWin.revealStep >= 4 ? 1.0 : 0.0
+                        transform: Rotation {
+                            origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2
+                            axis { x: 1; y: 0; z: 0 }
+                            angle: deckWin.revealStep >= 4 ? 0 : 14
+                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                        }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.nextAlarmText === "no alarms" ? Theme.cTeal : Theme.cAmber; opacity: deckWin.nextAlarmText === "no alarms" ? 0.55 : 1.0 }
 
                         ColumnLayout {
                             anchors.fill: parent
                             anchors.margins: 22
                             spacing: 4
+                            transform: Scale {
+                                origin.x: 120; origin.y: 60
+                                yScale: 1.0
+                                SequentialAnimation on yScale {
+                                    running: deckWin.flipAlarm && !Theme.reduceMotion
+                                    NumberAnimation { to: 0.08; duration: 150; easing.type: Easing.InCubic }
+                                    NumberAnimation { to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                }
+                            }
                             Text { text: "next alarm"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
                             Item { Layout.fillHeight: true }
                             Text {
@@ -1038,12 +1096,34 @@ PanelWindow {
                         border.width: deckWin.kbIdx === 4 ? 2 : 1
                         border.color: deckWin.kbIdx === 4 ? "#ffffff" : deckWin.tileBorder
                         opacity: deckWin.revealStep >= 5 ? 1.0 : 0.0
+                        transform: Rotation {
+                            origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2
+                            axis { x: 1; y: 0; z: 0 }
+                            angle: deckWin.revealStep >= 5 ? 0 : 14
+                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                        }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3
+                            color: deckWin.hasBattery
+                                   ? (deckWin.batteryPct <= 15 && !deckWin.onAcPower ? Theme.cCrimson : (deckWin.batteryPct <= 30 && !deckWin.onAcPower ? Theme.cAmber : Theme.cEmerald))
+                                   : (deckWin.storagePct >= 90 ? Theme.cCrimson : Theme.cEmerald)
+                        }
 
                         ColumnLayout {
                             anchors.fill: parent
                             anchors.margins: 22
                             spacing: 4
+                            transform: Scale {
+                                origin.x: 120; origin.y: 60
+                                yScale: 1.0
+                                SequentialAnimation on yScale {
+                                    running: deckWin.flipPower && !Theme.reduceMotion
+                                    NumberAnimation { to: 0.08; duration: 150; easing.type: Easing.InCubic }
+                                    NumberAnimation { to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                }
+                            }
                             Text {
                                 text: deckWin.hasBattery ? "battery" : "storage"
                                 color: deckWin.dimFg
@@ -1093,12 +1173,29 @@ PanelWindow {
                         border.width: deckWin.kbIdx === 5 ? 2 : 1
                         border.color: deckWin.kbIdx === 5 ? "#ffffff" : deckWin.tileBorder
                         opacity: deckWin.revealStep >= 6 ? 1.0 : 0.0
+                        transform: Rotation {
+                            origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2
+                            axis { x: 1; y: 0; z: 0 }
+                            angle: deckWin.revealStep >= 6 ? 0 : 14
+                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                        }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.cCyan }
 
                         ColumnLayout {
                             anchors.fill: parent
                             anchors.margins: 22
                             spacing: 6
+                            transform: Scale {
+                                origin.x: 120; origin.y: 60
+                                yScale: 1.0
+                                SequentialAnimation on yScale {
+                                    running: deckWin.flipSystem && !Theme.reduceMotion
+                                    NumberAnimation { to: 0.08; duration: 150; easing.type: Easing.InCubic }
+                                    NumberAnimation { to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                }
+                            }
                             Text { text: "system"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
                             Item { Layout.fillHeight: true }
                             RowLayout {
@@ -1106,7 +1203,7 @@ PanelWindow {
                                 Text { text: "cpu"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38 }
                                 Rectangle {
                                     Layout.fillWidth: true; Layout.preferredHeight: 4; color: "#2b2b2b"
-                                    Rectangle { height: parent.height; width: Math.round(parent.width * Math.min(1, ((deckWin.sysMon ? deckWin.sysMon.cpuPercent : 0) / 100))); color: Theme.fg }
+                                    Rectangle { height: parent.height; width: Math.round(parent.width * Math.min(1, ((deckWin.sysMon ? deckWin.sysMon.cpuPercent : 0) / 100))); color: Theme.cCyan; Behavior on width { NumberAnimation { duration: 240 } } }
                                 }
                                 Text { text: (deckWin.sysMon ? deckWin.sysMon.cpuPercent : 0) + "%"; color: Theme.fg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
                             }
@@ -1115,7 +1212,7 @@ PanelWindow {
                                 Text { text: "ram"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38 }
                                 Rectangle {
                                     Layout.fillWidth: true; Layout.preferredHeight: 4; color: "#2b2b2b"
-                                    Rectangle { height: parent.height; width: Math.round(parent.width * Math.min(1, ((deckWin.sysMon ? deckWin.sysMon.ramPercent : 0) / 100))); color: Theme.fg }
+                                    Rectangle { height: parent.height; width: Math.round(parent.width * Math.min(1, ((deckWin.sysMon ? deckWin.sysMon.ramPercent : 0) / 100))); color: Theme.cTeal; Behavior on width { NumberAnimation { duration: 240 } } }
                                 }
                                 Text { text: (deckWin.sysMon ? deckWin.sysMon.ramPercent : 0) + "%"; color: Theme.fg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
                             }
@@ -1134,12 +1231,29 @@ PanelWindow {
                         border.width: deckWin.kbIdx === 6 ? 2 : 1
                         border.color: deckWin.kbIdx === 6 ? "#ffffff" : deckWin.tileBorder
                         opacity: deckWin.revealStep >= 7 ? 1.0 : 0.0
+                        transform: Rotation {
+                            origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2
+                            axis { x: 1; y: 0; z: 0 }
+                            angle: deckWin.revealStep >= 7 ? 0 : 14
+                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                        }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
+
+                        Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.cCobalt }
 
                         ColumnLayout {
                             anchors.fill: parent
                             anchors.margins: 22
                             spacing: 4
+                            transform: Scale {
+                                origin.x: 120; origin.y: 60
+                                yScale: 1.0
+                                SequentialAnimation on yScale {
+                                    running: deckWin.flipApps && !Theme.reduceMotion
+                                    NumberAnimation { to: 0.08; duration: 150; easing.type: Easing.InCubic }
+                                    NumberAnimation { to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                }
+                            }
                             Text { text: "all apps"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
                             Item { Layout.fillHeight: true }
                             Text {
@@ -1232,6 +1346,7 @@ PanelWindow {
                             height: extraWidgetsHost.rH
                             color: deckWin.tileBg
                             border.width: 1; border.color: deckWin.tileBorder
+                            Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: Theme.cSteel; opacity: deckWin.clipboardEntries.length > 0 ? 1.0 : 0.4 }
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -1286,6 +1401,7 @@ PanelWindow {
                             height: extraWidgetsHost.rH
                             color: deckWin.tileBg
                             border.width: 1; border.color: deckWin.tileBorder
+                            Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: (deckWin.notifications && deckWin.notifications.length > 0) ? Theme.cAmber : "#333333" }
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -1330,6 +1446,7 @@ PanelWindow {
                             x: 0; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
                             color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
+                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.netTitle === "offline" ? "#333333" : Theme.cCyan }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
                                 Text { text: "network"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
@@ -1345,6 +1462,7 @@ PanelWindow {
                             x: extraWidgetsHost.colW + deckWin.gap; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
                             color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
+                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.btTitle === "off" ? "#333333" : Theme.cCobalt }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
                                 Text { text: "bluetooth"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
@@ -1360,6 +1478,7 @@ PanelWindow {
                             x: (extraWidgetsHost.colW + deckWin.gap) * 2; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
                             color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
+                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.storagePct >= 90 ? Theme.cCrimson : Theme.cEmerald }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
                                 Text { text: "storage"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
@@ -1379,6 +1498,7 @@ PanelWindow {
                             x: (extraWidgetsHost.colW + deckWin.gap) * 3; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
                             color: deckWin.tileBg; border.width: 1; border.color: deckWin.tileBorder
+                            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.cTeal }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
                                 Text { text: "uptime"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
