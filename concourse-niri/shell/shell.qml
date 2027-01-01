@@ -467,6 +467,7 @@ ShellRoot {
     SsdTitleBar {
         id: ssdTitleBar
         compositor: compositor
+        barActive: !shellRoot.deckOpen && !shellRoot.appsOpen && !shellRoot.tasksOpen && !shellRoot.searchOpen && !shellRoot.splashActive
         onOpenDeck: { SoundEngine.play("toggle"); shellRoot.viewMode = "deck"; }
         onOpenTasks: shellRoot.openTasks()
         onOpenSearch: { SoundEngine.play("toggle"); shellRoot.searchOpen = true; }

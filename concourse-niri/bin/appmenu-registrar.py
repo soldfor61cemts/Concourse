@@ -11,12 +11,22 @@ submenu browsing, and item activation (zero polling, auto-cleans closed apps).
 
 from __future__ import annotations
 
+from pathlib import Path
 import json
 import sys
 import dbus
 import dbus.mainloop.glib
 import dbus.service
 from gi.repository import GLib
+
+
+def _comm_for_pid(pid: int) -> str:
+    if pid <= 0:
+        return ""
+    try:
+        return Path(f"/proc/{pid}/comm").read_text(encoding="utf-8", errors="ignore").strip().lower()
+    except OSError:
+        return ""
 
 
 def _clean_label(raw: str) -> str:
@@ -71,10 +81,12 @@ class AppMenuRegistrar(dbus.service.Object):
             bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus"),
             "org.freedesktop.DBus",
         )
-        # wid -> (sender, path, pid)
-        self.windows: dict[int, tuple[str, str, int]] = {}
-        # pid -> (sender, path, wid)
-        self.by_pid: dict[int, tuple[str, str, int]] = {}
+        # wid -> (sender, path, pid, comm)
+        self.windows: dict[int, tuple[str, str, int, str]] = {}
+        # pid -> (sender, path, wid, comm)
+        self.by_pid: dict[int, tuple[str, str, int, str]] = {}
+        # comm -> (sender, path, wid, pid)  (critical for Niri xwayland-satellite where window.pid is satellite's PID!)
+        self.by_comm: dict[str, tuple[str, str, int, int]] = {}
 
         self._bus_names = [
             dbus.service.BusName("com.canonical.AppMenu.Registrar", bus),
@@ -90,12 +102,29 @@ class AppMenuRegistrar(dbus.service.Object):
 
     def _on_name_owner_changed(self, name: str, old_owner: str, new_owner: str) -> None:
         if old_owner and not new_owner:
-            dead_wids = [w for w, (s, _p, _pid) in self.windows.items() if s == old_owner]
+            dead_wids = [w for w, (s, _p, _pid, _c) in self.windows.items() if s == old_owner]
             for w in dead_wids:
-                _s, _p, pid = self.windows.pop(w)
+                _s, _p, pid, comm = self.windows.pop(w)
                 cur = self.by_pid.get(pid)
                 if cur and cur[2] == w:
                     self.by_pid.pop(pid, None)
+                cur_c = self.by_comm.get(comm)
+                if cur_c and cur_c[2] == w:
+                    self.by_comm.pop(comm, None)
+
+    def _resolve(self, pid: int, app_name: str = "") -> tuple[str, str] | None:
+        info = self.by_pid.get(int(pid))
+        if info:
+            return (info[0], info[1])
+        key = str(app_name or "").strip().lower()
+        if key:
+            info_c = self.by_comm.get(key)
+            if info_c:
+                return (info_c[0], info_c[1])
+            for comm, val in self.by_comm.items():
+                if comm == key or key in comm or comm in key:
+                    return (val[0], val[1])
+        return None
 
     def _pid_for_sender(self, sender: str) -> int:
         try:
@@ -109,19 +138,25 @@ class AppMenuRegistrar(dbus.service.Object):
         s = str(sender or "")
         p = str(path)
         pid = self._pid_for_sender(s)
-        self.windows[w] = (s, p, pid)
+        comm = _comm_for_pid(pid)
+        self.windows[w] = (s, p, pid, comm)
         if pid > 0:
-            self.by_pid[pid] = (s, p, w)
+            self.by_pid[pid] = (s, p, w, comm)
+        if comm:
+            self.by_comm[comm] = (s, p, w, pid)
 
     @dbus.service.method("com.canonical.AppMenu.Registrar", in_signature="u", out_signature="")
     def UnregisterWindow(self, wid) -> None:
         w = int(wid)
         info = self.windows.pop(w, None)
         if info:
-            _s, _p, pid = info
+            _s, _p, pid, comm = info
             cur = self.by_pid.get(pid)
             if cur and cur[2] == w:
                 self.by_pid.pop(pid, None)
+            cur_c = self.by_comm.get(comm)
+            if cur_c and cur_c[2] == w:
+                self.by_comm.pop(comm, None)
 
     @dbus.service.method("com.canonical.AppMenu.Registrar", in_signature="u", out_signature="so")
     def GetMenuForWindow(self, wid):
@@ -130,12 +165,12 @@ class AppMenuRegistrar(dbus.service.Object):
             return ("", dbus.ObjectPath("/"))
         return (info[0], dbus.ObjectPath(info[1]))
 
-    @dbus.service.method("org.concourse.AppMenu", in_signature="ui", out_signature="s")
-    def GetMenuJson(self, pid, parent_id) -> str:
-        info = self.by_pid.get(int(pid))
-        if not info:
+    @dbus.service.method("org.concourse.AppMenu", in_signature="usi", out_signature="s")
+    def GetMenuForApp(self, pid, app_name, parent_id) -> str:
+        resolved = self._resolve(int(pid), str(app_name))
+        if not resolved:
             return json.dumps({"found": False, "items": []})
-        sender, path, _wid = info
+        sender, path = resolved
         parent = int(parent_id)
         try:
             obj = self.bus.get_object(sender, path)
@@ -155,12 +190,12 @@ class AppMenuRegistrar(dbus.service.Object):
         except Exception as exc:
             return json.dumps({"found": False, "error": str(exc), "items": []})
 
-    @dbus.service.method("org.concourse.AppMenu", in_signature="ui", out_signature="b")
-    def ActivateItem(self, pid, item_id) -> bool:
-        info = self.by_pid.get(int(pid))
-        if not info:
+    @dbus.service.method("org.concourse.AppMenu", in_signature="usi", out_signature="b")
+    def ActivateItemForApp(self, pid, app_name, item_id) -> bool:
+        resolved = self._resolve(int(pid), str(app_name))
+        if not resolved:
             return False
-        sender, path, _wid = info
+        sender, path = resolved
         try:
             obj = self.bus.get_object(sender, path)
             iface = dbus.Interface(obj, "com.canonical.dbusmenu")
@@ -169,9 +204,20 @@ class AppMenuRegistrar(dbus.service.Object):
         except Exception:
             return False
 
+    @dbus.service.method("org.concourse.AppMenu", in_signature="ui", out_signature="s")
+    def GetMenuJson(self, pid, parent_id) -> str:
+        return self.GetMenuForApp(pid, "", parent_id)
+
+    @dbus.service.method("org.concourse.AppMenu", in_signature="ui", out_signature="b")
+    def ActivateItem(self, pid, item_id) -> bool:
+        return self.ActivateItemForApp(pid, "", item_id)
+
     @dbus.service.method("org.concourse.AppMenu", in_signature="", out_signature="s")
     def DumpState(self) -> str:
-        return json.dumps({str(pid): {"sender": s, "path": p, "wid": w} for pid, (s, p, w) in self.by_pid.items()})
+        return json.dumps({
+            "by_pid": {str(pid): {"sender": s, "path": p, "wid": w, "comm": c} for pid, (s, p, w, c) in self.by_pid.items()},
+            "by_comm": {c: {"sender": s, "path": p, "wid": w, "pid": pid} for c, (s, p, w, pid) in self.by_comm.items()},
+        })
 
 
 def main() -> int:

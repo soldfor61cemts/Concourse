@@ -342,7 +342,7 @@ Item {
     }
 
     Timer {
-        interval: 1200
+        interval: 400
         running: true
         repeat: true
         triggeredOnStart: true

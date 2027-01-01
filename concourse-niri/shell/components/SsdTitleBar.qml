@@ -64,6 +64,7 @@ PanelWindow {
     readonly property int headerH: 58
     readonly property int drawerW: 264
 
+    property int _lastWinId: -1
     property int _lastPid: -1
     // Source 1: Global DBusMenu (com.canonical.AppMenu.Registrar -> org.concourse.AppMenu)
     property bool hasGlobalMenu: false
@@ -99,8 +100,10 @@ PanelWindow {
             menuOpen = false;
             return;
         }
-        if (focusedWin.pid !== _lastPid) {
+        // Track window ID (not just PID — all XWayland windows share xwayland-satellite's PID!)
+        if (focusedWin.id !== _lastWinId) {
             menuOpen = false;
+            _lastWinId = focusedWin.id;
             _lastPid = focusedWin.pid || -1;
             hasGlobalMenu = false;
             globalMenuItems = [];
@@ -108,47 +111,47 @@ PanelWindow {
             dbusService = "";
             dbusObjPath = "";
             appMenuItems = [];
-            if (needsTitleBar && _lastPid > 0) {
-                fetchGlobalMenu(_lastPid, 0);
+            if (needsTitleBar) {
+                fetchGlobalMenu(_lastPid, shortAppName, 0);
                 probeKdeApp(_lastPid, shortAppName);
             }
         }
     }
 
     onMenuOpenChanged: {
-        if (menuOpen && focusedWin && focusedWin.pid > 0) {
+        if (menuOpen && focusedWin) {
             menuBreadcrumb = [];
-            fetchGlobalMenu(focusedWin.pid, 0);
+            fetchGlobalMenu(focusedWin.pid || 0, shortAppName, 0);
             if (!hasGlobalMenu && dbusService === "") {
-                probeKdeApp(focusedWin.pid, shortAppName);
+                probeKdeApp(focusedWin.pid || 0, shortAppName);
             }
         }
     }
 
     onNeedsTitleBarChanged: {
         if (!needsTitleBar) menuOpen = false;
-        else if (focusedWin && focusedWin.pid > 0) {
-            fetchGlobalMenu(focusedWin.pid, 0);
-            if (dbusService === "") probeKdeApp(focusedWin.pid, shortAppName);
+        else if (focusedWin) {
+            fetchGlobalMenu(focusedWin.pid || 0, shortAppName, 0);
+            if (dbusService === "") probeKdeApp(focusedWin.pid || 0, shortAppName);
         }
     }
 
-    function fetchGlobalMenu(pid, parentId) {
+    function fetchGlobalMenu(pid, appName, parentId) {
         globalMenuProc.command = [
             "python3", "-c",
-            "import sys,dbus; bus=dbus.SessionBus(); obj=bus.get_object('org.concourse.AppMenu','/com/canonical/AppMenu/Registrar'); print(obj.GetMenuJson(int(sys.argv[1]), int(sys.argv[2]), dbus_interface='org.concourse.AppMenu'))",
-            String(pid), String(parentId)
+            "import sys,dbus; bus=dbus.SessionBus(); obj=bus.get_object('org.concourse.AppMenu','/com/canonical/AppMenu/Registrar'); print(obj.GetMenuForApp(int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), dbus_interface='org.concourse.AppMenu'))",
+            String(pid || 0), String(appName || ""), String(parentId || 0)
         ];
         globalMenuProc.running = true;
     }
 
     function activateGlobalItem(itemId) {
-        if (!focusedWin || focusedWin.pid <= 0) return;
+        if (!focusedWin) return;
         SoundEngine.play("press");
         Quickshell.execDetached([
             "python3", "-c",
-            "import sys,dbus; bus=dbus.SessionBus(); obj=bus.get_object('org.concourse.AppMenu','/com/canonical/AppMenu/Registrar'); obj.ActivateItem(int(sys.argv[1]), int(sys.argv[2]), dbus_interface='org.concourse.AppMenu')",
-            String(focusedWin.pid), String(itemId)
+            "import sys,dbus; bus=dbus.SessionBus(); obj=bus.get_object('org.concourse.AppMenu','/com/canonical/AppMenu/Registrar'); obj.ActivateItemForApp(int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), dbus_interface='org.concourse.AppMenu')",
+            String(focusedWin.pid || 0), String(shortAppName || ""), String(itemId)
         ]);
     }
 
@@ -239,7 +242,7 @@ PanelWindow {
     implicitHeight: headerH
     exclusiveZone: (visible && barMode === "push") ? headerH : 0
     color: "transparent"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: menuOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     MouseArea {
@@ -477,7 +480,7 @@ PanelWindow {
                         const next = root.menuBreadcrumb.slice(0, -1);
                         root.menuBreadcrumb = next;
                         const parentId = next.length > 0 ? next[next.length - 1].id : 0;
-                        if (root.focusedWin && root.focusedWin.pid > 0) root.fetchGlobalMenu(root.focusedWin.pid, parentId);
+                        if (root.focusedWin) root.fetchGlobalMenu(root.focusedWin.pid || 0, root.shortAppName, parentId);
                     }
                 }
             }
@@ -552,7 +555,7 @@ PanelWindow {
                                             const next = root.menuBreadcrumb.slice();
                                             next.push({ id: modelData.id, label: modelData.label });
                                             root.menuBreadcrumb = next;
-                                            if (root.focusedWin && root.focusedWin.pid > 0) root.fetchGlobalMenu(root.focusedWin.pid, modelData.id);
+                                            if (root.focusedWin) root.fetchGlobalMenu(root.focusedWin.pid || 0, root.shortAppName, modelData.id);
                                         } else {
                                             root.menuOpen = false;
                                             root.activateGlobalItem(modelData.id);
