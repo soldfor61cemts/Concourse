@@ -26,9 +26,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -280,10 +282,22 @@ class ControlWindow(QMainWindow):
         sub_row.setSpacing(8)
         self.ap_stack = QStackedWidget()
         btn_desk = MetroButton("desktop", primary=True)
+        btn_wp = MetroButton("wallpaper")
         btn_dock = MetroButton("dock")
-        btn_desk.clicked.connect(lambda: (self.ap_stack.setCurrentIndex(0), setattr(btn_desk, "primary", True), setattr(btn_dock, "primary", False), btn_desk.apply_theme(), btn_dock.apply_theme()))
-        btn_dock.clicked.connect(lambda: (self.ap_stack.setCurrentIndex(1), setattr(btn_desk, "primary", False), setattr(btn_dock, "primary", True), btn_desk.apply_theme(), btn_dock.apply_theme()))
+        ap_btns = (btn_desk, btn_wp, btn_dock)
+
+        def _set_ap_tab(idx: int) -> None:
+            sound.play("tick")
+            self.ap_stack.setCurrentIndex(idx)
+            for bi, b in enumerate(ap_btns):
+                b.primary = (bi == idx)
+                b.apply_theme()
+
+        btn_desk.clicked.connect(lambda: _set_ap_tab(0))
+        btn_wp.clicked.connect(lambda: _set_ap_tab(1))
+        btn_dock.clicked.connect(lambda: _set_ap_tab(2))
         sub_row.addWidget(btn_desk)
+        sub_row.addWidget(btn_wp)
         sub_row.addWidget(btn_dock)
         sub_row.addStretch(1)
         l.addLayout(sub_row)
@@ -331,12 +345,167 @@ class ControlWindow(QMainWindow):
         sp_row.addStretch(1)
         dl.addLayout(sp_row)
 
-        dl.addWidget(self._cap("DESKTOP WALLPAPER PATH"))
+        dl.addStretch(1)
+
+        # Dedicated Wallpaper Browser & Selector sub-tab
+        ww = QWidget()
+        wl = QVBoxLayout(ww)
+        wl.setContentsMargins(0, 8, 0, 0)
+        wl.setSpacing(12)
+
+        wl.addWidget(self._cap("ACTIVE WALLPAPER"))
+        wp_preview = QLabel("no wallpaper selected  ·  pure metro canvas")
+        wp_preview.setFixedHeight(190)
+        wp_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        wp_preview.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.border}; color: {theme.fg_dim}; font-size: 12px;")
+        wl.addWidget(wp_preview)
+
+        wp_row = QHBoxLayout()
+        wp_row.setSpacing(8)
         wp = QLineEdit(theme.wallpaper_path)
         wp.setPlaceholderText("/home/void/Pictures/wallpaper.jpg")
-        wp.textChanged.connect(lambda t: (setattr(theme, "wallpaper_path", t.strip()), theme.save()))
-        dl.addWidget(wp)
-        dl.addStretch(1)
+        btn_wp_browse = MetroButton("browse image…", primary=True)
+        btn_wp_folder = MetroButton("scan folder…")
+        btn_wp_clear = MetroButton("clear")
+        wp_row.addWidget(wp, 1)
+        wp_row.addWidget(btn_wp_browse)
+        wp_row.addWidget(btn_wp_folder)
+        wp_row.addWidget(btn_wp_clear)
+        wl.addLayout(wp_row)
+
+        wl.addWidget(self._cap("WALLPAPER LIBRARY"))
+        wp_grid_host = QWidget()
+        wp_grid = QGridLayout(wp_grid_host)
+        wp_grid.setContentsMargins(8, 8, 8, 8)
+        wp_grid.setSpacing(10)
+        wp_scroll = QScrollArea()
+        wp_scroll.setWidgetResizable(True)
+        wp_scroll.setMinimumHeight(260)
+        wp_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        wp_scroll.setStyleSheet("QScrollArea { border: 1px solid " + theme.border + "; background: " + theme.bg + "; }")
+        wp_scroll.setWidget(wp_grid_host)
+        wl.addWidget(wp_scroll, 1)
+
+        wp_status = QLabel("")
+        wp_status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 11px;")
+        wl.addWidget(wp_status)
+
+        wp_exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+        wp_cards: dict[str, QPushButton] = {}
+        wp_scan_dirs: list[Path] = [
+            Path.home() / "Pictures" / "Wallpapers",
+            Path.home() / "Pictures",
+            Path("/usr/share/backgrounds"),
+        ]
+
+        def _update_wp_preview(path_str: str) -> None:
+            p = Path(path_str) if path_str else None
+            if p and p.is_file():
+                pm = QPixmap(str(p))
+                if not pm.isNull():
+                    wp_preview.setPixmap(pm.scaled(900, 186, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                    wp_status.setText(f"active: {p.name}  ({pm.width()}×{pm.height()})  ·  {p.parent}")
+                    return
+            wp_preview.clear()
+            wp_preview.setText("no wallpaper selected  ·  pure metro canvas")
+            wp_status.setText("using pure metro ambient background")
+
+        def _select_wp(path_str: str) -> None:
+            sound.play("snap")
+            setattr(theme, "wallpaper_path", path_str)
+            theme.save()
+            wp.blockSignals(True)
+            wp.setText(path_str)
+            wp.blockSignals(False)
+            _update_wp_preview(path_str)
+            for k, btn in wp_cards.items():
+                sel = (k == path_str)
+                btn.setStyleSheet(
+                    f"QPushButton {{ background: {theme.bg_elev}; border: {'2px solid ' + theme.accent if sel else '1px solid ' + theme.border}; padding: 2px; }}"
+                    f"QPushButton:hover {{ border-color: {theme.accent}; }}"
+                )
+
+        def _scan_wallpapers(extra_dir: Path | None = None) -> None:
+            while wp_grid.count():
+                it = wp_grid.takeAt(0)
+                w_old = it.widget()
+                if w_old is not None:
+                    w_old.hide()
+                    w_old.setParent(None)
+                    w_old.deleteLater()
+            wp_cards.clear()
+            dirs = ([extra_dir] if extra_dir else []) + wp_scan_dirs
+            found: list[Path] = []
+            seen: set[str] = set()
+            for d in dirs:
+                if not d.is_dir():
+                    continue
+                try:
+                    for fp in sorted(d.rglob("*")) if d == extra_dir else sorted(d.iterdir()):
+                        if fp.is_file() and fp.suffix.lower() in wp_exts:
+                            sp = str(fp)
+                            if sp not in seen:
+                                seen.add(sp)
+                                found.append(fp)
+                        if len(found) >= 32:
+                            break
+                except OSError:
+                    pass
+                if len(found) >= 32:
+                    break
+
+            if not found:
+                lbl = QLabel("no images found — click 'browse image…' or 'scan folder…'")
+                lbl.setStyleSheet(f"color: {theme.fg_dim}; font-size: 12px; padding: 18px;")
+                wp_grid.addWidget(lbl, 0, 0, 1, 4)
+                return
+
+            from PyQt6.QtCore import QSize
+            from PyQt6.QtGui import QIcon
+            cols = 4
+            for idx, img_path in enumerate(found):
+                sp = str(img_path)
+                card = QPushButton()
+                card.setFixedHeight(108)
+                card.setCursor(Qt.CursorShape.PointingHandCursor)
+                card.setToolTip(img_path.name)
+                pm = QPixmap(sp)
+                if not pm.isNull():
+                    card.setIcon(QIcon(pm.scaled(210, 102, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)))
+                    card.setIconSize(QSize(210, 102))
+                else:
+                    card.setText(img_path.name[:14])
+                sel = (sp == theme.wallpaper_path)
+                card.setStyleSheet(
+                    f"QPushButton {{ background: {theme.bg_elev}; border: {'2px solid ' + theme.accent if sel else '1px solid ' + theme.border}; padding: 2px; }}"
+                    f"QPushButton:hover {{ border-color: {theme.accent}; }}"
+                )
+                card.clicked.connect(lambda _=False, p_str=sp: _select_wp(p_str))
+                wp_cards[sp] = card
+                wp_grid.addWidget(card, idx // cols, idx % cols)
+            for c in range(cols):
+                wp_grid.setColumnStretch(c, 1)
+
+        def _browse_image() -> None:
+            start = str(Path.home() / "Pictures") if (Path.home() / "Pictures").is_dir() else str(Path.home())
+            chosen, _ = QFileDialog.getOpenFileName(w, "Select Wallpaper", start, "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+            if chosen:
+                _select_wp(chosen)
+                _scan_wallpapers(Path(chosen).parent)
+
+        def _browse_folder() -> None:
+            start = str(Path.home() / "Pictures") if (Path.home() / "Pictures").is_dir() else str(Path.home())
+            chosen = QFileDialog.getExistingDirectory(w, "Select Wallpaper Folder", start)
+            if chosen:
+                _scan_wallpapers(Path(chosen))
+
+        wp.textChanged.connect(lambda t: (setattr(theme, "wallpaper_path", t.strip()), theme.save(), _update_wp_preview(t.strip())))
+        btn_wp_browse.clicked.connect(_browse_image)
+        btn_wp_folder.clicked.connect(_browse_folder)
+        btn_wp_clear.clicked.connect(lambda: _select_wp(""))
+
+        _update_wp_preview(theme.wallpaper_path)
+        _scan_wallpapers()
 
         kw = QWidget()
         kl = QVBoxLayout(kw)
@@ -361,6 +530,7 @@ class ControlWindow(QMainWindow):
         kl.addStretch(1)
 
         self.ap_stack.addWidget(dw)
+        self.ap_stack.addWidget(ww)
         self.ap_stack.addWidget(kw)
         l.addWidget(self.ap_stack, 1)
         return w

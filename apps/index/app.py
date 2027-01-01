@@ -2,18 +2,21 @@
 """Concourse Index — Full Editorial Metro File Manager (PyQt6).
 
 Features:
-- Clean 3-pane editorial layout: Places rail (with live disk usage) | Breadcrumb + cards/list | Details inspector
+- Clean 3-pane editorial layout: Places rail (with live disk usage) | Tabs + Breadcrumb + cards/list | Details inspector
+- Tabs system: Ctrl+T new tab, Ctrl+W close tab, Ctrl+Tab cycle, middle-click folder to open in new tab
 - History navigation: Back / Forward / Up (Alt+Left / Alt+Right / Alt+Up)
-- Full file operations: New, Copy (Ctrl+C), Cut (Ctrl+X), Paste (Ctrl+V), Rename (F2), Trash (Delete)
-- Conflict-safe paste, safe `gio trash`, Metro modals & context menu
+- Full file operations: New, Open With (MIME-aware + set default), Copy (Ctrl+C), Cut (Ctrl+X), Paste (Ctrl+V), Rename (F2), Copy Path, Trash (Delete)
+- Conflict-safe paste, safe `gio trash`, Metro modals & context menu on files, folders, and empty space
 - Sort by name / modified / size / type, filter folder, toggle hidden files
-- Rich inspector previews: live image thumbnails & text/code snippets, plus `open` / `system open` / `open in tunnel`
+- Rich inspector previews: live image thumbnails & text/code snippets, plus `open` / `open with` / `system open` / `open in tunnel`
 """
 
 from __future__ import annotations
 
+import configparser
 import datetime
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -26,6 +29,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QGridLayout,
     QHBoxLayout,
@@ -236,15 +240,237 @@ class ConfirmTrashDialog(QDialog):
         self.setStyleSheet(f"QDialog {{ background: {theme.bg_elev}; border: 2px solid #e51400; }}" + theme.base_qss())
 
 
+_DESKTOP_CACHE: list[dict] | None = None
+
+
+def detect_mime_type(path: Path) -> str:
+    if path.is_dir():
+        return "inode/directory"
+    if shutil.which("gio"):
+        try:
+            out = subprocess.check_output(
+                ["gio", "info", "-a", "standard::content-type", str(path)],
+                text=True, stderr=subprocess.DEVNULL, timeout=1.5,
+            )
+            for line in out.splitlines():
+                if "standard::content-type:" in line:
+                    return line.split("standard::content-type:", 1)[1].strip()
+        except Exception:
+            pass
+    if shutil.which("xdg-mime"):
+        try:
+            return subprocess.check_output(
+                ["xdg-mime", "query", "filetype", str(path)],
+                text=True, stderr=subprocess.DEVNULL, timeout=1.5,
+            ).strip()
+        except Exception:
+            pass
+    return ""
+
+
+def discover_desktop_apps(mime_type: str = "") -> tuple[list[dict], list[dict]]:
+    global _DESKTOP_CACHE
+    if _DESKTOP_CACHE is None:
+        dirs = [
+            Path.home() / ".local" / "share" / "applications",
+            Path("/usr/share/applications"),
+            Path("/var/lib/flatpak/exports/share/applications"),
+            Path.home() / ".local" / "share" / "flatpak" / "exports" / "share" / "applications",
+        ]
+        seen_ids: set[str] = set()
+        apps: list[dict] = []
+        for d in dirs:
+            if not d.is_dir():
+                continue
+            for fp in sorted(d.glob("*.desktop")):
+                if fp.name in seen_ids:
+                    continue
+                try:
+                    cp = configparser.ConfigParser(interpolation=None, strict=False)
+                    cp.read(fp, encoding="utf-8")
+                    if not cp.has_section("Desktop Entry"):
+                        continue
+                    sec = cp["Desktop Entry"]
+                    if sec.get("Type", "").strip() != "Application":
+                        continue
+                    if sec.get("NoDisplay", "").strip().lower() == "true":
+                        continue
+                    if sec.get("Hidden", "").strip().lower() == "true":
+                        continue
+                    name = sec.get("Name", "").strip()
+                    exec_cmd = sec.get("Exec", "").strip()
+                    if not name or not exec_cmd:
+                        continue
+                    mimes = [m.strip() for m in sec.get("MimeType", "").split(";") if m.strip()]
+                    seen_ids.add(fp.name)
+                    apps.append({
+                        "desktop_id": fp.name,
+                        "name": name,
+                        "exec": exec_cmd,
+                        "mimes": mimes,
+                        "terminal": sec.get("Terminal", "").strip().lower() == "true",
+                    })
+                except Exception:
+                    continue
+        apps.sort(key=lambda a: a["name"].lower())
+        _DESKTOP_CACHE = apps
+
+    rec: list[dict] = []
+    other: list[dict] = []
+    mt_base = mime_type.split("/", 1)[0] + "/*" if "/" in mime_type else ""
+    fallback_mime = "text/plain" if mime_type.startswith("text/") else ""
+    for a in _DESKTOP_CACHE:
+        if mime_type and (
+            mime_type in a["mimes"]
+            or (mt_base and mt_base in a["mimes"])
+            or (fallback_mime and fallback_mime in a["mimes"])
+        ):
+            rec.append(a)
+        else:
+            other.append(a)
+    return rec, other
+
+
+def launch_desktop_app(app_entry: dict, target: Path) -> bool:
+    raw = app_entry.get("exec", "")
+    if not raw:
+        return False
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        tokens = raw.split()
+    cmd: list[str] = []
+    placed = False
+    for tok in tokens:
+        if tok in ("%f", "%F"):
+            cmd.append(str(target))
+            placed = True
+        elif tok in ("%u", "%U"):
+            cmd.append(target.as_uri())
+            placed = True
+        elif tok in ("%i", "%c", "%k", "%d", "%D", "%n", "%N", "%v", "%m"):
+            continue
+        else:
+            cmd.append(tok)
+    if not placed:
+        cmd.append(str(target))
+    if app_entry.get("terminal"):
+        cmd = [LAUNCHER, "tunnel", " ".join(shlex.quote(c) for c in cmd)]
+    try:
+        subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+        )
+        return True
+    except Exception:
+        return False
+
+
+class OpenWithDialog(QDialog):
+    def __init__(self, target: Path, mime_type: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.target = target
+        self.mime_type = mime_type
+        self.selected_app: dict | None = None
+        self.rec_apps, self.other_apps = discover_desktop_apps(mime_type)
+
+        self.setWindowTitle("open with")
+        self.setFixedSize(480, 520)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 22, 24, 20)
+        lay.setSpacing(12)
+
+        t = QLabel("open with")
+        t.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 200; border: none;")
+        lay.addWidget(t)
+
+        sub = QLabel(f"{target.name}" + (f"   ·   {mime_type}" if mime_type else ""))
+        sub.setStyleSheet(f"color: {theme.fg_muted}; font-size: 11px; border: none;")
+        sub.setWordWrap(True)
+        lay.addWidget(sub)
+
+        self.filter_inp = QLineEdit()
+        self.filter_inp.setPlaceholderText("filter applications…")
+        self.filter_inp.setFixedHeight(34)
+        self.filter_inp.textChanged.connect(self._populate)
+        lay.addWidget(self.filter_inp)
+
+        self.list_w = QListWidget()
+        self.list_w.setStyleSheet(
+            f"QListWidget {{ background: {theme.bg}; border: 1px solid {theme.border}; font-size: 13px; }}"
+            f"QListWidget::item {{ padding: 10px 14px; border-bottom: 1px solid {theme.border}; color: {theme.fg}; }}"
+            f"QListWidget::item:selected {{ background: {theme.accent}; color: #ffffff; }}"
+            f"QListWidget::item:hover {{ background: {theme.bg_hover}; }}"
+        )
+        self.list_w.itemDoubleClicked.connect(lambda _it: self._confirm())
+        lay.addWidget(self.list_w, 1)
+
+        self.chk_default = QCheckBox(f"always use for {mime_type or 'this type'}")
+        self.chk_default.setVisible(bool(mime_type and shutil.which("xdg-mime")))
+        self.chk_default.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px; border: none;")
+        lay.addWidget(self.chk_default)
+
+        br = QHBoxLayout()
+        br.addStretch(1)
+        bc = MetroButton("cancel")
+        bc.clicked.connect(self.reject)
+        bo = MetroButton("open", primary=True)
+        bo.clicked.connect(self._confirm)
+        br.addWidget(bc)
+        br.addWidget(bo)
+        lay.addLayout(br)
+
+        self.setStyleSheet(f"QDialog {{ background: {theme.bg_elev}; border: 2px solid {theme.accent}; }}" + theme.base_qss())
+        self._populate("")
+
+    def _populate(self, q: str) -> None:
+        ql = q.strip().lower()
+        self.list_w.clear()
+        items = [(True, a) for a in self.rec_apps] + [(False, a) for a in self.other_apps]
+        for is_rec, a in items:
+            if ql and ql not in a["name"].lower() and ql not in a["desktop_id"].lower():
+                continue
+            badge = "  ★ recommended" if is_rec else ""
+            it = QListWidgetItem(f"{a['name']}{badge}")
+            it.setData(Qt.ItemDataRole.UserRole, a)
+            if is_rec:
+                it.setForeground(Qt.GlobalColor.white)
+            self.list_w.addItem(it)
+        if self.list_w.count() > 0:
+            self.list_w.setCurrentRow(0)
+
+    def _confirm(self) -> None:
+        it = self.list_w.currentItem()
+        if not it:
+            return
+        self.selected_app = it.data(Qt.ItemDataRole.UserRole)
+        if self.selected_app and self.chk_default.isChecked() and self.mime_type and shutil.which("xdg-mime"):
+            try:
+                subprocess.run(
+                    ["xdg-mime", "default", self.selected_app["desktop_id"], self.mime_type],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.0,
+                )
+            except Exception:
+                pass
+        self.accept()
+
+
 class _EntryCard(QWidget):
     """Crisp editorial Metro card for a folder or file (color-coded left stripe + clean hierarchy)."""
 
-    def __init__(self, path: Path, selected: bool, on_select, on_open, on_menu, parent: QWidget | None = None) -> None:
+    def __init__(self, path: Path, selected: bool, on_select, on_open, on_menu, on_new_tab, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.path = path
         self._on_select = on_select
         self._on_open = on_open
         self._on_menu = on_menu
+        self._on_new_tab = on_new_tab
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(112)
         self.setObjectName("entryCard")
@@ -294,9 +520,13 @@ class _EntryCard(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             sound.play("tick")
             self._on_select(self.path)
+        elif event.button() == Qt.MouseButton.MiddleButton and self.path.is_dir():
+            self._on_new_tab(self.path)
         elif event.button() == Qt.MouseButton.RightButton:
             self._on_select(self.path)
             self._on_menu(self.path, event.globalPosition().toPoint())
+            event.accept()
+            return
         super().mousePressEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
@@ -317,6 +547,14 @@ class IndexWindow(QMainWindow):
         self.current_path = Path(start_path) if (start_path and os.path.isdir(start_path)) else Path.home()
         self.history: list[Path] = [self.current_path]
         self.hist_idx: int = 0
+        self.tabs: list[dict] = [{
+            "path": self.current_path,
+            "history": [self.current_path],
+            "hist_idx": 0,
+            "sort_mode": "name",
+            "filter": "",
+        }]
+        self.active_tab: int = 0
         self.entries: list[Path] = []
         self.selected: Path | None = None
         self.clipboard: tuple[str, Path] | None = None  # ("copy" | "cut", path)
@@ -337,6 +575,7 @@ class IndexWindow(QMainWindow):
             window=self,
             description="Full editorial Metro file manager with history, copy/cut/paste, rename, safe trash, previews, and pinned places.",
         )
+        self.header.add_menu_item("new tab", lambda: self.add_tab(self.current_path))
         self.header.add_menu_item("new item", self.open_new_dialog)
         self.header.add_menu_item("paste here", self._paste, checked_getter=None)
         self.header.add_menu_item("pin current folder", self._pin_current)
@@ -409,11 +648,19 @@ class IndexWindow(QMainWindow):
         rl.addWidget(disk_wrap)
         body.addWidget(self.rail)
 
-        # Center area: Breadcrumb + back/fwd/up + sort + clipboard status
+        # Center area: Tabs + Breadcrumb + back/fwd/up + sort + clipboard status
         self.center = QWidget()
         cl = QVBoxLayout(self.center)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(0)
+
+        self.tab_strip = QWidget()
+        self.tab_strip.setObjectName("indexTabStrip")
+        self.tab_strip.setFixedHeight(36)
+        self.tab_lay = QHBoxLayout(self.tab_strip)
+        self.tab_lay.setContentsMargins(0, 0, 0, 0)
+        self.tab_lay.setSpacing(0)
+        cl.addWidget(self.tab_strip)
 
         path_bar = QWidget()
         path_bar.setObjectName("indexPathBar")
@@ -470,6 +717,8 @@ class IndexWindow(QMainWindow):
         self.scroll_tiles.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll_tiles.setStyleSheet("QScrollArea { border: none; background: transparent; }")
         self.tiles_host = QWidget()
+        self.tiles_host.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tiles_host.customContextMenuRequested.connect(self._on_empty_menu)
         self.tiles_grid = QGridLayout(self.tiles_host)
         self.tiles_grid.setContentsMargins(24, 22, 24, 24)
         self.tiles_grid.setSpacing(14)
@@ -521,6 +770,8 @@ class IndexWindow(QMainWindow):
         act_row.addWidget(b_ren)
         act_row.addWidget(b_del)
 
+        self.btn_open_with = MetroButton("open with…")
+        self.btn_open_with.clicked.connect(lambda: self.selected and self._open_with_dialog(self.selected))
         self.btn_sys_open = MetroButton("system open")
         self.btn_sys_open.clicked.connect(self._system_open)
         self.btn_open_tunnel = MetroButton("open in tunnel")
@@ -534,6 +785,7 @@ class IndexWindow(QMainWindow):
         il.addStretch(1)
         il.addWidget(self.btn_open_item)
         il.addLayout(act_row)
+        il.addWidget(self.btn_open_with)
         il.addWidget(self.btn_sys_open)
         il.addWidget(self.btn_open_tunnel)
         body.addWidget(self.inspector)
@@ -552,11 +804,145 @@ class IndexWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+H"), self, self._toggle_hidden)
         QShortcut(QKeySequence("Ctrl+F"), self, lambda: self.search_inp.setFocus())
         QShortcut(QKeySequence("Ctrl+N"), self, self.open_new_dialog)
+        QShortcut(QKeySequence("Ctrl+T"), self, lambda: self.add_tab(self.current_path))
+        QShortcut(QKeySequence("Ctrl+W"), self, lambda: self.close_tab(self.active_tab))
+        QShortcut(QKeySequence("Ctrl+Tab"), self, lambda: self._cycle_tab(1))
+        QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, lambda: self._cycle_tab(-1))
 
         self.apply_theme()
         theme.changed.connect(self.apply_theme)
         self._rebuild_places()
+        self._rebuild_tabs()
         self.load_dir(self.current_path, push_history=False)
+
+    # ── Tabs system ───────────────────────────────────────────────────────────
+
+    def _save_active_tab(self) -> None:
+        if 0 <= self.active_tab < len(self.tabs):
+            self.tabs[self.active_tab] = {
+                "path": self.current_path,
+                "history": list(self.history),
+                "hist_idx": self.hist_idx,
+                "sort_mode": self.sort_mode,
+                "filter": self.search_inp.text(),
+            }
+
+    def add_tab(self, path: Path | None = None) -> None:
+        target = path if (path and path.is_dir()) else self.current_path
+        self._save_active_tab()
+        self.tabs.append({
+            "path": target,
+            "history": [target],
+            "hist_idx": 0,
+            "sort_mode": self.sort_mode,
+            "filter": "",
+        })
+        sound.play("tick")
+        self.switch_tab(len(self.tabs) - 1)
+
+    def switch_tab(self, idx: int) -> None:
+        if idx < 0 or idx >= len(self.tabs):
+            return
+        self._save_active_tab()
+        self.active_tab = idx
+        t = self.tabs[idx]
+        self.current_path = t["path"]
+        self.history = list(t["history"])
+        self.hist_idx = t["hist_idx"]
+        self.sort_mode = t["sort_mode"]
+        self.btn_sort.setText(f"sort: {self.sort_mode}")
+        self.search_inp.blockSignals(True)
+        self.search_inp.setText(t["filter"])
+        self.search_inp.blockSignals(False)
+        self._rebuild_tabs()
+        self.load_dir(self.current_path, push_history=False)
+
+    def close_tab(self, idx: int) -> None:
+        if len(self.tabs) <= 1:
+            return
+        sound.play("toggle")
+        self.tabs.pop(idx)
+        next_idx = min(self.active_tab, len(self.tabs) - 1)
+        if idx < self.active_tab:
+            next_idx = max(0, self.active_tab - 1)
+        self.active_tab = next_idx
+        t = self.tabs[next_idx]
+        self.current_path = t["path"]
+        self.history = list(t["history"])
+        self.hist_idx = t["hist_idx"]
+        self.sort_mode = t["sort_mode"]
+        self.btn_sort.setText(f"sort: {self.sort_mode}")
+        self.search_inp.blockSignals(True)
+        self.search_inp.setText(t["filter"])
+        self.search_inp.blockSignals(False)
+        self._rebuild_tabs()
+        self.load_dir(self.current_path, push_history=False)
+
+    def _cycle_tab(self, delta: int) -> None:
+        if len(self.tabs) <= 1:
+            return
+        sound.play("tick")
+        self.switch_tab((self.active_tab + delta) % len(self.tabs))
+
+    def _rebuild_tabs(self) -> None:
+        while self.tab_lay.count():
+            it = self.tab_lay.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        for i, t in enumerate(self.tabs):
+            p: Path = t["path"]
+            title = "home" if p == Path.home() else (p.name.lower() or "/")
+            active = (i == self.active_tab)
+            holder = QWidget()
+            holder.setFixedHeight(36)
+            holder.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            holder.setStyleSheet(
+                f"background: {theme.bg if active else theme.bg_elev}; "
+                f"border-right: 1px solid {theme.border}; "
+                f"border-bottom: {'2px solid ' + theme.accent if active else '1px solid ' + theme.border};"
+            )
+            hl = QHBoxLayout(holder)
+            hl.setContentsMargins(14, 0, 6 if len(self.tabs) > 1 else 14, 0)
+            hl.setSpacing(6)
+            tb = QPushButton(title[:18])
+            tb.setCursor(Qt.CursorShape.PointingHandCursor)
+            tb.setStyleSheet(
+                f"QPushButton {{ background: transparent; border: none; color: {theme.fg if active else theme.fg_muted}; "
+                f"font-size: 12px; font-weight: {'400' if active else '200'}; text-align: left; padding: 0; }}"
+                f"QPushButton:hover {{ color: {theme.fg}; }}"
+            )
+            tb.clicked.connect(lambda _=False, idx=i: self.switch_tab(idx))
+            hl.addWidget(tb)
+            if len(self.tabs) > 1:
+                cb = QPushButton("×")
+                cb.setFixedSize(22, 22)
+                cb.setCursor(Qt.CursorShape.PointingHandCursor)
+                cb.setStyleSheet(
+                    f"QPushButton {{ background: transparent; border: none; color: {theme.fg_dim}; font-size: 13px; }}"
+                    f"QPushButton:hover {{ background: #e51400; color: #ffffff; }}"
+                )
+                cb.clicked.connect(lambda _=False, idx=i: self.close_tab(idx))
+                hl.addWidget(cb)
+            self.tab_lay.addWidget(holder)
+
+        add_btn = QPushButton("+")
+        add_btn.setFixedSize(36, 36)
+        add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        add_btn.setToolTip("new tab (ctrl+t)")
+        add_btn.setStyleSheet(
+            f"QPushButton {{ background: {theme.bg_elev}; border: none; border-right: 1px solid {theme.border}; "
+            f"border-bottom: 1px solid {theme.border}; color: {theme.fg_muted}; font-size: 16px; }}"
+            f"QPushButton:hover {{ background: {theme.bg_hover}; color: {theme.accent}; }}"
+        )
+        add_btn.clicked.connect(lambda: self.add_tab(self.current_path))
+        self.tab_lay.addWidget(add_btn)
+
+        spacer = QWidget()
+        spacer.setStyleSheet(f"background: {theme.bg_elev}; border-bottom: 1px solid {theme.border};")
+        self.tab_lay.addWidget(spacer, 1)
 
     # ── Navigation & sorting ──────────────────────────────────────────────────
 
@@ -689,7 +1075,15 @@ class IndexWindow(QMainWindow):
         except Exception as exc:
             self.ins_meta.setText(f"trash failed: {exc}")
 
-    def _show_context_menu(self, path: Path, global_pos) -> None:
+    def _open_with_dialog(self, path: Path) -> None:
+        sound.play("tick")
+        mime = detect_mime_type(path)
+        dlg = OpenWithDialog(path, mime, self)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_app:
+            sound.play("press")
+            launch_desktop_app(dlg.selected_app, path)
+
+    def _show_empty_menu(self, global_pos) -> None:
         menu = QMenu(self)
         menu.setStyleSheet(
             f"QMenu {{ background: {theme.bg_elev}; border: 1px solid {theme.border_strong}; color: {theme.fg}; padding: 4px 0; }}"
@@ -697,7 +1091,52 @@ class IndexWindow(QMainWindow):
             f"QMenu::item:selected {{ background: {theme.accent}; color: #ffffff; }}"
             f"QMenu::separator {{ height: 1px; background: {theme.border}; margin: 4px 12px; }}"
         )
+        a_paste = menu.addAction("paste here")
+        a_paste.setEnabled(self.clipboard is not None)
+        a_new = menu.addAction("new item")
+        menu.addSeparator()
+        a_tab = menu.addAction("open in new tab")
+        a_tun = menu.addAction("open in tunnel")
+        a_ref = menu.addAction("refresh")
+        chosen = menu.exec(global_pos)
+        if chosen == a_paste:
+            self._paste()
+        elif chosen == a_new:
+            self.open_new_dialog()
+        elif chosen == a_tab:
+            self.add_tab(self.current_path)
+        elif chosen == a_tun:
+            self._open_in_tunnel()
+        elif chosen == a_ref:
+            self.load_dir(self.current_path, push_history=False)
+
+    def _on_empty_menu(self, pos) -> None:
+        self._show_empty_menu(self.tiles_host.mapToGlobal(pos))
+
+    def _show_context_menu(self, path: Path, global_pos) -> None:
+        menu = QMenu(self)
+        menu_qss = (
+            f"QMenu {{ background: {theme.bg_elev}; border: 1px solid {theme.border_strong}; color: {theme.fg}; padding: 4px 0; }}"
+            f"QMenu::item {{ padding: 8px 20px; font-size: 13px; }}"
+            f"QMenu::item:selected {{ background: {theme.accent}; color: #ffffff; }}"
+            f"QMenu::separator {{ height: 1px; background: {theme.border}; margin: 4px 12px; }}"
+        )
+        menu.setStyleSheet(menu_qss)
         a_open = menu.addAction("open")
+        a_new_tab = menu.addAction("open in new tab") if path.is_dir() else None
+
+        open_with_menu = menu.addMenu("open with")
+        open_with_menu.setStyleSheet(menu_qss)
+        mime = detect_mime_type(path)
+        rec_apps, _other = discover_desktop_apps(mime)
+        ow_actions: dict = {}
+        for app_entry in rec_apps[:6]:
+            act = open_with_menu.addAction(app_entry["name"].lower())
+            ow_actions[act] = app_entry
+        if rec_apps:
+            open_with_menu.addSeparator()
+        a_ow_choose = open_with_menu.addAction("choose application…")
+
         a_sys = menu.addAction("system open")
         a_tun = menu.addAction("open in tunnel")
         menu.addSeparator()
@@ -705,12 +1144,23 @@ class IndexWindow(QMainWindow):
         a_cut = menu.addAction("cut")
         a_paste = menu.addAction("paste here")
         a_paste.setEnabled(self.clipboard is not None)
+        a_cpath = menu.addAction("copy path")
         menu.addSeparator()
         a_ren = menu.addAction("rename")
         a_del = menu.addAction("move to trash")
+
         chosen = menu.exec(global_pos)
-        if chosen == a_open:
+        if chosen is None:
+            return
+        if chosen in ow_actions:
+            sound.play("press")
+            launch_desktop_app(ow_actions[chosen], path)
+        elif chosen == a_ow_choose:
+            self._open_with_dialog(path)
+        elif chosen == a_open:
             self._open_path(path)
+        elif a_new_tab is not None and chosen == a_new_tab:
+            self.add_tab(path)
         elif chosen == a_sys:
             self._system_open()
         elif chosen == a_tun:
@@ -721,6 +1171,9 @@ class IndexWindow(QMainWindow):
             self._copy_selected(cut=True)
         elif chosen == a_paste:
             self._paste()
+        elif chosen == a_cpath:
+            QApplication.clipboard().setText(str(path))
+            sound.play("tick")
         elif chosen == a_ren:
             self._rename_selected()
         elif chosen == a_del:
@@ -729,6 +1182,7 @@ class IndexWindow(QMainWindow):
     def _on_list_menu(self, pos) -> None:
         it = self.list_view.itemAt(pos)
         if not it:
+            self._show_empty_menu(self.list_view.viewport().mapToGlobal(pos))
             return
         p = Path(it.data(Qt.ItemDataRole.UserRole))
         self._select(p)
@@ -800,6 +1254,8 @@ class IndexWindow(QMainWindow):
         except OSError:
             self.entries = []
         self._rebuild_places()
+        self._save_active_tab()
+        self._rebuild_tabs()
         self._update_disk_usage()
         self._render_entries(self._current_filtered())
         self.ins_name.setText("select an item")
@@ -831,7 +1287,7 @@ class IndexWindow(QMainWindow):
             avail_w = max(240, self.center.width() - 48)
             cols = max(1, avail_w // 196)
             for i, p in enumerate(items):
-                card = _EntryCard(p, p == self.selected, self._select, self._open_path, self._show_context_menu)
+                card = _EntryCard(p, p == self.selected, self._select, self._open_path, self._show_context_menu, self.add_tab)
                 self.tiles_grid.addWidget(card, i // cols, i % cols)
             for c in range(cols):
                 self.tiles_grid.setColumnStretch(c, 1)
@@ -958,6 +1414,8 @@ class IndexWindow(QMainWindow):
         self.rail.setStyleSheet(f"#indexRail {{ background: {theme.bg_elev}; border-right: 1px solid {theme.border}; }}")
         self.inspector.setStyleSheet(f"#indexInspector {{ background: {theme.bg_elev}; border-left: 1px solid {theme.border}; }}")
         self.center.findChild(QWidget, "indexPathBar").setStyleSheet(f"#indexPathBar {{ background: {theme.bg}; border-bottom: 1px solid {theme.border}; }}")
+        self.tab_strip.setStyleSheet(f"#indexTabStrip {{ background: {theme.bg_elev}; border-bottom: 1px solid {theme.border}; }}")
+        self._rebuild_tabs()
         self.ins_cap.setStyleSheet(f"color: {theme.accent}; font-size: 10px; font-weight: 600; letter-spacing: 1px; border: none;")
         self.ins_name.setStyleSheet(f"color: {theme.fg}; font-size: 18px; font-weight: 200; border: none;")
         self.ins_meta.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px; border: none;")

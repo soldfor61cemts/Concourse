@@ -21,7 +21,17 @@ rm -rf "$SCR_DEST"
 mkdir -p "$(dirname "$SCR_DEST")"
 cp -r "$SCRIPT_DIR/kwin-script/concourse-bridge" "$SCR_DEST"
 
-# 3) Write isolated Concourse KWin config (ZERO touch to ~/.config/kwinrc or KDE shortcuts!)
+# 3) Install Concourse Metro color scheme (available cleanly; only activated in ~/.config/concourse-kwin/)
+SCHEME_DEST="$HOME/.local/share/color-schemes/ConcourseMetro.colors"
+mkdir -p "$(dirname "$SCHEME_DEST")"
+cp "$SCRIPT_DIR/themes/ConcourseMetro.colors" "$SCHEME_DEST"
+
+# Install Metro GTK3/GTK4 override inside isolated Concourse config dir
+mkdir -p "$KWIN_CFG_HOME/gtk-3.0" "$KWIN_CFG_HOME/gtk-4.0"
+cp "$SCRIPT_DIR/themes/gtk.css" "$KWIN_CFG_HOME/gtk-3.0/gtk.css"
+cp "$SCRIPT_DIR/themes/gtk.css" "$KWIN_CFG_HOME/gtk-4.0/gtk.css"
+
+# 4) Write isolated Concourse KWin config (ZERO touch to ~/.config/kwinrc or KDE shortcuts!)
 if command -v kwriteconfig6 >/dev/null 2>&1; then
   export XDG_CONFIG_HOME="$KWIN_CFG_HOME"
 
@@ -55,24 +65,66 @@ if command -v kwriteconfig6 >/dev/null 2>&1; then
   kwriteconfig6 --file kwinrulesrc --group "concourse-frameless" --key "noborder" "true"
   kwriteconfig6 --file kwinrulesrc --group "concourse-frameless" --key "noborderrule" 2
 
-  # Isolated dark theme & AppMenu default
-  kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage "org.kde.breezedark.desktop"
-  kwriteconfig6 --file kdeglobals --group General --key ColorScheme "BreezeDark"
-  kwriteconfig6 --file kdeglobals --group General --key font "Open Sans,10,-1,5,400,0,0,0,0,0"
-  kwriteconfig6 --file kdeglobals --group MainWindow --key MenuBar "Disabled"
+  # Isolated Concourse Metro theme (sharp Fusion widgets + ConcourseMetro palette + AppMenu default)
+  # Writes full [Colors:*] inside ~/.config/concourse-kwin/kdeglobals so Qt/KDE shells pick it up directly.
+  python3 - "$SCRIPT_DIR/themes/ConcourseMetro.colors" "$KWIN_CFG_HOME/kdeglobals" <<'PYEOF'
+import configparser, sys
+src, dst = sys.argv[1], sys.argv[2]
+cp = configparser.ConfigParser(interpolation=None, strict=False)
+cp.optionxform = str
+cp.read(src, encoding="utf-8")
+cp.setdefault("General", {})
+cp["General"]["ColorScheme"] = "ConcourseMetro"
+cp["General"]["font"] = "Open Sans,10,-1,5,400,0,0,0,0,0"
+cp["General"]["fixed"] = "Noto Sans Mono,10,-1,5,400,0,0,0,0,0"
+cp["General"]["menuFont"] = "Open Sans,10,-1,5,400,0,0,0,0,0"
+cp["General"]["toolBarFont"] = "Open Sans,10,-1,5,400,0,0,0,0,0"
+cp["General"]["smallestReadableFont"] = "Open Sans,8,-1,5,400,0,0,0,0,0"
+cp.setdefault("KDE", {})
+cp["KDE"]["widgetStyle"] = "Fusion"
+cp["KDE"]["SingleClick"] = "false"
+cp["KDE"]["contrast"] = "4"
+cp.setdefault("MainWindow", {})
+cp["MainWindow"]["MenuBar"] = "Disabled"
+with open(dst, "w", encoding="utf-8") as fh:
+    cp.write(fh, space_around_delimiters=False)
+PYEOF
 
-  # Clean isolated shortcut file — disable KWin Alt+Tab / Overview & KDE/NB launchers without touching KDE!
+  # Clean isolated shortcut file — strip colliding & unused KDE defaults, bind Concourse shortcuts!
   kwriteconfig6 --file kwinrc --group ModifierOnlyShortcuts --key "Meta" ""
-  kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "Walk Through Windows" "none,Alt+Tab,Walk Through Windows"
-  kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "Walk Through Windows (Reverse)" "none,Alt+Shift+Tab,Walk Through Windows (Reverse)"
-  kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "Overview" "none,Meta+W,Overview"
+  # Remove colliding KDE window/desktop shortcuts
+  for key in \
+    "Show Desktop" "Overview" "Cycle Overview" "Cycle Overview Opposite" \
+    "Grid View" "Edit Tiles" "Walk Through Windows" "Walk Through Windows (Reverse)" \
+    "Walk Through Windows of Current Application" "Walk Through Windows of Current Application (Reverse)" \
+    "Window Quick Tile Left" "Window Quick Tile Right" "Window Quick Tile Top" "Window Quick Tile Bottom" \
+    "Window Maximize" "Window Minimize" "Window Restore" "Window Operations Menu" \
+    "MoveMouseToCenter" "MoveMouseToFocus" \
+    "Switch to Desktop 1" "Switch to Desktop 2" "Switch to Desktop 3" "Switch to Desktop 4" \
+    "Switch Window Left" "Switch Window Right" "Switch Window Up" "Switch Window Down" \
+    "view_zoom_in" "view_zoom_out" "view_actual_size"; do
+    kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "$key" "none,none,$key"
+  done
   kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "Window Close" "Alt+F4,Alt+F4,Close Window"
+
+  # Disable KDE / 3rd-party launcher & app global shortcuts inside Concourse ONLY
   kwriteconfig6 --file kglobalshortcutsrc --group "services" --group "nb-launcher-2.desktop" --key "_launch" "none"
-  kwriteconfig6 --file kglobalshortcutsrc --group "nb-launcher" --key "run" "none,Alt+F2,Run"
+  kwriteconfig6 --file kglobalshortcutsrc --group "nb-launcher" --key "run" "none,none,Run"
   kwriteconfig6 --file kglobalshortcutsrc --group "plasmashell" --key "activate application launcher" "none,none,Activate Application Launcher"
-  kwriteconfig6 --file kglobalshortcutsrc --group "services" --group "org.kde.krunner.desktop" --key "_launch" "none"
+  for svc in \
+    "org.kde.krunner.desktop" \
+    "org.kde.dolphin.desktop" \
+    "org.kde.konsole.desktop" \
+    "org.kde.spectacle.desktop" \
+    "systemsettings.desktop" \
+    "org.kde.kcalc.desktop" \
+    "org.kde.kwrite.desktop" \
+    "org.kde.plasma-systemmonitor.desktop"; do
+    kwriteconfig6 --file kglobalshortcutsrc --group "services" --group "$svc" --key "_launch" "none"
+  done
 fi
 
 echo "Installed Concourse KWin decoration -> $DEC_DEST"
 echo "Installed Concourse KWin script     -> $SCR_DEST"
+echo "Installed Concourse Metro theme     -> $SCHEME_DEST"
 echo "Isolated Concourse KWin config      -> $KWIN_CFG_HOME (regular KDE config untouched!)"

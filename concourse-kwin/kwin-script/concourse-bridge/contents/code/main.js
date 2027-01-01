@@ -140,18 +140,42 @@ function fireAction(name) {
     } catch (e) {}
 }
 
+function switchPlane(idx) {
+    var list = workspace.desktops || [];
+    var target = list[idx - 1];
+    if (target) workspace.currentDesktop = target;
+}
+
 if (typeof registerShortcut === "function") {
+    // Core shell & window navigation
     registerShortcut("ConcourseDeck", "Concourse: Toggle Deck", "Meta+D", function() { fireAction("toggleDeck"); });
     registerShortcut("ConcourseAppMenu", "Concourse: App Menu Drawer", "Meta+M", function() { fireAction("toggleAppMenu"); });
     registerShortcut("ConcourseSearch", "Concourse: Global Search", "Meta+Space", function() { fireAction("toggleSearch"); });
     registerShortcut("ConcourseSearchAlt", "Concourse: Global Search (Alt)", "Ctrl+Alt+Space", function() { fireAction("toggleSearch"); });
     registerShortcut("ConcoursePanorama", "Concourse: Panorama Tasks", "Meta+Tab", function() { fireAction("toggleTasks"); });
     registerShortcut("ConcourseQuickAltTab", "Concourse: Quick Alt+Tab", "Alt+Tab", function() { fireAction("quickAltTab"); });
-    registerShortcut("ConcourseTunnel", "Concourse: Open Tunnel", "Meta+Return", function() { fireAction("openTunnel"); });
-    registerShortcut("ConcourseScreenshot", "Concourse: Screenshot", "Print", function() { fireAction("screenshot"); });
     registerShortcut("ConcourseCloseWindow", "Concourse: Close Active Window", "Meta+Q", function() {
         if (workspace.activeWindow) workspace.activeWindow.closeWindow();
     });
+
+    // Capture
+    registerShortcut("ConcourseScreenshot", "Concourse: Screenshot", "Print", function() { fireAction("screenshot"); });
+    registerShortcut("ConcourseScreenshotAlt", "Concourse: Screenshot (Alt)", "Meta+Shift+S", function() { fireAction("screenshot"); });
+
+    // Concourse Suite Apps (replaces KDE app defaults)
+    registerShortcut("ConcourseTunnel", "Concourse: Open Tunnel", "Meta+Return", function() { fireAction("openTunnel"); });
+    registerShortcut("ConcourseTunnelAlt", "Concourse: Open Tunnel (Alt)", "Ctrl+Alt+T", function() { fireAction("openTunnel"); });
+    registerShortcut("ConcourseIndex", "Concourse: Open Index (Files)", "Meta+E", function() { fireAction("openIndex"); });
+    registerShortcut("ConcourseControl", "Concourse: Open Control (Settings)", "Meta+I", function() { fireAction("openControl"); });
+    registerShortcut("ConcourseManifest", "Concourse: Open Manifest (Notes)", "Meta+N", function() { fireAction("openManifest"); });
+    registerShortcut("ConcoursePulse", "Concourse: Open Pulse (Music)", "Meta+P", function() { fireAction("openPulse"); });
+    registerShortcut("ConcourseLens", "Concourse: Open Lens (Photos)", "Meta+G", function() { fireAction("openLens"); });
+    registerShortcut("ConcourseChronos", "Concourse: Open Chronos (Time)", "Meta+C", function() { fireAction("openChronos"); });
+
+    // Planes (virtual desktops 1-3)
+    registerShortcut("ConcoursePlane1", "Concourse: Plane 01", "Meta+1", function() { switchPlane(1); });
+    registerShortcut("ConcoursePlane2", "Concourse: Plane 02", "Meta+2", function() { switchPlane(2); });
+    registerShortcut("ConcoursePlane3", "Concourse: Plane 03", "Meta+3", function() { switchPlane(3); });
 }
 
 // Attach already-open windows on script load

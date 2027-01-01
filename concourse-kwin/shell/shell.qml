@@ -87,6 +87,9 @@ ShellRoot {
     }
 
     function launchStandalone(name, halfRight) {
+        if (typeof globalSearch !== "undefined" && globalSearch.recordAppUsage) {
+            globalSearch.recordAppUsage("concourse", name, name);
+        }
         splashHalfRight = Boolean(halfRight);
         const meta = {
             tunnel:   { g: ">_", c: "#18221e" },
@@ -275,6 +278,36 @@ ShellRoot {
 
     function _loadPins() {
         pinLoadProc.running = true;
+    }
+
+    // Live sync from ~/.config/concourse/settings.json (wallpaper, theme, accent, glass, motion, sounds)
+    Process {
+        id: settingsLoadProc
+        command: ["sh", "-c", "cat \"$HOME/.config/concourse/settings.json\" 2>/dev/null || true"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                if (!chunk || chunk.trim().length === 0) return;
+                try {
+                    const s = JSON.parse(chunk);
+                    if (s.theme_mode && Theme.themeMode !== s.theme_mode) Theme.themeMode = s.theme_mode;
+                    if (s.accent_name && Theme.accentName !== s.accent_name) Theme.accentName = s.accent_name;
+                    if (typeof s.glass_mode === "boolean" && Theme.glassMode !== s.glass_mode) Theme.glassMode = s.glass_mode;
+                    if (typeof s.dense === "boolean" && Theme.dense !== s.dense) Theme.dense = s.dense;
+                    if (typeof s.reduce_motion === "boolean" && Theme.reduceMotion !== s.reduce_motion) Theme.reduceMotion = s.reduce_motion;
+                    if (typeof s.sounds_enabled === "boolean" && Theme.soundsEnabled !== s.sounds_enabled) Theme.soundsEnabled = s.sounds_enabled;
+                    if (typeof s.wallpaper_path === "string" && Theme.wallpaperPath !== s.wallpaper_path) Theme.wallpaperPath = s.wallpaper_path;
+                    if (typeof s.splash_duration_ms === "number" && shellRoot.splashDurationMs !== s.splash_duration_ms) shellRoot.splashDurationMs = s.splash_duration_ms;
+                } catch (e) {}
+            }
+        }
+    }
+    Timer {
+        interval: 1500
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: { if (!settingsLoadProc.running) settingsLoadProc.running = true; }
     }
     function _savePins() {
         Quickshell.execDetached([

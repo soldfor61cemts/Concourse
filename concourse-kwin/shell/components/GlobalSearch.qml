@@ -22,7 +22,9 @@ PanelWindow {
     property var compositor: null
     property var allDesktopApps: []
     property var indexedFiles: []
+    property var usageHistory: ({})
     property int selectedIndex: 0
+    readonly property string historyFile: (Quickshell.env("HOME") || "") + "/.config/concourse/search-history.json"
 
     signal dismissed()
     signal launchConcourse(string name)
@@ -41,7 +43,52 @@ PanelWindow {
             selectedIndex = 0;
             focusTimer.restart();
             if (indexedFiles.length === 0) fileIndexProc.running = true;
+            if (!historyLoadProc.running) historyLoadProc.running = true;
         }
+    }
+
+    Process {
+        id: historyLoadProc
+        command: ["sh", "-c", "cat \"$HOME/.config/concourse/search-history.json\" 2>/dev/null || echo '{}'"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                if (!chunk || chunk.trim().length === 0) return;
+                try {
+                    const parsed = JSON.parse(chunk);
+                    if (parsed && typeof parsed === "object") root.usageHistory = parsed;
+                } catch (e) {}
+            }
+        }
+    }
+
+    function recordAppUsage(kind, keyId, label) {
+        const key = kind + ":" + String(keyId).toLowerCase();
+        const next = Object.assign({}, root.usageHistory);
+        const prev = next[key] || { kind: kind, id: String(keyId), name: String(label).toLowerCase(), count: 0, lastUsed: 0 };
+        next[key] = {
+            kind: kind,
+            id: String(keyId),
+            name: String(label).toLowerCase(),
+            count: Number(prev.count || 0) + 1,
+            lastUsed: Date.now()
+        };
+        root.usageHistory = next;
+        Quickshell.execDetached([
+            "python3", "-c",
+            "import json,os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p),exist_ok=True); open(p,'w').write(sys.argv[2])",
+            root.historyFile,
+            JSON.stringify(next)
+        ]);
+    }
+
+    function usageScore(kind, keyId) {
+        const entry = root.usageHistory[kind + ":" + String(keyId).toLowerCase()];
+        if (!entry) return 0;
+        const count = Number(entry.count || 0);
+        const ageHours = Math.max(0, (Date.now() - Number(entry.lastUsed || 0)) / 3600000);
+        const recency = Math.max(0, 24 - ageHours) * 1.5;
+        return count * 10 + recency;
     }
 
     Timer {
@@ -168,23 +215,63 @@ PanelWindow {
             { id: "chronos",  name: "chronos",  sub: "alarms & time" },
             { id: "control",  name: "control",  sub: "settings" }
         ];
+
+        // When query is empty: surface recent / regularly used apps first (both Concourse & 3rd-party!)
+        if (ql.length === 0) {
+            const ranked = [];
+            const seenKeys = {};
+            const keys = Object.keys(root.usageHistory || {});
+            for (let h = 0; h < keys.length; h++) {
+                const rec = root.usageHistory[keys[h]];
+                if (!rec || !rec.name) continue;
+                const sc = root.usageScore(rec.kind, rec.id);
+                if (rec.kind === "concourse") {
+                    const hit = suite.find(s => s.id === rec.id);
+                    if (hit) {
+                        ranked.push({ score: sc, item: { kind: "concourse", id: hit.id, name: hit.name, sub: "recent · " + rec.count + "×" } });
+                        seenKeys["concourse:" + hit.id] = true;
+                    }
+                } else if (rec.kind === "desktop" && allDesktopApps) {
+                    const d = allDesktopApps.find(a => (a.name || "").toString().toLowerCase() === rec.id.toLowerCase());
+                    if (d) {
+                        ranked.push({ score: sc, item: { kind: "desktop", entry: d, name: d.name.toLowerCase(), sub: "recent · " + rec.count + "×" } });
+                        seenKeys["desktop:" + rec.id.toLowerCase()] = true;
+                    }
+                }
+            }
+            ranked.sort((a, b) => b.score - a.score);
+            for (let r = 0; r < ranked.length && out.length < 6; r++) out.push(ranked[r].item);
+            for (let i = 0; i < suite.length && out.length < 6; i++) {
+                const a = suite[i];
+                if (!seenKeys["concourse:" + a.id]) {
+                    out.push({ kind: "concourse", id: a.id, name: a.name, sub: a.sub });
+                }
+            }
+            return out.slice(0, 6);
+        }
+
+        const appMatches = [];
         for (let i = 0; i < suite.length; i++) {
             const a = suite[i];
-            if (ql.length === 0 || a.name.indexOf(ql) === 0 || a.name.indexOf(ql) >= 0 || a.sub.indexOf(ql) >= 0) {
-                out.push({ kind: "concourse", id: a.id, name: a.name, sub: a.sub });
+            if (a.name.indexOf(ql) === 0 || a.name.indexOf(ql) >= 0 || a.sub.indexOf(ql) >= 0) {
+                const prefixBonus = a.name.indexOf(ql) === 0 ? 100 : 40;
+                appMatches.push({ score: prefixBonus + root.usageScore("concourse", a.id), item: { kind: "concourse", id: a.id, name: a.name, sub: a.sub } });
             }
         }
 
-        if (ql.length > 0 && allDesktopApps) {
+        if (allDesktopApps) {
             for (let j = 0; j < allDesktopApps.length; j++) {
                 const d = allDesktopApps[j];
                 const nm = (d.name || "").toString();
-                if (nm.toLowerCase().indexOf(ql) !== -1) {
-                    out.push({ kind: "desktop", entry: d, name: nm.toLowerCase(), sub: "app" });
+                const nl = nm.toLowerCase();
+                if (nl.indexOf(ql) !== -1) {
+                    const prefixBonus = nl.indexOf(ql) === 0 ? 90 : 30;
+                    appMatches.push({ score: prefixBonus + root.usageScore("desktop", nm), item: { kind: "desktop", entry: d, name: nl, sub: "app" } });
                 }
-                if (out.length >= 12) break;
             }
         }
+        appMatches.sort((a, b) => b.score - a.score);
+        for (let m = 0; m < appMatches.length && out.length < 10; m++) out.push(appMatches[m].item);
 
         if (ql.length >= 2 && indexedFiles.length > 0) {
             let added = 0;
@@ -251,8 +338,10 @@ PanelWindow {
             SoundEngine.play("press");
             Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(item.query)]);
         } else if (item.kind === "concourse") {
+            recordAppUsage("concourse", item.id, item.name);
             launchConcourse(item.id);
         } else if (item.kind === "desktop" && compositor) {
+            recordAppUsage("desktop", item.entry.name || item.name, item.name);
             compositor.launchDesktopEntry(item.entry);
         } else if (item.kind === "file") {
             openFile(item.path);
