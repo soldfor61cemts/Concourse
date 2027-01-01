@@ -24,7 +24,7 @@ QtObject {
     // Typography (unified installed Metro-style Open Sans family)
     readonly property string fontDisplay: "Open Sans"
     readonly property string fontUi: "Open Sans"
-    readonly property string fontMono: "Open Sans"
+    readonly property string fontMono: "Noto Sans Mono"
 
     // Consistent type scale (nothing under 12px)
     readonly property int typeSm: 12

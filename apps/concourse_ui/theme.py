@@ -162,7 +162,7 @@ class Theme(QObject):
 
     @property
     def font_mono(self) -> str:
-        return '"Open Sans", "Noto Sans", sans-serif'
+        return '"Noto Sans Mono", monospace'
 
     def base_qss(self) -> str:
         return f"""
