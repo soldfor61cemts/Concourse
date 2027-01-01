@@ -346,7 +346,7 @@ Item {
             "echo VOL=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null); " +
             "echo WIFI=$(nmcli radio wifi 2>/dev/null); " +
             "echo BT=$(bluetoothctl show 2>/dev/null | grep -m1 'Powered:' | awk '{print $2}'); " +
-            "echo PROF=$(tuned-adm active 2>/dev/null | sed 's/.*: //'); " +
+            "echo PROF=$(if command -v tuned-adm >/dev/null 2>&1; then tuned-adm active 2>/dev/null | sed 's/.*: //'; elif command -v powerprofilesctl >/dev/null 2>&1; then powerprofilesctl get 2>/dev/null; fi); " +
             "BAT_DIR=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -n1); " +
             "if [ -n \"$BAT_DIR\" ]; then echo HASBAT=1; echo BAT=$(cat \"$BAT_DIR/capacity\" 2>/dev/null || echo 100); echo STAT=$(cat \"$BAT_DIR/status\" 2>/dev/null || echo Unknown); else echo HASBAT=0; fi; " +
             "AC=0; for p in /sys/class/power_supply/*; do [ -f \"$p/type\" ] && [ \"$(cat \"$p/type\")\" = \"Mains\" ] && [ \"$(cat \"$p/online\" 2>/dev/null)\" = \"1\" ] && AC=1; done; echo AC=$AC"
@@ -370,7 +370,8 @@ Item {
                     } else if (ln.indexOf("BT=") === 0) {
                         root.btOn = ln.slice(3).trim() === "yes";
                     } else if (ln.indexOf("PROF=") === 0) {
-                        root.batterySaverOn = ln.slice(5).trim().indexOf("powersave") !== -1;
+                        const pv = ln.slice(5).trim().toLowerCase();
+                        root.batterySaverOn = (pv.indexOf("powersave") !== -1 || pv.indexOf("power-saver") !== -1);
                     } else if (ln.indexOf("HASBAT=") === 0) {
                         root.hasBattery = ln.slice(7).trim() === "1";
                     } else if (ln.indexOf("AC=") === 0) {
