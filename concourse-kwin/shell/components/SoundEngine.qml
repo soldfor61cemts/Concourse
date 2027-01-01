@@ -11,11 +11,19 @@ QtObject {
     id: root
 
     readonly property string resolvedDir: Qt.resolvedUrl("../sounds/").toString().replace(/^file:\/\//, "")
+    readonly property var aliases: ({
+        "notify": "notification",
+        "press":  "toggle",
+        "plane":  "toggle",
+        "snap":   "toggle",
+        "tick":   "brightness-tick"
+    })
 
     function play(name) {
         if (!Theme.soundsEnabled) return;
-        const p1 = resolvedDir + name + ".wav";
-        const p2 = "/mnt/metro/shell/sounds/" + name + ".wav";
+        const resolved = aliases[name] || name;
+        const p1 = resolvedDir + resolved + ".wav";
+        const p2 = "/mnt/metro/shell/sounds/" + resolved + ".wav";
         Quickshell.execDetached([
             "sh", "-c",
             "f=\"$1\"; [ -f \"$f\" ] || f=\"$2\"; [ -f \"$f\" ] || exit 0; " +

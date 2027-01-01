@@ -39,10 +39,20 @@ def _run_and_reap(cmd: list[str]) -> None:
         pass
 
 
+ALIASES: dict[str, str] = {
+    "notify": "notification",
+    "press": "toggle",
+    "plane": "toggle",
+    "snap": "toggle",
+    "tick": "brightness-tick",
+}
+
+
 def play(name: str) -> None:
     if not theme.sounds_enabled:
         return
-    path = SOUNDS_DIR / f"{name}.wav"
+    resolved = ALIASES.get(name, name)
+    path = SOUNDS_DIR / f"{resolved}.wav"
     if not path.exists():
         return
     player = _find_player()
