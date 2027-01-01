@@ -3,6 +3,8 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Services.Notifications
+import Quickshell.Services.Polkit
 import "./components"
 import "./apps"
 
@@ -571,6 +573,21 @@ ShellRoot {
 
     SystemMonitor {
         id: sysMon
+    }
+
+    // Native org.freedesktop.Notifications server (external apps flow into Concourse toasts & centre!)
+    NotificationServer {
+        id: notifServer
+        keepOnReload: true
+        bodySupported: true
+        bodyMarkupSupported: false
+        actionsSupported: false
+        onNotification: (n) => {
+            n.tracked = true;
+            const title = (n.summary && n.summary.length > 0) ? n.summary : (n.appName || "notification");
+            const body = n.body || "";
+            shellRoot.pushNotif(title, body);
+        }
     }
 
     // IPC handler so Sway keybindings drive Concourse natively
