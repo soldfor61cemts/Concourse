@@ -29,7 +29,11 @@ PanelWindow {
     signal dismissed()
     signal launchConcourse(string name)
     signal launchDesktop(var entry)
+    signal openDeck()
     signal openFile(string path)
+
+    property int _emptyScrollCount: 0
+    property double _lastEmptyScrollMs: 0
 
     visible: open || fadeWrap.opacity > 0.01
     anchors { top: true; bottom: true; left: true; right: true }
@@ -42,6 +46,7 @@ PanelWindow {
         if (open) {
             searchInput.text = "";
             selectedIndex = 0;
+            _emptyScrollCount = 0;
             focusTimer.restart();
             if (indexedFiles.length === 0) fileIndexProc.running = true;
             if (!historyLoadProc.running) historyLoadProc.running = true;
@@ -363,15 +368,34 @@ PanelWindow {
             MouseArea { anchors.fill: parent; onClicked: root.dismissed() }
         }
 
-        // Scroll up anywhere smoothly closes Search back (app stays open underneath!)
+        // Double scroll with empty search input -> bring up Deck!
+        // Single scroll up closes back to app underneath.
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
             z: 50
             onWheel: (wheel) => {
-                if (wheel.angleDelta.y > 0) {
-                    SoundEngine.play("toggle");
-                    root.dismissed();
+                const now = Date.now();
+                if (searchInput.text.trim().length === 0) {
+                    if (now - root._lastEmptyScrollMs < 700) {
+                        root._emptyScrollCount += 1;
+                    } else {
+                        root._emptyScrollCount = 1;
+                    }
+                    root._lastEmptyScrollMs = now;
+                    if (root._emptyScrollCount >= 2) {
+                        root._emptyScrollCount = 0;
+                        SoundEngine.play("plane");
+                        root.openDeck();
+                        wheel.accepted = true;
+                        return;
+                    }
+                } else {
+                    root._emptyScrollCount = 0;
+                    if (wheel.angleDelta.y > 0) {
+                        SoundEngine.play("toggle");
+                        root.dismissed();
+                    }
                 }
                 wheel.accepted = true;
             }

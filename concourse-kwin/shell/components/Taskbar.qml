@@ -362,13 +362,33 @@ Item {
         onTriggered: root.updateClock()
     }
 
-    // ── Clean app name helper & live taskbar model ────────────────────────────
+    // ── Clean app display-name helper & live taskbar model ────────────────────
     function cleanWinName(w) {
-        let aid = String(w.appId || "").replace(/^concourse-/i, "").trim().toLowerCase();
-        if (aid === "" || aid === "app") {
-            aid = String(w.title || "window").split("—")[0].split("-")[0].trim().toLowerCase();
+        const rawId = String(w.appId || "").replace(/^concourse-/i, "").trim();
+        const rawLow = rawId.toLowerCase();
+        // 1) Look up real human display name from DesktopEntries (e.g. org.mozilla.firefox -> firefox)
+        if (allDesktopApps && rawLow && rawLow !== "app") {
+            for (let i = 0; i < allDesktopApps.length; i++) {
+                const d = allDesktopApps[i];
+                const did = String(d.id || "").replace(/\.desktop$/i, "").toLowerCase();
+                const dname = String(d.name || "").trim();
+                const dtail = did.split(".").pop();
+                if (did === rawLow || dtail === rawLow || (rawLow.indexOf(".") !== -1 && dtail === rawLow.split(".").pop())) {
+                    if (dname) return dname.toLowerCase();
+                }
+            }
         }
-        return aid;
+        // 2) Known reverse-DNS / Concourse cleanup
+        if (rawLow && rawLow !== "app") {
+            const stripped = rawLow.replace(/\.desktop$/i, "");
+            if (stripped.indexOf(".") !== -1) {
+                const tail = stripped.split(".").pop();
+                if (tail && tail.length > 1) return tail;
+            }
+            return stripped;
+        }
+        // 3) Fallback to clean title segment
+        return String(w.title || "window").split("—")[0].split("-")[0].trim().toLowerCase();
     }
 
     readonly property var taskbarItems: {

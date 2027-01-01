@@ -273,6 +273,14 @@ class TunnelTheme:
             border-bottom: 1px solid {self.border};
             min-height: 34px;
         }}
+        #suggestBar {{
+            background-color: {self.bg_elev};
+            border-top: 1px solid {self.border};
+        }}
+        #suggestHint {{
+            color: {self.fg_muted};
+            font-size: 10px;
+        }}
         .tabItem {{
             background: transparent;
             border: none;
@@ -503,6 +511,29 @@ class TunnelWindow(Gtk.Window):
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.stack.set_transition_duration(90)
         main_col.pack_start(self.stack, True, True, 0)
+
+        # Predictive history autofill bar (Ctrl+Right or click to accept suffix)
+        self._history_cmds: list[str] = self._load_shell_history()
+        self._typed_prefix: str = ""
+        self._current_suggestion: str = ""
+
+        self.suggest_bar = Gtk.EventBox()
+        self.suggest_bar.set_name("suggestBar")
+        self.suggest_bar.set_no_show_all(True)
+        self.suggest_bar.connect("button-press-event", lambda _w, _e: self._accept_suggestion())
+        sb_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        sb_box.set_margin_start(14)
+        sb_box.set_margin_end(14)
+        sb_box.set_margin_top(4)
+        sb_box.set_margin_bottom(4)
+        self.suggest_lbl = Gtk.Label(xalign=0.0)
+        self.suggest_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        sb_box.pack_start(self.suggest_lbl, True, True, 0)
+        hint_lbl = Gtk.Label(label="ctrl+→ accept")
+        hint_lbl.set_name("suggestHint")
+        sb_box.pack_end(hint_lbl, False, False, 0)
+        self.suggest_bar.add(sb_box)
+        main_col.pack_start(self.suggest_bar, False, False, 0)
 
         self.apply_theme()
         self._watch_settings()
@@ -1205,11 +1236,93 @@ class TunnelWindow(Gtk.Window):
             if kv == Gdk.KEY_Tab and len(self.tabs) > 1:
                 self.select_tab((self.active_idx + 1) % len(self.tabs))
                 return True
+            if kv == Gdk.KEY_Right and self._current_suggestion:
+                self._accept_suggestion()
+                return True
+        if shift and not ctrl and kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            # Insert literal newline (ESC+CR) for shells & multiline CLIs without submitting!
+            term = self._active_term()
+            if term is not None:
+                term.feed_child(b"\x1b\r")
+                self._typed_prefix = ""
+                self._update_suggestion()
+                return True
         if ctrl and shift and kv in (Gdk.KEY_plus, Gdk.KEY_equal):
             self.adjust_font(1.0)
             return True
         if kv == Gdk.KEY_Escape and self.drawer_open:
             self.close_drawer()
+            return True
+
+        # Lightweight predictive history prefix tracker (never blocks VTE input!)
+        if not ctrl and not (state & Gdk.ModifierType.MOD1_MASK):
+            if kv in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_Escape):
+                if self._typed_prefix.strip():
+                    cmd = self._typed_prefix.strip()
+                    if cmd not in self._history_cmds[:12]:
+                        self._history_cmds.insert(0, cmd)
+                self._typed_prefix = ""
+                self._update_suggestion()
+            elif kv == Gdk.KEY_BackSpace:
+                self._typed_prefix = self._typed_prefix[:-1]
+                self._update_suggestion()
+            else:
+                uni = Gdk.keyval_to_unicode(kv)
+                if 32 <= uni <= 126:
+                    self._typed_prefix += chr(uni)
+                    self._update_suggestion()
+        return False
+
+    def _load_shell_history(self) -> list[str]:
+        cmds: list[str] = []
+        seen: set[str] = set()
+        for rel in (".zsh_history", ".bash_history"):
+            hp = Path.home() / rel
+            if not hp.is_file():
+                continue
+            try:
+                lines = hp.read_text(encoding="utf-8", errors="ignore").splitlines()[-500:]
+                for raw in reversed(lines):
+                    c = raw.split(";", 1)[1].strip() if (rel == ".zsh_history" and raw.startswith(":") and ";" in raw) else raw.strip()
+                    if len(c) >= 3 and c not in seen and "\n" not in c:
+                        seen.add(c)
+                        cmds.append(c)
+                    if len(cmds) >= 240:
+                        break
+            except OSError:
+                continue
+        return cmds
+
+    def _update_suggestion(self) -> None:
+        pref = self._typed_prefix
+        if len(pref) < 2:
+            self._current_suggestion = ""
+            self.suggest_bar.hide()
+            return
+        match = next((c for c in self._history_cmds if c.startswith(pref) and c != pref), "")
+        if not match:
+            self._current_suggestion = ""
+            self.suggest_bar.hide()
+            return
+        self._current_suggestion = match
+        tail = match[len(pref):]
+        escaped_pref = GLib.markup_escape_text(pref)
+        escaped_tail = GLib.markup_escape_text(tail)
+        self.suggest_lbl.set_markup(
+            f"<span foreground='{self.theme.fg_muted}'>{escaped_pref}</span>"
+            f"<span foreground='{self.theme.accent}'>{escaped_tail}</span>"
+        )
+        self.suggest_bar.show_all()
+
+    def _accept_suggestion(self) -> bool:
+        if not self._current_suggestion or not self._typed_prefix:
+            return False
+        tail = self._current_suggestion[len(self._typed_prefix):]
+        term = self._active_term()
+        if term is not None and tail:
+            term.feed_child(tail.encode("utf-8"))
+            self._typed_prefix = self._current_suggestion
+            self._update_suggestion()
             return True
         return False
 

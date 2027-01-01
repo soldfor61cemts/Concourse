@@ -33,6 +33,7 @@ PanelWindow {
     // Hold Alt + press Tab to move selection; releasing Alt commits immediately.
     property bool altHeld: false
     property bool revealAllowed: true
+    property double _lastQuickTabMs: 0
     Timer {
         id: quickRevealTimer
         interval: 220
@@ -212,6 +213,11 @@ PanelWindow {
     }
 
     function triggerQuickAltTab() {
+        const now = Date.now();
+        // Prevent double-advance when KWin global shortcut & QML Key_Tab both fire on the same press
+        if (now - _lastQuickTabMs < 75) return;
+        _lastQuickTabMs = now;
+
         const wasOpen = open && quickAltTabMode;
         if (!wasOpen) {
             _frozenTasks = _computeSortedTasks();
@@ -223,12 +229,12 @@ PanelWindow {
         altHeld = true;
         if (!wasOpen) {
             // Index 0 = current window (MRU); index 1 = last-used window!
-            // Wait 160ms before painting Panorama so fast Alt+Tab swaps cleanly with ZERO flash.
+            // Wait 220ms before painting Panorama so fast Alt+Tab swaps cleanly with ZERO flash.
             revealAllowed = false;
             selectedIndex = list.length > 1 ? 1 : 0;
             quickRevealTimer.restart();
         } else {
-            // Second Tab while holding Alt = user is picking between windows; reveal Panorama immediately!
+            // Subsequent Tab presses while holding Alt cycle through ALL open windows!
             quickRevealTimer.stop();
             if (!revealAllowed) {
                 revealAllowed = true;
@@ -363,9 +369,17 @@ PanelWindow {
             if (ev.key === Qt.Key_Escape) {
                 root.dismissed(false);
                 ev.accepted = true;
-            } else if (ev.key === Qt.Key_Tab || ev.key === Qt.Key_Right || ev.key === Qt.Key_L) {
+            } else if (ev.key === Qt.Key_Tab) {
+                if (root.quickAltTabMode) {
+                    root.triggerQuickAltTab();
+                } else {
+                    root.cycledWithTab = true;
+                    root.cycle(ev.modifiers & Qt.ShiftModifier ? -1 : 1);
+                }
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_Right || ev.key === Qt.Key_L) {
                 root.cycledWithTab = true;
-                root.cycle(ev.modifiers & Qt.ShiftModifier ? -1 : 1);
+                root.cycle(1);
                 ev.accepted = true;
             } else if (ev.key === Qt.Key_Left || ev.key === Qt.Key_H) {
                 root.cycledWithTab = true;

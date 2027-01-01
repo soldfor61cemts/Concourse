@@ -290,7 +290,7 @@ class KWinBridge(dbus.service.Object):
                 )
                 return True
             allowed = {
-                "toggleDeck", "toggleDesktop", "toggleSearch",
+                "toggleDeck", "toggleDesktop", "toggleSearch", "superTap",
                 "toggleTasks", "quickAltTab", "releaseAltTab",
                 "toggleAppMenu", "toggleTaskbar", "toggleQuickSettings", "toggleActionCenter",
                 "volumeUp", "volumeDown", "volumeMute",
@@ -346,8 +346,15 @@ class KWinBridge(dbus.service.Object):
             w = int(meta.get("width", 0))
             h = int(meta.get("height", 0))
             stride = int(meta.get("stride", w * 4))
+            qfmt = int(meta.get("format", 18))
+            # Qt6 QImage::Format: 17=RGBX8888, 18=RGBA8888_Premultiplied, 19=RGBA8888
+            # 4=RGB32, 5=ARGB32, 6=ARGB32_Premultiplied -> BGRA byte order on little-endian
+            raw_mode = "RGBA" if qfmt in (17, 18, 19, 20) else "BGRA"
             if w > 0 and h > 0 and len(raw) >= stride * h:
-                img = Image.frombytes("RGBA", (w, h), raw, "raw", "BGRA", stride, 1)
+                img = Image.frombytes("RGBA", (w, h), raw, "raw", raw_mode, stride, 1)
+                if qfmt in (4, 17):
+                    # Convert RGBX / RGB32 opaque alpha cleanly
+                    img = img.convert("RGB")
                 img.thumbnail((960, 600))
                 tmp_file = out_file.with_suffix(".tmp.png")
                 img.save(str(tmp_file), "PNG")

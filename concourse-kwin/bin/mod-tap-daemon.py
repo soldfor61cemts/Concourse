@@ -100,9 +100,9 @@ def main() -> int:
 
             target_keys = (KEY_LEFTCTRL, KEY_RIGHTCTRL) if use_ctrl else (KEY_LEFTMETA, KEY_RIGHTMETA)
 
-            if pending_single and (now - last_tap_at) > 0.34:
+            if pending_single:
                 pending_single = False
-                fire_ipc("toggleDeck")
+                fire_ipc("superTap")
 
             for fd in rlist:
                 try:
@@ -124,14 +124,10 @@ def main() -> int:
                             mod_down_at = now
                             chorded = False
                         elif value == 0:  # release
-                            if mod_down_at is not None and not chorded and (now - mod_down_at) < 0.28:
-                                if pending_single and (now - last_tap_at) <= 0.34:
-                                    pending_single = False
-                                    last_tap_at = 0.0
-                                    fire_ipc("toggleSearch")
-                                else:
-                                    pending_single = True
-                                    last_tap_at = now
+                            # Instant single-tap Super flow:
+                            #   closed -> Search | in Search -> Deck | in Deck -> close
+                            if mod_down_at is not None and not chorded and (now - mod_down_at) < 0.30:
+                                fire_ipc("superTap")
                             mod_down_at = None
                             chorded = False
                     elif value == 1 and mod_down_at is not None:
