@@ -6,7 +6,6 @@ import Quickshell.Wayland
 import Quickshell.Services.Notifications
 import Quickshell.Services.Polkit
 import "./components"
-import "./apps"
 
 ShellRoot {
     id: shellRoot
@@ -34,10 +33,7 @@ ShellRoot {
     property bool appMenuOpen: false     // universal search overlay (click "welcome"!)
     property bool powerMenuOpen: false  // bottom-right "shutdown ↗" menu
     property int typedChars: 0          // typewriter animation length on avatar hover
-    property bool useStandaloneApps: true   // Launch real standalone PyQt6 apps instead of embedded QML!
-    property string leftApp: ""         // primary/left built-in app fallback
-    property string rightApp: ""        // secondary/right built-in app fallback
-    property var runningApps: []        // built-in apps kept alive in background
+
     property string appFilter: ""
     property string searchQuery: ""
     property string localUser: Quickshell.env("USER") || "void"
@@ -226,13 +222,13 @@ ShellRoot {
     readonly property bool barVisible: false
     readonly property string greetingText: {
         const h = new Date().getHours();
-        const total = compositor.openWindows.length + runningApps.length;
+        const total = compositor.openWindows.length;
         if (total >= 2) return total + " running";
         if (h < 12) return "good morning";
         if (h < 18) return "welcome";
         return "good evening";
     }
-    readonly property string activeApp: leftApp
+    readonly property string activeApp: ""
 
     // Typewriter timer with smooth grace reset (never gets stuck at 2-3 letters!)
     Timer {
@@ -272,69 +268,8 @@ ShellRoot {
         }
     }
 
-    function _ensureRunning(name) {
-        if (!name) return;
-        if (runningApps.indexOf(name) === -1) {
-            const copy = runningApps.slice();
-            copy.push(name);
-            runningApps = copy;
-        }
-    }
-
-    function openBuiltinApp(name, targetSide) {
-        if (useStandaloneApps && targetSide !== "left" && targetSide !== "right") {
-            launchStandalone(name);
-            return;
-        }
-        SoundEngine.play("toggle");
-        _ensureRunning(name);
-        if (targetSide === "right") {
-            rightApp = name;
-            splitMode = true;
-            if (!leftApp) leftApp = name === "tunnel" ? "index" : "tunnel";
-        } else if (splitMode && leftApp && leftApp !== name && targetSide !== "left") {
-            rightApp = name;
-        } else {
-            leftApp = name;
-            if (rightApp === name) rightApp = "";
-        }
-        railOpen = false;
-        userMenuOpen = false;
-        viewMode = "app";
-    }
-
-    function closeBuiltinApp(name) {
-        SoundEngine.play("toggle");
-        runningApps = runningApps.filter(a => a !== name);
-        if (rightApp === name) { rightApp = ""; }
-        if (leftApp === name) {
-            if (rightApp.length > 0) { leftApp = rightApp; rightApp = ""; splitMode = false; }
-            else { leftApp = runningApps.length > 0 ? runningApps[runningApps.length - 1] : ""; splitMode = false; }
-        }
-        viewMode = leftApp.length > 0 ? "app" : "desktop";
-    }
-
-    function splitSide(name, side) {
-        SoundEngine.play("snap");
-        _ensureRunning(name);
-        if (side === "left") {
-            if (rightApp === name) rightApp = "";
-            leftApp = name;
-        } else {
-            if (leftApp === name) leftApp = "";
-            rightApp = name;
-        }
-        splitMode = true;
-        viewMode = "app";
-    }
-
-    function maximizeApp(name) {
-        SoundEngine.play("snap");
-        _ensureRunning(name);
-        leftApp = name;
-        rightApp = "";
-        splitMode = false;
-        viewMode = "app";
+    function openBuiltinApp(name, _targetSide) {
+        launchStandalone(name);
     }
 
     // Live clock
@@ -370,11 +305,7 @@ ShellRoot {
 
     function enterHalfSplit() {
         SoundEngine.play("snap");
-        if (leftApp.length > 0) {
-            viewMode = "app";
-            splitMode = !splitMode;
-            if (!splitMode) rightApp = "";
-        } else if (compositor.hasNiri) {
+        if (compositor.hasNiri) {
             splitMode = !splitMode;
             compositor.snapSplitHorizontal();
         } else {
@@ -904,7 +835,6 @@ ShellRoot {
             shellRoot.userMenuOpen = false;
             shellRoot.powerMenuOpen = false;
             shellRoot.searchOpen = false;
-            shellRoot.rightApp = "";
             shellRoot.splitMode = true;
             shellRoot.viewMode = "desktop";
             if (compositor.hasNiri) compositor.refreshWindows();
@@ -1142,7 +1072,7 @@ ShellRoot {
                 Repeater {
                     model: [
                         { id: "desktop", label: "desktop" },
-                        { id: "tasks", label: "tasks (" + (compositor.openWindows.length + shellRoot.runningApps.length) + ")" },
+                        { id: "tasks", label: "tasks (" + (compositor.openWindows.length) + ")" },
                         { id: "apps", label: "apps" },
                         { id: "rail", label: "rail" },
                         { id: "control", label: "control" }
@@ -1614,7 +1544,7 @@ ShellRoot {
                                     Column {
                                         spacing: 2
                                         Text { text: "open tasks"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 10 }
-                                        Text { text: String(compositor.openWindows.length + shellRoot.runningApps.length); color: Theme.accent; font.family: Theme.fontDisplay; font.pixelSize: 48; font.weight: Font.ExtraLight }
+                                        Text { text: String(compositor.openWindows.length); color: Theme.accent; font.family: Theme.fontDisplay; font.pixelSize: 48; font.weight: Font.ExtraLight }
                                     }
                                 }
                                 LiveTile {
@@ -2000,176 +1930,6 @@ ShellRoot {
             }
         }
 
-        // Single Seamless Search Layer (NO dark seam band, explicit id: searchLayer!)
-        Item {
-            id: searchLayer
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: 330
-            z: 30
-            visible: false
-            opacity: shellRoot.searchOpen ? 1.0 : 0.0
-            y: shellRoot.searchOpen ? 0 : -24
-            Behavior on opacity { NumberAnimation { duration: Theme.speedMed; easing.type: Easing.OutExpo } }
-            Behavior on y { NumberAnimation { duration: Theme.speedMed; easing.type: Easing.OutExpo } }
-
-            readonly property var allCatalog: [
-                { id: "index",    name: "index",    desc: "files" },
-                { id: "tunnel",   name: "tunnel",   desc: "terminal" },
-                { id: "manifest", name: "manifest", desc: "notes" },
-                { id: "lens",     name: "lens",     desc: "photos" },
-                { id: "pulse",    name: "pulse",    desc: "music" },
-                { id: "control",  name: "control",  desc: "settings" }
-            ]
-            readonly property var matches: {
-                const q = shellRoot.searchQuery.trim();
-                if (!q) return allCatalog.slice(0, 4);
-                return allCatalog.filter(a => a.name.indexOf(q) === 0 || a.desc.indexOf(q) >= 0);
-            }
-            readonly property string autofillTail: {
-                const q = shellRoot.searchQuery.trim();
-                if (!q || matches.length === 0) return "";
-                const top = matches[0].name;
-                return top.indexOf(q) === 0 ? top.slice(q.length) : "";
-            }
-
-            // Scroll up anywhere over search smoothly closes back to Deck
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.NoButton
-                z: 50
-                onWheel: (wheel) => {
-                    if (wheel.angleDelta.y > 0) {
-                        SoundEngine.play("toggle");
-                        shellRoot.searchOpen = false;
-                        inlineSearchInp.text = "";
-                    }
-                    wheel.accepted = true;
-                }
-            }
-
-            Column {
-                x: 64
-                y: 38
-                width: Math.min(620, parent.width - 128)
-                spacing: 14
-
-                RowLayout {
-                    width: parent.width
-                    Text {
-                        text: "search"
-                        color: Theme.fg
-                        font.family: Theme.fontDisplay
-                        font.pixelSize: 64
-                        font.weight: Font.ExtraLight
-                        font.letterSpacing: -2.4
-                    }
-                    Item { Layout.fillWidth: true }
-                    Text {
-                        text: "esc / scroll up ↑"
-                        color: Theme.fgMuted
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                    }
-                    Rectangle {
-                        width: 34; height: 30; color: "transparent"; border.width: 1; border.color: Theme.borderStrong
-                        Text { anchors.centerIn: parent; text: "×"; color: Theme.fg; font.pixelSize: 16 }
-                        MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: { SoundEngine.play("toggle"); shellRoot.searchOpen = false; inlineSearchInp.text = ""; }
-                        }
-                    }
-                }
-
-                // Clean glass input with INLINE GHOST AUTOFILL (fixed via searchLayer.autofillTail!)
-                Rectangle {
-                    width: parent.width; height: 46
-                    color: Theme.isDark ? "#66000000" : "#66ffffff"
-                    border.width: 1; border.color: Theme.accent
-
-                    Item {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
-
-                        Text {
-                            visible: inlineSearchInp.text.length > 0 && searchLayer.autofillTail.length > 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: inlineSearchInp.text + searchLayer.autofillTail
-                            color: Theme.isDark ? "#66ffffff" : "#66000000"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 17
-                        }
-
-                        TextInput {
-                            id: inlineSearchInp
-                            anchors.fill: parent
-                            verticalAlignment: TextInput.AlignVCenter
-                            color: Theme.fg
-                            font.family: Theme.fontMono
-                            font.pixelSize: 17
-                            focus: shellRoot.searchOpen
-                            onTextChanged: shellRoot.searchQuery = text.toLowerCase()
-                            Keys.onEscapePressed: {
-                                SoundEngine.play("toggle");
-                                shellRoot.searchOpen = false;
-                                text = "";
-                            }
-                            Keys.onTabPressed: (ev) => {
-                                if (searchLayer.autofillTail.length > 0) {
-                                    text += searchLayer.autofillTail;
-                                    ev.accepted = true;
-                                }
-                            }
-                            onAccepted: {
-                                if (searchLayer.matches.length > 0) {
-                                    const id = searchLayer.matches[0].id;
-                                    shellRoot.searchOpen = false;
-                                    text = "";
-                                    shellRoot.openBuiltinApp(id);
-                                }
-                            }
-                            Text {
-                                visible: parent.text.length === 0
-                                text: "type to search & autofill..."
-                                color: Theme.fgDim; font.family: Theme.fontMono; font.pixelSize: 14
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-                    }
-                }
-
-                // Recommended & matching suggestions (fixed via searchLayer.matches!)
-                Column {
-                    width: parent.width
-                    spacing: 6
-                    Repeater {
-                        model: searchLayer.matches
-                        delegate: Text {
-                            readonly property string q: shellRoot.searchQuery.trim()
-                            text: modelData.name + "  ↗"
-                            color: sugMa.containsMouse ? Theme.accent : (index === 0 && q.length > 0 ? Theme.fg : Theme.fgMuted)
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 24
-                            font.weight: (index === 0 && q.length > 0) ? Font.Normal : Font.ExtraLight
-                            MouseArea {
-                                id: sugMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    shellRoot.searchOpen = false;
-                                    inlineSearchInp.text = "";
-                                    shellRoot.openBuiltinApp(modelData.id);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Fixed-position Avatar anchor (z: 60 so it is ALWAYS above deckFlick's scroll overlay!)
         Item {
             id: profileAnchor
@@ -2246,7 +2006,7 @@ ShellRoot {
             Repeater {
                 model: [
                     { id: "desktop", label: "desktop" },
-                    { id: "tasks",   label: "tasks (" + (compositor.openWindows.length + shellRoot.runningApps.length) + ")" },
+                    { id: "tasks",   label: "tasks (" + (compositor.openWindows.length) + ")" },
                     { id: "apps",    label: "all apps" },
                     { id: "control", label: "control" }
                 ]
@@ -2372,10 +2132,10 @@ ShellRoot {
     TaskSwitcher {
         id: taskSwitcher
         compositor: compositor
-        runningBuiltinApps: shellRoot.runningApps
+        runningBuiltinApps: []
         open: shellRoot.tasksOpen
         onOpenBuiltin: (name) => shellRoot.openBuiltinApp(name)
-        onCloseBuiltin: (name) => shellRoot.closeBuiltinApp(name)
+        onCloseBuiltin: (_name) => {}
         onDismissed: (switched) => {
             shellRoot.viewMode = shellRoot.activeApp.length > 0 ? "app" : "desktop";
             // ONLY restore previous focus on cancel (Esc/backdrop) — NEVER overwrite a real window switch!
@@ -2699,335 +2459,6 @@ ShellRoot {
     }
 
     // =========================================================
-    // 6. BUILT-IN CONCOURSE APPS (TRUE 2-PANE SIDE-BY-SIDE SPLIT!)
-    //    Left pane renders leftApp; Right pane renders rightApp (or picker)
-    // =========================================================
-    PanelWindow {
-        id: leftPaneWin
-        visible: shellRoot.viewMode === "app" && shellRoot.leftApp.length > 0
-        anchors {
-            top: true
-            bottom: true
-            left: true
-            right: !shellRoot.splitMode
-        }
-        implicitWidth: shellRoot.splitMode ? (leftPaneWin.screen ? Math.round(leftPaneWin.screen.width / 2) : 640) : 0
-        margins.top: shellRoot.contentTopMargin
-        color: Theme.bg
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-        exclusiveZone: 0
-
-        // Cube-expand launch animation wrapper
-        Item {
-            id: leftAnimWrap
-            anchors.fill: parent
-            property real enterVal: (leftPaneWin.visible ? 1.0 : 0.0)
-            opacity: enterVal
-            scale: 0.92 + 0.08 * enterVal
-            Behavior on enterVal { NumberAnimation { duration: Theme.speedMed; easing.type: Easing.OutExpo } }
-
-        TunnelApp {
-            id: leftTunnel
-            anchors.fill: parent
-            visible: shellRoot.leftApp === "tunnel"
-            isSplit: shellRoot.splitMode
-            onCloseRequested: shellRoot.closeBuiltinApp("tunnel")
-            onMinimizeRequested: shellRoot.viewMode = "deck"
-            onMaximizeRequested: shellRoot.maximizeApp("tunnel")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("tunnel") : shellRoot.splitSide("tunnel", "left")
-            onSplitRightRequested: shellRoot.splitSide("tunnel", "right")
-        }
-        ControlApp {
-            anchors.fill: parent
-            visible: shellRoot.leftApp === "control"
-            isSplit: shellRoot.splitMode
-            sysMon: sysMon
-            compositor: compositor
-            onCloseRequested: shellRoot.closeBuiltinApp("control")
-            onMinimizeRequested: shellRoot.viewMode = "deck"
-            onMaximizeRequested: shellRoot.maximizeApp("control")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("control") : shellRoot.splitSide("control", "left")
-            onSplitRightRequested: shellRoot.splitSide("control", "right")
-        }
-        IndexApp {
-            anchors.fill: parent
-            visible: shellRoot.leftApp === "index"
-            isSplit: shellRoot.splitMode
-            onCloseRequested: shellRoot.closeBuiltinApp("index")
-            onMinimizeRequested: shellRoot.viewMode = "deck"
-            onMaximizeRequested: shellRoot.maximizeApp("index")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("index") : shellRoot.splitSide("index", "left")
-            onSplitRightRequested: shellRoot.splitSide("index", "right")
-            onOpenInTunnel: (path) => {
-                shellRoot.openBuiltinApp("tunnel", shellRoot.splitMode ? "right" : "left");
-                if (shellRoot.splitMode) rightTunnel.openAtPath(path);
-                else leftTunnel.openAtPath(path);
-            }
-            onOpenFileInManifest: (path) => {
-                shellRoot.openBuiltinApp("manifest", shellRoot.splitMode ? "right" : "left");
-                if (shellRoot.splitMode) rightManifest.openFile(path);
-                else leftManifest.openFile(path);
-            }
-        }
-        ManifestApp {
-            id: leftManifest
-            anchors.fill: parent
-            visible: shellRoot.leftApp === "manifest"
-            isSplit: shellRoot.splitMode
-            onCloseRequested: shellRoot.closeBuiltinApp("manifest")
-            onMinimizeRequested: shellRoot.viewMode = "deck"
-            onMaximizeRequested: shellRoot.maximizeApp("manifest")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("manifest") : shellRoot.splitSide("manifest", "left")
-            onSplitRightRequested: shellRoot.splitSide("manifest", "right")
-        }
-        LensApp {
-            id: leftLens
-            anchors.fill: parent
-            visible: shellRoot.leftApp === "lens"
-            isSplit: shellRoot.splitMode
-            onCloseRequested: shellRoot.closeBuiltinApp("lens")
-            onMinimizeRequested: shellRoot.viewMode = "deck"
-            onMaximizeRequested: shellRoot.maximizeApp("lens")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("lens") : shellRoot.splitSide("lens", "left")
-            onSplitRightRequested: shellRoot.splitSide("lens", "right")
-        }
-        PulseApp {
-            id: leftPulse
-            anchors.fill: parent
-            visible: shellRoot.leftApp === "pulse"
-            isSplit: shellRoot.splitMode
-            onCloseRequested: shellRoot.closeBuiltinApp("pulse")
-            onMinimizeRequested: shellRoot.viewMode = "deck"
-            onMaximizeRequested: shellRoot.maximizeApp("pulse")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("pulse") : shellRoot.splitSide("pulse", "left")
-            onSplitRightRequested: shellRoot.splitSide("pulse", "right")
-        }
-        }
-    }
-
-    // RIGHT PANE (shows rightApp when assigned, OR compact Deck picker!)
-    PanelWindow {
-        id: rightPaneWin
-        visible: shellRoot.viewMode === "app" && shellRoot.splitMode && shellRoot.rightApp.length > 0
-        anchors {
-            top: true
-            bottom: true
-            right: true
-        }
-        implicitWidth: rightPaneWin.screen ? Math.round(rightPaneWin.screen.width / 2) : 640
-        margins.top: shellRoot.contentTopMargin
-        color: Theme.bg
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-        exclusiveZone: 0
-
-        Rectangle {
-            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-            width: 2; color: Theme.accent; z: 50
-        }
-
-        TunnelApp {
-            id: rightTunnel
-            anchors.fill: parent
-            visible: shellRoot.rightApp === "tunnel"
-            isSplit: true
-            onCloseRequested: shellRoot.closeBuiltinApp("tunnel")
-            onMinimizeRequested: { shellRoot.rightApp = ""; }
-            onMaximizeRequested: shellRoot.maximizeApp("tunnel")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("tunnel") : shellRoot.splitSide("tunnel", "left")
-            onSplitRightRequested: shellRoot.splitSide("tunnel", "right")
-        }
-        ControlApp {
-            anchors.fill: parent
-            visible: shellRoot.rightApp === "control"
-            isSplit: true
-            sysMon: sysMon
-            compositor: compositor
-            onCloseRequested: shellRoot.closeBuiltinApp("control")
-            onMinimizeRequested: { shellRoot.rightApp = ""; }
-            onMaximizeRequested: shellRoot.maximizeApp("control")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("control") : shellRoot.splitSide("control", "left")
-            onSplitRightRequested: shellRoot.splitSide("control", "right")
-        }
-        IndexApp {
-            anchors.fill: parent
-            visible: shellRoot.rightApp === "index"
-            isSplit: true
-            onCloseRequested: shellRoot.closeBuiltinApp("index")
-            onMinimizeRequested: { shellRoot.rightApp = ""; }
-            onMaximizeRequested: shellRoot.maximizeApp("index")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("index") : shellRoot.splitSide("index", "left")
-            onSplitRightRequested: shellRoot.splitSide("index", "right")
-            onOpenInTunnel: (path) => {
-                shellRoot.splitSide("tunnel", "left");
-                leftTunnel.openAtPath(path);
-            }
-            onOpenFileInManifest: (path) => {
-                shellRoot.splitSide("manifest", "left");
-                leftManifest.openFile(path);
-            }
-        }
-        ManifestApp {
-            id: rightManifest
-            anchors.fill: parent
-            visible: shellRoot.rightApp === "manifest"
-            isSplit: true
-            onCloseRequested: shellRoot.closeBuiltinApp("manifest")
-            onMinimizeRequested: { shellRoot.rightApp = ""; }
-            onMaximizeRequested: shellRoot.maximizeApp("manifest")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("manifest") : shellRoot.splitSide("manifest", "left")
-            onSplitRightRequested: shellRoot.splitSide("manifest", "right")
-        }
-        LensApp {
-            anchors.fill: parent
-            visible: shellRoot.rightApp === "lens"
-            isSplit: true
-            onCloseRequested: shellRoot.closeBuiltinApp("lens")
-            onMinimizeRequested: { shellRoot.rightApp = ""; }
-            onMaximizeRequested: shellRoot.maximizeApp("lens")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("lens") : shellRoot.splitSide("lens", "left")
-            onSplitRightRequested: shellRoot.splitSide("lens", "right")
-        }
-        PulseApp {
-            anchors.fill: parent
-            visible: shellRoot.rightApp === "pulse"
-            isSplit: true
-            onCloseRequested: shellRoot.closeBuiltinApp("pulse")
-            onMinimizeRequested: { shellRoot.rightApp = ""; }
-            onMaximizeRequested: shellRoot.maximizeApp("pulse")
-            onSplitLeftRequested: shellRoot.splitMode ? shellRoot.maximizeApp("pulse") : shellRoot.splitSide("pulse", "left")
-            onSplitRightRequested: shellRoot.splitSide("pulse", "right")
-        }
-    }
-
-    // =========================================================
-    // 7. COMPACT 1/2 DECK PICKER (right half when splitMode & rightApp empty)
-    // =========================================================
-    PanelWindow {
-        visible: shellRoot.splitMode && shellRoot.rightApp.length === 0
-        anchors {
-            top: true
-            bottom: true
-            right: true
-        }
-        implicitWidth: rightPaneWin.screen ? Math.round(rightPaneWin.screen.width / 2) : 640
-        margins.top: shellRoot.contentTopMargin
-        color: Theme.bgElev
-        WlrLayershell.layer: WlrLayer.Overlay
-        exclusiveZone: 0
-
-        Rectangle {
-            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-            width: 2; color: Theme.accent
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 28
-            spacing: 18
-
-            RowLayout {
-                Layout.fillWidth: true
-                Column {
-                    spacing: 2
-                    Text { text: "deck · compact"; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 28; font.weight: Font.ExtraLight }
-                    Text { text: "pick a second app to run side by side"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 10 }
-                }
-                Item { Layout.fillWidth: true }
-                Rectangle {
-                    width: 82; height: 28
-                    color: "transparent"
-                    border.width: 1; border.color: Theme.borderStrong
-                    Text { anchors.centerIn: parent; text: "exit split"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 10 }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { SoundEngine.play("toggle"); shellRoot.splitMode = false; } }
-                }
-            }
-
-            Grid {
-                columns: 2
-                spacing: 10
-                Layout.fillWidth: true
-
-                Repeater {
-                    // Prioritize currently running apps first!
-                    model: {
-                        const catalog = [
-                            { id: "tunnel",   name: "tunnel",   glyph: ">_", color: Theme.tileNeutral },
-                            { id: "index",    name: "index",    glyph: "▤",  color: Theme.cAmber },
-                            { id: "manifest", name: "manifest", glyph: "✎",  color: Theme.cViolet },
-                            { id: "lens",     name: "lens",     glyph: "◫",  color: Theme.cEmerald },
-                            { id: "pulse",    name: "pulse",    glyph: "♪",  color: Theme.cMagenta },
-                            { id: "control",  name: "control",  glyph: "⚙",  color: "#0089c7" }
-                        ];
-                        const running = [];
-                        const idle = [];
-                        for (let i = 0; i < catalog.length; i++) {
-                            const item = catalog[i];
-                            const isRun = shellRoot.runningApps.indexOf(item.id) !== -1;
-                            const entry = Object.assign({}, item, { isRunning: isRun });
-                            if (isRun) running.push(entry);
-                            else idle.push(entry);
-                        }
-                        return running.concat(idle);
-                    }
-                    delegate: Rectangle {
-                        width: 180; height: 96
-                        color: Theme.glassMode ? modelData.color : Theme.tileNeutral
-                        border.width: modelData.isRunning ? 2 : 1
-                        border.color: modelData.isRunning ? Theme.accent : Theme.border
-
-                        Rectangle {
-                            visible: Theme.glassMode
-                            anchors.fill: parent
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: "#26ffffff" }
-                                GradientStop { position: 0.6; color: "#00000000" }
-                                GradientStop { position: 1.0; color: "#22000000" }
-                            }
-                        }
-
-                        Text {
-                            visible: modelData.isRunning
-                            anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 8
-                            text: "running"
-                            color: "#ffffff"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                        }
-
-                        Column {
-                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.margins: 12
-                            spacing: 4
-                            Text { text: modelData.glyph; color: "#ffffff"; font.pixelSize: 22 }
-                            Text { text: modelData.name; color: "#ffffff"; font.pixelSize: 13 }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                const wasSplit = shellRoot.splitMode;
-                                if (shellRoot.useStandaloneApps) {
-                                    shellRoot.launchStandalone(modelData.id, wasSplit);
-                                    if (wasSplit && compositor.hasNiri) {
-                                        // Ask Niri to auto-split the 2 latest windows 50/50 side by side!
-                                        autoSplitTimer.restart();
-                                    }
-                                } else {
-                                    shellRoot.openBuiltinApp(modelData.id, "right");
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Item { Layout.fillHeight: true }
-        }
-    }
-
-    // =========================================================
     // 7B. (Search is now inline inside Deck so tiles stay visible & clickable!)
     // =========================================================
 
@@ -3045,8 +2476,7 @@ ShellRoot {
             const curPlane = activePlane.length;
             if (cur === 0) {
                 shellRoot.splitMode = false;
-                shellRoot.rightApp = "";
-                // Stay cleanly on Desktop (never unexpectedly pop up Deck on Win+D or closing the last window!)
+                    // Stay cleanly on Desktop (never unexpectedly pop up Deck on Win+D or closing the last window!)
                 if (shellRoot.viewMode === "app") {
                     shellRoot.viewMode = "desktop";
                 }
