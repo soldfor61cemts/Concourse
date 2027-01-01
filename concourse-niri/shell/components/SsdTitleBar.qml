@@ -65,7 +65,7 @@ PanelWindow {
     property string barMode: "push"
     property bool menuOpen: false
     property bool barActive: true
-    readonly property int headerH: 48
+    readonly property int headerH: 58
     readonly property int drawerW: 264
 
     // Live KDE DBus service & actions for the focused SSD window
@@ -164,8 +164,7 @@ PanelWindow {
                     { id: "settings_show_tab_bar", label: "toggle tab bar" },
                     { id: "options_show_statusbar", label: "toggle status bar" },
                     { id: "colorscheme_menu", label: "color scheme" },
-                    { id: "options_configure", label: "settings" },
-                    { id: "help_about_app", label: "about " + root.shortAppName }
+                    { id: "options_configure", label: "settings" }
                 ];
                 const found = [];
                 for (let i = 0; i < wanted.length; i++) {
@@ -241,9 +240,9 @@ PanelWindow {
                 text: root.shortAppName
                 color: (nameMa.containsMouse || root.menuOpen) ? Theme.accent : Theme.fg
                 font.family: Theme.fontDisplay
-                font.pixelSize: 26
+                font.pixelSize: 28
                 font.weight: Font.ExtraLight
-                font.letterSpacing: -0.9
+                font.letterSpacing: -1.0
                 Behavior on color { ColorAnimation { duration: 110 } }
 
                 MouseArea {
@@ -284,12 +283,12 @@ PanelWindow {
 
             Item { Layout.fillWidth: true }
 
-            // Subtle Metro action buttons (matching index "+ new" / tunnel "+ tab")
+            // Subtle Metro action buttons (exact 30px height matching index "+ new" / tunnel "+ tab")
             Rectangle {
                 visible: root.appMenuItems.some(it => it.id === "file_new")
-                height: 28
-                width: newLbl.implicitWidth + 24
-                color: newMa.containsMouse ? Theme.accent : Theme.accent
+                height: 30
+                width: newLbl.implicitWidth + 28
+                color: Theme.accent
                 border.color: newMa.containsMouse ? Theme.fg : Theme.accent
                 border.width: 1
                 Layout.alignment: Qt.AlignVCenter
@@ -311,8 +310,8 @@ PanelWindow {
             }
 
             Rectangle {
-                height: 28
-                width: deckLbl.implicitWidth + 24
+                height: 30
+                width: deckLbl.implicitWidth + 28
                 color: deckMa.containsMouse ? Theme.bgHover : "transparent"
                 border.color: deckMa.containsMouse ? Theme.accent : Theme.borderStrong
                 border.width: 1
@@ -400,9 +399,9 @@ PanelWindow {
             color: Theme.borderStrong
         }
 
-        Column {
+        ColumnLayout {
             anchors.fill: parent
-            anchors.topMargin: 20
+            anchors.topMargin: 22
             anchors.bottomMargin: 20
             spacing: 0
 
@@ -410,8 +409,8 @@ PanelWindow {
             Repeater {
                 model: root.appMenuItems
                 delegate: Rectangle {
-                    width: root.drawerW
-                    height: 44
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 48
                     color: rowMa.containsMouse ? Theme.accent : "transparent"
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -420,7 +419,7 @@ PanelWindow {
                         text: modelData.label
                         color: rowMa.containsMouse ? "#ffffff" : Theme.fg
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 17
+                        font.pixelSize: 18
                         font.weight: Font.Light
                     }
                     MouseArea {
@@ -439,8 +438,8 @@ PanelWindow {
             // Separator between app actions and window actions
             Item {
                 visible: root.appMenuItems.length > 0
-                width: root.drawerW
-                height: 17
+                Layout.fillWidth: true
+                Layout.preferredHeight: 17
                 Rectangle {
                     anchors.centerIn: parent
                     width: root.drawerW - 40
@@ -458,8 +457,8 @@ PanelWindow {
                     { label: root.barMode === "push" ? "✓  push title bar" : "○  push title bar", action: "mode" }
                 ]
                 delegate: Rectangle {
-                    width: root.drawerW
-                    height: 44
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 48
                     color: winMa.containsMouse ? Theme.accent : "transparent"
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -468,7 +467,7 @@ PanelWindow {
                         text: modelData.label
                         color: winMa.containsMouse ? "#ffffff" : Theme.fg
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 17
+                        font.pixelSize: 18
                         font.weight: Font.Light
                     }
                     MouseArea {
@@ -487,6 +486,46 @@ PanelWindow {
                             else if (modelData.action === "search") root.openSearch();
                             else if (modelData.action === "split" && root.compositor) root.compositor.snapSplitHorizontal();
                         }
+                    }
+                }
+            }
+
+            Item { Layout.fillHeight: true }
+
+            // Bottom separator + pinned "about" row (exact parity with Index & Tunnel!)
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 17
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: root.drawerW - 40
+                    height: 1
+                    color: Theme.borderStrong
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 48
+                color: aboutMa.containsMouse ? Theme.accent : "transparent"
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 24
+                    text: "about"
+                    color: aboutMa.containsMouse ? "#ffffff" : Theme.fg
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 18
+                    font.weight: Font.Light
+                }
+                MouseArea {
+                    id: aboutMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.menuOpen = false;
+                        root.triggerDbusAction("help_about_app");
                     }
                 }
             }
