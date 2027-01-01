@@ -409,6 +409,56 @@ ShellRoot {
         triggeredOnStart: true
         onTriggered: { if (!settingsLoadProc.running) settingsLoadProc.running = true; }
     }
+
+    // Background Chronos alarm watcher (lives in ShellRoot so alarms ring even when Chronos is closed!)
+    property var _firedAlarmKeys: ({})
+    readonly property string _alarmsFile: (Quickshell.env("HOME") || "") + "/.config/concourse/alarms.json"
+    Process {
+        id: alarmCheckProc
+        command: ["sh", "-c", "cat \"$HOME/.config/concourse/alarms.json\" 2>/dev/null || echo '[]'"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                if (!chunk || chunk.trim().length === 0) return;
+                try {
+                    const arr = JSON.parse(chunk);
+                    if (!Array.isArray(arr) || arr.length === 0) return;
+                    const now = new Date();
+                    const hh = String(now.getHours()).padStart(2, "0");
+                    const mm = String(now.getMinutes()).padStart(2, "0");
+                    const hhmm = hh + ":" + mm;
+                    const dayKey = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0") + " " + hhmm;
+                    let changed = false;
+                    for (let i = 0; i < arr.length; i++) {
+                        const a = arr[i];
+                        if (!a || !a.enabled || a.time !== hhmm) continue;
+                        const memKey = i + ":" + dayKey;
+                        if (a.fired_key === dayKey || shellRoot._firedAlarmKeys[memKey]) continue;
+                        a.fired_key = dayKey;
+                        shellRoot._firedAlarmKeys[memKey] = true;
+                        changed = true;
+                        SoundEngine.play("theme");
+                        shellRoot.pushNotif("alarm · " + a.time, a.label || "ring!");
+                    }
+                    if (changed) {
+                        Quickshell.execDetached([
+                            "python3", "-c",
+                            "import os,sys; p=sys.argv[1]; tmp=p+'.tmp'; os.makedirs(os.path.dirname(p),exist_ok=True); open(tmp,'w').write(sys.argv[2]); os.replace(tmp,p)",
+                            shellRoot._alarmsFile,
+                            JSON.stringify(arr, null, 2)
+                        ]);
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+    Timer {
+        interval: 15000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: { if (!alarmCheckProc.running) alarmCheckProc.running = true; }
+    }
     function _savePins() {
         Quickshell.execDetached([
             "python3", "-c",

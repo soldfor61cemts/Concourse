@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from datetime import datetime
@@ -30,6 +31,50 @@ from concourse_ui.theme import theme
 from concourse_ui.widgets import AppHeader, MetroButton
 
 
+ALARMS_PATH = Path.home() / ".config" / "concourse" / "alarms.json"
+
+
+def is_valid_alarm_time(raw: str) -> bool:
+    """Return True strictly for valid 24-hour HH:MM strings (00:00..23:59)."""
+    if len(raw) != 5 or raw[2] != ":":
+        return False
+    hh_s, mm_s = raw[:2], raw[3:]
+    if not (hh_s.isdigit() and mm_s.isdigit()):
+        return False
+    hh, mm = int(hh_s), int(mm_s)
+    return 0 <= hh <= 23 and 0 <= mm <= 59
+
+
+def load_alarms(path: Path = ALARMS_PATH) -> list[dict]:
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                out = []
+                for item in data:
+                    if isinstance(item, dict) and is_valid_alarm_time(str(item.get("time", ""))):
+                        out.append({
+                            "time": str(item["time"]),
+                            "label": str(item.get("label", "")),
+                            "enabled": bool(item.get("enabled", False)),
+                            "fired_key": str(item.get("fired_key", "")),
+                        })
+                return out
+    except Exception:
+        pass
+    return []
+
+
+def save_alarms(alarms: list[dict], path: Path = ALARMS_PATH) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(alarms, indent=2), encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
 class ChronosWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -37,10 +82,8 @@ class ChronosWindow(QMainWindow):
         self.resize(900, 620)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
 
-        # Alarms: list of {"time": "HH:MM", "label": str, "enabled": bool, "fired_key": str}
-        self.alarms: list[dict] = [
-            {"time": "07:30", "label": "morning", "enabled": False, "fired_key": ""},
-        ]
+        # Persisted alarms: list of {"time": "HH:MM", "label": str, "enabled": bool, "fired_key": str}
+        self.alarms: list[dict] = load_alarms()
         # Timer state
         self.timer_total = 300
         self.timer_left = 300
@@ -245,6 +288,7 @@ class ChronosWindow(QMainWindow):
         for a in self.alarms:
             if a["enabled"] and a["time"] == hhmm and a["fired_key"] != day_key:
                 a["fired_key"] = day_key
+                save_alarms(self.alarms)
                 sound.play("theme")
                 self.alarm_status.setText(f"alarm: {a['time']} — {a['label'] or 'ring!'}")
 
@@ -326,19 +370,23 @@ class ChronosWindow(QMainWindow):
 
     def _add_alarm(self) -> None:
         t = self.alarm_time_inp.text().strip()
-        if len(t) == 5 and t[2] == ":" and t[:2].isdigit() and t[3:].isdigit():
+        if is_valid_alarm_time(t):
             self.alarms.append({"time": t, "label": self.alarm_lbl_inp.text().strip(), "enabled": True, "fired_key": ""})
+            save_alarms(self.alarms)
             self.alarm_time_inp.clear()
             self.alarm_lbl_inp.clear()
+            self.alarm_status.setText(f"saved alarm for {t}")
             sound.play("snap")
             self._refresh_alarms()
         else:
-            self.alarm_status.setText("enter time as HH:MM (e.g. 07:45)")
+            sound.play("error")
+            self.alarm_status.setText("invalid time — use 24h HH:MM (00:00–23:59)")
 
     def _toggle_alarm(self, item: QListWidgetItem) -> None:
         row = self.alarm_list.row(item)
         if 0 <= row < len(self.alarms):
             self.alarms[row]["enabled"] = not self.alarms[row]["enabled"]
+            save_alarms(self.alarms)
             sound.play("toggle")
             self._refresh_alarms()
 
@@ -346,6 +394,7 @@ class ChronosWindow(QMainWindow):
         row = self.alarm_list.currentRow()
         if 0 <= row < len(self.alarms):
             self.alarms.pop(row)
+            save_alarms(self.alarms)
             sound.play("press")
             self._refresh_alarms()
 
