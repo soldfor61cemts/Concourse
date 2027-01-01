@@ -214,7 +214,7 @@ Item {
     }
 
     function setStreamVolume(streamId, pct) {
-        const v = Math.max(0, Math.min(120, Math.round(pct)));
+        const v = Math.max(0, Math.min(100, Math.round(pct)));
         appAudioStreams = appAudioStreams.map(s => String(s.id) === String(streamId) ? Object.assign({}, s, { vol: v, muted: false }) : s);
         Quickshell.execDetached(["pactl", "set-sink-input-mute", String(streamId), "0"]);
         Quickshell.execDetached(["pactl", "set-sink-input-volume", String(streamId), v + "%"]);
@@ -300,7 +300,7 @@ Item {
     }
 
     function setVolume(pct, quiet) {
-        const v = Math.max(0, Math.min(120, Math.round(pct)));
+        const v = Math.max(0, Math.min(100, Math.round(pct)));
         volumePct = v;
         muted = false;
         _pendingVol = v;

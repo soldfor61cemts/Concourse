@@ -544,8 +544,8 @@ class ControlWindow(QMainWindow):
         vol_row = QHBoxLayout()
         vol_row.setSpacing(12)
         self.vol_slider = QSlider(Qt.Orientation.Horizontal)
-        self.vol_slider.setRange(0, 120)
-        self.vol_slider.setValue(vol_pct)
+        self.vol_slider.setRange(0, 100)
+        self.vol_slider.setValue(min(100, vol_pct))
         self.vol_slider.setStyleSheet(
             f"QSlider::groove:horizontal {{ background: {theme.border_strong}; height: 4px; }}"
             f"QSlider::sub-page:horizontal {{ background: {theme.accent}; height: 4px; }}"
