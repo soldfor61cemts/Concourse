@@ -4,6 +4,10 @@
 
 prefer-no-csd
 
+environment {
+    QT_QPA_PLATFORMTHEME "kde"
+}
+
 hotkey-overlay {
     skip-at-startup
 }
