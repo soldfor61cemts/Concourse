@@ -21,6 +21,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -574,6 +575,7 @@ class IndexWindow(QMainWindow):
         self.entries: list[Path] = []
         self.selected: Path | None = None
         self.clipboard: tuple[str, Path] | None = None  # ("copy" | "cut", path)
+        self._trash_undo_stack: list[tuple[Path, Path, Path]] = []  # (orig, trash_file, trash_info)
         self.view_pref = "tiles"
         self.show_hidden = False
         self.sort_mode = "name"
@@ -594,6 +596,7 @@ class IndexWindow(QMainWindow):
         self.header.add_menu_item("new tab", lambda: self.add_tab(self.current_path))
         self.header.add_menu_item("new item", self.open_new_dialog)
         self.header.add_menu_item("paste here", self._paste, checked_getter=None)
+        self.header.add_menu_item("undo trash", self._undo_trash)
         self.header.add_menu_item("pin current folder", self._pin_current)
         self.header.add_menu_item("open in tunnel", self._open_in_tunnel)
         self.header.add_menu_separator()
@@ -824,6 +827,7 @@ class IndexWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+W"), self, lambda: self.close_tab(self.active_tab))
         QShortcut(QKeySequence("Ctrl+Tab"), self, lambda: self._cycle_tab(1))
         QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, lambda: self._cycle_tab(-1))
+        QShortcut(QKeySequence("Ctrl+Z"), self, self._on_ctrl_z)
 
         self.apply_theme()
         theme.changed.connect(self.apply_theme)
@@ -1091,8 +1095,13 @@ class IndexWindow(QMainWindow):
             return
         try:
             subprocess.run(["gio", "trash", str(target)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            entry = self._find_latest_trash_entry(target)
+            if entry is not None:
+                self._trash_undo_stack.append((target, entry[0], entry[1]))
             sound.play("trash-empty")
             self.load_dir(self.current_path, push_history=False)
+            if entry is not None:
+                self.ins_meta.setText(f"moved to trash: {target.name}\npress ctrl+z to undo")
         except subprocess.CalledProcessError as exc:
             sound.play("error")
             detail = (exc.stderr or "").strip() or str(exc)
@@ -1100,6 +1109,65 @@ class IndexWindow(QMainWindow):
         except Exception as exc:
             sound.play("error")
             self.ins_meta.setText(f"trash failed: {exc}")
+
+    def _on_ctrl_z(self) -> None:
+        fw = self.focusWidget()
+        if isinstance(fw, QLineEdit):
+            fw.undo()
+            return
+        self._undo_trash()
+
+    def _find_latest_trash_entry(self, orig_path: Path) -> tuple[Path, Path] | None:
+        trash_root = Path.home() / ".local" / "share" / "Trash"
+        info_dir = trash_root / "info"
+        files_dir = trash_root / "files"
+        if not info_dir.is_dir():
+            return None
+        target_str = os.path.normpath(os.path.abspath(str(orig_path)))
+        best: tuple[float, Path, Path] | None = None
+        for info_file in info_dir.glob("*.trashinfo"):
+            try:
+                for ln in info_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if ln.startswith("Path="):
+                        decoded = os.path.normpath(urllib.parse.unquote(ln[5:].strip()))
+                        if decoded == target_str:
+                            tf = files_dir / info_file.stem
+                            if tf.exists() or tf.is_symlink():
+                                mt = info_file.stat().st_mtime
+                                if best is None or mt > best[0]:
+                                    best = (mt, tf, info_file)
+                        break
+            except OSError:
+                continue
+        return (best[1], best[2]) if best else None
+
+    def _undo_trash(self) -> None:
+        if not self._trash_undo_stack:
+            self.ins_meta.setText("nothing to undo")
+            return
+        orig, tf, info = self._trash_undo_stack[-1]
+        if orig.exists() or orig.is_symlink():
+            sound.play("error")
+            self.ins_meta.setText(f"cannot undo: '{orig.name}' already exists")
+            return
+        if not (tf.exists() or tf.is_symlink()):
+            self._trash_undo_stack.pop()
+            self.ins_meta.setText("cannot undo: item no longer in trash")
+            return
+        try:
+            orig.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(tf), str(orig))
+            try:
+                info.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self._trash_undo_stack.pop()
+            sound.play("snap")
+            self.load_dir(orig.parent, push_history=False)
+            self._select(orig)
+        except Exception as exc:
+            sound.play("error")
+            self.ins_meta.setText(f"undo failed: {exc}")
 
     def _open_with_dialog(self, path: Path) -> None:
         sound.play("tick")
