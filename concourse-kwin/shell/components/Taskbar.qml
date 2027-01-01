@@ -263,13 +263,56 @@ Item {
         }
     }
 
-    function setVolume(pct) {
+    property int _pendingVol: -1
+    property int _pendingBri: -1
+
+    Timer {
+        id: volApplyTimer
+        interval: 65
+        repeat: false
+        onTriggered: {
+            if (root._pendingVol >= 0) {
+                const v = root._pendingVol;
+                root._pendingVol = -1;
+                Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
+                Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", (v / 100).toFixed(2)]);
+            }
+        }
+    }
+
+    Timer {
+        id: briApplyTimer
+        interval: 65
+        repeat: false
+        onTriggered: {
+            if (root._pendingBri >= 0) {
+                const b = root._pendingBri;
+                root._pendingBri = -1;
+                Quickshell.execDetached([
+                    "sh", "-c",
+                    "if command -v brightnessctl >/dev/null 2>&1; then brightnessctl set " + b + "% >/dev/null 2>&1; " +
+                    "elif [ -w /sys/class/backlight/nvidia_0/brightness ]; then " +
+                    "  mx=$(cat /sys/class/backlight/nvidia_0/max_brightness); echo $(( mx * " + b + " / 100 )) > /sys/class/backlight/nvidia_0/brightness; " +
+                    "fi"
+                ]);
+            }
+        }
+    }
+
+    function setVolume(pct, quiet) {
         const v = Math.max(0, Math.min(120, Math.round(pct)));
         volumePct = v;
         muted = false;
-        SoundEngine.play("volume-tick");
-        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
-        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", (v / 100).toFixed(2)]);
+        _pendingVol = v;
+        if (!quiet) SoundEngine.play("volume-tick");
+        if (quiet) {
+            if (!volApplyTimer.running) volApplyTimer.start();
+        } else {
+            volApplyTimer.stop();
+            _pendingVol = -1;
+            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
+            Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", (v / 100).toFixed(2)]);
+        }
         showOsd(v === 0 ? "mute" : "vol", Math.min(100, v), "");
     }
 
@@ -280,17 +323,24 @@ Item {
         showOsd(muted ? "mute" : "vol", muted ? 0 : Math.min(100, volumePct), "");
     }
 
-    function setBrightness(pct) {
+    function setBrightness(pct, quiet) {
         const b = Math.max(10, Math.min(100, Math.round(pct)));
         brightnessPct = b;
-        SoundEngine.play("brightness-tick");
-        Quickshell.execDetached([
-            "sh", "-c",
-            "if command -v brightnessctl >/dev/null 2>&1; then brightnessctl set " + b + "% >/dev/null 2>&1; " +
-            "elif [ -w /sys/class/backlight/nvidia_0/brightness ]; then " +
-            "  mx=$(cat /sys/class/backlight/nvidia_0/max_brightness); echo $(( mx * " + b + " / 100 )) > /sys/class/backlight/nvidia_0/brightness; " +
-            "fi"
-        ]);
+        _pendingBri = b;
+        if (!quiet) SoundEngine.play("brightness-tick");
+        if (quiet) {
+            if (!briApplyTimer.running) briApplyTimer.start();
+        } else {
+            briApplyTimer.stop();
+            _pendingBri = -1;
+            Quickshell.execDetached([
+                "sh", "-c",
+                "if command -v brightnessctl >/dev/null 2>&1; then brightnessctl set " + b + "% >/dev/null 2>&1; " +
+                "elif [ -w /sys/class/backlight/nvidia_0/brightness ]; then " +
+                "  mx=$(cat /sys/class/backlight/nvidia_0/max_brightness); echo $(( mx * " + b + " / 100 )) > /sys/class/backlight/nvidia_0/brightness; " +
+                "fi"
+            ]);
+        }
         showOsd("sun", b, "");
     }
 
@@ -1274,8 +1324,9 @@ Item {
                             anchors.topMargin: -10
                             anchors.bottomMargin: -10
                             cursorShape: Qt.PointingHandCursor
-                            onPressed: (ev) => root.setVolume((ev.x / volTrack.width) * 100)
-                            onPositionChanged: (ev) => { if (pressed) root.setVolume((ev.x / volTrack.width) * 100); }
+                            onPressed: (ev) => root.setVolume((ev.x / volTrack.width) * 100, true)
+                            onPositionChanged: (ev) => { if (pressed) root.setVolume((ev.x / volTrack.width) * 100, true); }
+                            onReleased: (ev) => root.setVolume((ev.x / volTrack.width) * 100, false)
                         }
                     }
                     Text {
@@ -1320,8 +1371,9 @@ Item {
                             anchors.topMargin: -10
                             anchors.bottomMargin: -10
                             cursorShape: Qt.PointingHandCursor
-                            onPressed: (ev) => root.setBrightness(10 + (ev.x / briTrack.width) * 90)
-                            onPositionChanged: (ev) => { if (pressed) root.setBrightness(10 + (ev.x / briTrack.width) * 90); }
+                            onPressed: (ev) => root.setBrightness(10 + (ev.x / briTrack.width) * 90, true)
+                            onPositionChanged: (ev) => { if (pressed) root.setBrightness(10 + (ev.x / briTrack.width) * 90, true); }
+                            onReleased: (ev) => root.setBrightness(10 + (ev.x / briTrack.width) * 90, false)
                         }
                     }
                     Text {
