@@ -45,6 +45,23 @@ ALIASES: dict[str, str] = {
     "plane": "toggle",
     "snap": "toggle",
     "tick": "brightness-tick",
+    "click": "brightness-tick",
+    "hover": "brightness-tick",
+    "scroll": "brightness-tick",
+}
+
+VOLUMES: dict[str, str] = {
+    "brightness-tick": "0.18",
+    "toggle": "0.22",
+    "startup": "0.42",
+    "lock": "0.42",
+    "unlock": "0.42",
+    "charger-in": "0.45",
+    "charger-out": "0.45",
+    "trash-empty": "0.40",
+    "notification": "0.62",
+    "error": "0.58",
+    "alarm": "0.72",
 }
 
 
@@ -58,4 +75,5 @@ def play(name: str) -> None:
     player = _find_player()
     if not player:
         return
-    threading.Thread(target=_run_and_reap, args=([*player, str(path)],), daemon=True).start()
+    cmd = [player[0], f"--volume={VOLUMES.get(resolved, '0.30')}", str(path)] if player[0] == "pw-play" else [*player, str(path)]
+    threading.Thread(target=_run_and_reap, args=(cmd,), daemon=True).start()
