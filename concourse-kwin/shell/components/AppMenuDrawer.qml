@@ -136,7 +136,7 @@ PanelWindow {
         }
     }
 
-    visible: open || drawer.width > 1
+    visible: open || drawer.x > -root.drawerW + 1
     anchors {
         top: true
         bottom: true
@@ -157,28 +157,27 @@ PanelWindow {
         Keys.onEscapePressed: (ev) => { root.dismissed(); ev.accepted = true; }
     }
 
-    // Subtle dim + click-to-dismiss backdrop
+    // Subtle click-to-dismiss backdrop (calm, no jarring dark flash)
     Rectangle {
         anchors.fill: parent
         color: "#000000"
-        opacity: root.open ? 0.35 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        opacity: root.open ? 0.18 : 0.0
+        Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             onClicked: root.dismissed()
         }
     }
 
-    // 264px Full-Height Left Metro Slide Drawer (exact match to Index & Tunnel!)
+    // 264px Fixed-Width Left Metro Slide Drawer — slides cleanly via `x` (ZERO reflow/squish!)
     Rectangle {
         id: drawer
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        width: root.open ? root.drawerW : 0
-        clip: true
+        width: root.drawerW
+        x: root.open ? 0 : -root.drawerW
         color: Theme.bgElev
-        Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
 
         Rectangle {
             anchors.top: parent.top
