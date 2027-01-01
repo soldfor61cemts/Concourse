@@ -959,30 +959,102 @@ ShellRoot {
     PanelWindow {
         id: deckOverlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        visible: shellRoot.deckOpen || deckAnimWrap.opacity > 0.01
+        property bool _deckAnimatingOut: false
+        visible: shellRoot.deckOpen || _deckAnimatingOut || deckAnimWrap.opacity > 0.01
         property int revealStep: 0
-        onVisibleChanged: {
-            if (visible && shellRoot.deckOpen) {
-                deckFlick._overscrollRight = 0;
-                deckFlick._overscrollLeft = 0;
-                revealStep = 0;
-                // Two-stage Metro reveal: background settles first (90ms), then tiles 3D-flip in!
-                staggerDelayTimer.restart();
+        property string _prevViewBeforeDeck: "desktop"
+
+        function _startEnter() {
+            deckExitAnim.stop();
+            _deckAnimatingOut = false;
+            deckFlick._overscrollRight = 0;
+            deckFlick._overscrollLeft = 0;
+            revealStep = 0;
+            // Snap EXACT start offset BEFORE starting animation (eliminates stale axis jumps!)
+            if (shellRoot.deckFromSearch) {
+                deckAnimTx.x = 0;
+                deckAnimTx.y = Math.round(deckOverlay.height * 0.28) || 240;
+            } else if (_prevViewBeforeDeck === "apps") {
+                deckAnimTx.x = -140;
+                deckAnimTx.y = 0;
             } else {
-                staggerDelayTimer.stop();
-                staggerTimer.stop();
-                revealStep = 0;
+                deckAnimTx.x = 140;
+                deckAnimTx.y = 0;
+            }
+            deckAnimWrap.opacity = 0.0;
+            deckEnterAnim.restart();
+            staggerDelayTimer.restart();
+        }
+
+        function _startExit() {
+            deckEnterAnim.stop();
+            staggerDelayTimer.stop();
+            staggerTimer.stop();
+            revealStep = 0;
+            if (shellRoot.splashExpanded) {
+                deckAnimWrap.opacity = 0.0;
+                _deckAnimatingOut = false;
+                return;
+            }
+            _deckAnimatingOut = true;
+            if (shellRoot.searchOpen) {
+                deckExitXAnim.to = 0;
+                deckExitYAnim.to = Math.round(deckOverlay.height * 0.28) || 240;
+            } else if (shellRoot.viewMode === "apps") {
+                deckExitXAnim.to = -140;
+                deckExitYAnim.to = 0;
+            } else {
+                deckExitXAnim.to = 140;
+                deckExitYAnim.to = 0;
+            }
+            deckExitAnim.restart();
+        }
+
+        Connections {
+            target: shellRoot
+            function onViewModeChanged() {
+                if (shellRoot.viewMode === "deck") {
+                    deckOverlay._startEnter();
+                } else if (deckOverlay._deckAnimatingOut === false && deckAnimWrap.opacity > 0.01) {
+                    deckOverlay._startExit();
+                }
+                if (shellRoot.viewMode !== "deck") {
+                    deckOverlay._prevViewBeforeDeck = shellRoot.viewMode;
+                }
+            }
+            function onSplashExpandedChanged() {
+                if (shellRoot.splashExpanded && deckAnimWrap.opacity > 0.01) {
+                    deckExitXAnim.to = 0;
+                    deckExitYAnim.to = 0;
+                    deckExitAnim.restart();
+                }
             }
         }
+
+        ParallelAnimation {
+            id: deckEnterAnim
+            NumberAnimation { target: deckAnimTx; property: "x"; to: 0; duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo }
+            NumberAnimation { target: deckAnimTx; property: "y"; to: 0; duration: Theme.reduceMotion ? 0 : 320; easing.type: Easing.OutExpo }
+            NumberAnimation { target: deckAnimWrap; property: "opacity"; to: 1.0; duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic }
+        }
+
+        ParallelAnimation {
+            id: deckExitAnim
+            NumberAnimation { id: deckExitXAnim; target: deckAnimTx; property: "x"; to: 140; duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic }
+            NumberAnimation { id: deckExitYAnim; target: deckAnimTx; property: "y"; to: 0; duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic }
+            NumberAnimation { target: deckAnimWrap; property: "opacity"; to: 0.0; duration: Theme.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic }
+            onFinished: deckOverlay._deckAnimatingOut = false
+        }
+
         Timer {
             id: staggerDelayTimer
-            interval: 95
+            interval: 75
             repeat: false
             onTriggered: staggerTimer.restart()
         }
         Timer {
             id: staggerTimer
-            interval: 42
+            interval: 38
             repeat: true
             onTriggered: {
                 deckOverlay.revealStep += 1;
@@ -1004,18 +1076,12 @@ ShellRoot {
             id: deckAnimWrap
             anchors.fill: parent
             color: Theme.bg
-            opacity: (shellRoot.deckOpen && !shellRoot.splashExpanded) ? 1.0 : 0.0
-            scale: shellRoot.deckOpen ? 1.0 : 0.985
+            opacity: 1.0
             transform: Translate {
-                // Vertical ONLY when transitioning Search <-> Deck;
-                // Horizontal for Desktop <-> Deck <-> All Apps!
-                x: shellRoot.deckOpen ? 0 : (shellRoot.deckFromSearch ? 0 : (shellRoot.viewMode === "apps" ? -72 : 72))
-                y: shellRoot.deckOpen ? 0 : (shellRoot.deckFromSearch ? 180 : 0)
-                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
-                Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
+                id: deckAnimTx
+                x: 0
+                y: 0
             }
-            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: shellRoot.deckOpen ? Easing.OutExpo : Easing.OutCubic } }
 
         // Atmospheric glass backdrop (accent-tinted vertical light ribbons, fast even on pixman)
         Rectangle {
@@ -2090,8 +2156,7 @@ ShellRoot {
             id: appsAnimBg
             anchors.fill: parent
             color: Theme.bg
-            opacity: shellRoot.appsOpen ? 1.0 : 0.0
-            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
+            opacity: 0.0
         }
 
         // Scroll up/left at top of All Apps -> smoothly back to Deck!
@@ -2120,20 +2185,46 @@ ShellRoot {
             }
         }
 
+        // Explicit horizontal slide enter/exit (Deck <-> All Apps)
+        property bool _appsAnimatingOut: false
+        Connections {
+            target: shellRoot
+            function onViewModeChanged() {
+                if (shellRoot.viewMode === "apps") {
+                    appsExitAnim.stop();
+                    appsOverlay._appsAnimatingOut = false;
+                    appsTx.x = 140;
+                    appsAnimBg.opacity = 0.0;
+                    appsBounceWrap.opacity = 0.0;
+                    appsEnterAnim.restart();
+                } else if (appsAnimBg.opacity > 0.01 && !appsOverlay._appsAnimatingOut) {
+                    appsEnterAnim.stop();
+                    appsOverlay._appsAnimatingOut = true;
+                    appsExitAnim.restart();
+                }
+            }
+        }
+        ParallelAnimation {
+            id: appsEnterAnim
+            NumberAnimation { target: appsTx; property: "x"; to: 0; duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo }
+            NumberAnimation { target: appsAnimBg; property: "opacity"; to: 1.0; duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic }
+            NumberAnimation { target: appsBounceWrap; property: "opacity"; to: 1.0; duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic }
+        }
+        ParallelAnimation {
+            id: appsExitAnim
+            NumberAnimation { target: appsTx; property: "x"; to: 140; duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic }
+            NumberAnimation { target: appsAnimBg; property: "opacity"; to: 0.0; duration: Theme.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic }
+            NumberAnimation { target: appsBounceWrap; property: "opacity"; to: 0.0; duration: Theme.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic }
+            onFinished: appsOverlay._appsAnimatingOut = false
+        }
+
         ColumnLayout {
             id: appsBounceWrap
             anchors.fill: parent
             anchors.margins: 48
             spacing: 22
-            // Smooth right-to-left directional slide on both open AND close!
-            transform: Translate {
-                x: shellRoot.appsOpen ? 0 : 68
-                Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 250; easing.type: shellRoot.appsOpen ? Easing.OutExpo : Easing.OutCubic } }
-            }
-            scale: shellRoot.appsOpen ? 1.0 : 0.97
-            opacity: shellRoot.appsOpen ? 1.0 : 0.0
-            Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 250; easing.type: shellRoot.appsOpen ? Easing.OutExpo : Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic } }
+            opacity: 0.0
+            transform: Translate { id: appsTx; x: 140 }
 
             RowLayout {
                 Layout.fillWidth: true

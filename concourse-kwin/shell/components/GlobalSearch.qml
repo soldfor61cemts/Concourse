@@ -48,6 +48,10 @@ PanelWindow {
     onOpenChanged: {
         if (open) {
             exitUpToDeck = false;
+            searchExitAnim.stop();
+            searchTx.y = -48;
+            fadeWrap.opacity = 0.0;
+            searchEnterAnim.restart();
             searchInput.text = initialQuery || "";
             initialQuery = "";
             selectedIndex = 0;
@@ -56,7 +60,23 @@ PanelWindow {
             if (indexedFiles.length === 0) fileIndexProc.running = true;
             if (!historyLoadProc.running) historyLoadProc.running = true;
             if (!clipLoadProc.running) clipLoadProc.running = true;
+        } else {
+            searchEnterAnim.stop();
+            searchExitYAnim.to = exitUpToDeck ? -220 : -24;
+            searchExitAnim.restart();
         }
+    }
+
+    ParallelAnimation {
+        id: searchEnterAnim
+        NumberAnimation { target: searchTx; property: "y"; to: 0; duration: 240; easing.type: Easing.OutExpo }
+        NumberAnimation { target: fadeWrap; property: "opacity"; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
+    }
+
+    ParallelAnimation {
+        id: searchExitAnim
+        NumberAnimation { id: searchExitYAnim; target: searchTx; property: "y"; to: -24; duration: 230; easing.type: Easing.OutCubic }
+        NumberAnimation { target: fadeWrap; property: "opacity"; to: 0.0; duration: 210; easing.type: Easing.OutCubic }
     }
 
     Process {
@@ -398,14 +418,11 @@ PanelWindow {
     Item {
         id: fadeWrap
         anchors.fill: parent
-        opacity: root.open ? 1.0 : 0.0
-        scale: root.open ? 1.0 : (root.exitUpToDeck ? 1.0 : 0.985)
+        opacity: 0.0
         transform: Translate {
-            y: root.open ? 0 : (root.exitUpToDeck ? -160 : -18)
-            Behavior on y { NumberAnimation { duration: 240; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
+            id: searchTx
+            y: 0
         }
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 220; easing.type: root.open ? Easing.OutExpo : Easing.OutCubic } }
 
         // Uniform translucent wash so the live app (or Deck!) shows straight through behind it!
         Rectangle {
