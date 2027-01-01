@@ -2356,6 +2356,7 @@ ShellRoot {
                         { name: "manifest", isBuiltin: true, id: "manifest" },
                         { name: "lens",     isBuiltin: true, id: "lens" },
                         { name: "pulse",    isBuiltin: true, id: "pulse" },
+                        { name: "chronos",  isBuiltin: true, id: "chronos" },
                         { name: "control",  isBuiltin: true, id: "control" }
                     ];
                     const all = DesktopEntries.applications.values || [];
