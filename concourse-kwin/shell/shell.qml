@@ -41,7 +41,6 @@ ShellRoot {
 
     property string _prevViewMode: "desktop"
     onViewModeChanged: {
-        appsOverlay._appsOverscroll = 0;
         desktopOverlay._deskOverscroll = 0;
         if (viewMode !== "deck") {
             _prevViewMode = viewMode;
@@ -478,6 +477,44 @@ ShellRoot {
         next[idx] = Object.assign({}, next[idx], { size: newSize });
         pinnedTiles = next;
         _savePins();
+        SoundEngine.play("tick");
+    }
+    function movePinnedTile(idx, delta) {
+        const j = idx + delta;
+        if (idx < 0 || j < 0 || idx >= pinnedTiles.length || j >= pinnedTiles.length) return;
+        const next = pinnedTiles.slice();
+        const tmp = next[idx];
+        next[idx] = next[j];
+        next[j] = tmp;
+        pinnedTiles = next;
+        _savePins();
+        SoundEngine.play("tick");
+    }
+    function cyclePinnedColor(idx) {
+        const palette = [Theme.cEmerald, Theme.cCobalt, Theme.cAmber, Theme.cViolet, Theme.cMagenta, Theme.cTeal, Theme.cCyan, Theme.cCrimson];
+        const next = pinnedTiles.slice();
+        if (!next[idx]) return;
+        const cur = String(next[idx].color || "");
+        const ci = palette.findIndex(c => String(c).toLowerCase() === cur.toLowerCase());
+        next[idx] = Object.assign({}, next[idx], { color: String(palette[(ci + 1) % palette.length]) });
+        pinnedTiles = next;
+        _savePins();
+        SoundEngine.play("tick");
+    }
+    function addCustomWidget(name, appId, size) {
+        const clean = (name || "app").toString().toLowerCase().replace(/\s*—\s*concourse$/i, "");
+        if (pinnedTiles.some(p => p.appId === appId && p.name === clean)) {
+            pushNotif("already on deck", clean);
+            return;
+        }
+        const palette = [Theme.cEmerald, Theme.cCobalt, Theme.cAmber, Theme.cViolet, Theme.cMagenta, Theme.cTeal, Theme.cCyan];
+        const col = String(palette[pinnedTiles.length % palette.length]);
+        const next = pinnedTiles.slice();
+        next.push({ name: clean, appId: (appId || clean).toString(), size: size || "2x1", color: col });
+        pinnedTiles = next;
+        _savePins();
+        SoundEngine.play("snap");
+        pushNotif("widget added to deck", clean);
     }
     function launchPinnedTile(item) {
         const known = ["tunnel", "index", "manifest", "lens", "pulse", "control", "chronos"];
@@ -1175,6 +1212,9 @@ ShellRoot {
         onLaunchBuiltin: (name) => shellRoot.openBuiltinApp(name)
         onLaunchPinned: (tile) => shellRoot.launchPinnedTile(tile)
         onCyclePinnedSize: (idx, curSize) => shellRoot.cyclePinnedSize(idx, curSize)
+        onMovePinned: (idx, delta) => shellRoot.movePinnedTile(idx, delta)
+        onCyclePinnedColor: (idx) => shellRoot.cyclePinnedColor(idx)
+        onRemovePinned: (idx) => shellRoot.unpinTile(idx)
         onResumeWindow: (winId) => {
             SoundEngine.play("snap");
             shellRoot.viewMode = "desktop";
@@ -1209,294 +1249,27 @@ ShellRoot {
     }
 
     // =========================================================
-    // 4. ALL APPS JUMP LIST (Custom Metro Open & Close Animations!)
+    // 4. ALL APPS (deduped, real icons, top 5, categories, right-click menu)
     // =========================================================
-    PanelWindow {
-        id: appsOverlay
-        WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        visible: shellRoot.appsOpen || appsAnimBg.opacity > 0.01
-        anchors {
-            top: true
-            bottom: true
-            left: true
-            right: true
+    AllAppsView {
+        id: allAppsView
+        open: shellRoot.appsOpen
+        compositor: compositor
+        allDesktopApps: typeof DesktopEntries !== "undefined" && DesktopEntries.applications ? DesktopEntries.applications.values : []
+        pinnedTiles: shellRoot.pinnedTiles
+        topMargin: shellRoot.contentTopMargin
+        onGoDeck: {
+            shellRoot.deckFromSearch = false;
+            SoundEngine.play("plane");
+            shellRoot.viewMode = "deck";
         }
-        margins.top: shellRoot.contentTopMargin
-        color: "transparent"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: shellRoot.appsOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-
-        Rectangle {
-            id: appsAnimBg
-            anchors.fill: parent
-            color: Theme.bg
-            opacity: 0.0
-        }
-
-        // Scroll up/left at top of All Apps -> smoothly back to Deck!
-        property int _appsOverscroll: 0
-        onVisibleChanged: if (visible) _appsOverscroll = 0
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.NoButton
-            z: 50
-            onWheel: (wheel) => {
-                const delta = Math.abs(wheel.angleDelta.y) >= Math.abs(wheel.angleDelta.x) ? wheel.angleDelta.y : wheel.angleDelta.x;
-                if (delta > 0 && appsGrid.atYBeginning) {
-                    appsOverlay._appsOverscroll += 1;
-                    if (appsOverlay._appsOverscroll >= 5) {
-                        appsOverlay._appsOverscroll = 0;
-                        shellRoot.deckFromSearch = false;
-                        SoundEngine.play("plane");
-                        shellRoot.viewMode = "deck";
-                        wheel.accepted = true;
-                        return;
-                    }
-                } else {
-                    appsOverlay._appsOverscroll = 0;
-                }
-                wheel.accepted = false;
-            }
-        }
-
-        // Explicit horizontal slide enter/exit (Deck <-> All Apps)
-        property bool _appsAnimatingOut: false
-        property bool kbActive: false
-        Connections {
-            target: shellRoot
-            function onViewModeChanged() {
-                if (shellRoot.viewMode === "apps") {
-                    appsExitAnim.stop();
-                    appsOverlay._appsAnimatingOut = false;
-                    appsTx.x = 140;
-                    appsAnimBg.opacity = 0.0;
-                    appsBounceWrap.opacity = 0.0;
-                    appsOverlay.kbActive = false;
-                    appsGrid.currentIndex = 0;
-                    appsEnterAnim.restart();
-                    appsGrid.forceActiveFocus();
-                } else if (appsAnimBg.opacity > 0.01 && !appsOverlay._appsAnimatingOut) {
-                    appsEnterAnim.stop();
-                    appsOverlay._appsAnimatingOut = true;
-                    appsExitAnim.restart();
-                }
-            }
-        }
-        ParallelAnimation {
-            id: appsEnterAnim
-            NumberAnimation { target: appsTx; property: "x"; to: 0; duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo }
-            NumberAnimation { target: appsAnimBg; property: "opacity"; to: 1.0; duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic }
-            NumberAnimation { target: appsBounceWrap; property: "opacity"; to: 1.0; duration: Theme.reduceMotion ? 0 : 210; easing.type: Easing.OutCubic }
-        }
-        ParallelAnimation {
-            id: appsExitAnim
-            NumberAnimation { target: appsTx; property: "x"; to: 140; duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic }
-            NumberAnimation { target: appsAnimBg; property: "opacity"; to: 0.0; duration: Theme.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic }
-            NumberAnimation { target: appsBounceWrap; property: "opacity"; to: 0.0; duration: Theme.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic }
-            onFinished: appsOverlay._appsAnimatingOut = false
-        }
-
-        ColumnLayout {
-            id: appsBounceWrap
-            anchors.fill: parent
-            anchors.margins: 48
-            spacing: 22
-            opacity: 0.0
-            transform: Translate { id: appsTx; x: 140 }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 20
-
-                Rectangle {
-                    width: 44; height: 44
-                    color: "transparent"
-                    border.width: 2; border.color: Theme.fg
-                    Text { anchors.centerIn: parent; text: "←"; color: Theme.fg; font.pixelSize: 20 }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            SoundEngine.play("toggle");
-                            shellRoot.appsOpen = false;
-                            shellRoot.deckOpen = true;
-                        }
-                    }
-                }
-
-                Text {
-                    text: "apps"
-                    color: Theme.fg
-                    font.family: Theme.fontDisplay
-                    font.pixelSize: 64
-                    font.weight: Font.ExtraLight
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Rectangle {
-                    width: 260; height: 40
-                    color: Theme.bgElev
-                    border.width: 2; border.color: Theme.borderStrong
-                    TextInput {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        color: Theme.fg
-                        font.pixelSize: 14
-                        verticalAlignment: TextInput.AlignVCenter
-                        Keys.onEscapePressed: {
-                            if (text.length > 0) { text = ""; }
-                            else { SoundEngine.play("toggle"); shellRoot.viewMode = "deck"; }
-                        }
-                        Keys.onDownPressed: {
-                            if (appsGrid.count > 0) {
-                                appsOverlay.kbActive = true;
-                                appsGrid.currentIndex = 0;
-                                appsGrid.forceActiveFocus();
-                            }
-                        }
-                        Keys.onReturnPressed: {
-                            if (appsGrid.count > 0) {
-                                appsGrid.launchAt(Math.max(0, appsGrid.currentIndex));
-                            }
-                        }
-                        onTextChanged: { shellRoot.appFilter = text.toLowerCase(); appsGrid.currentIndex = 0; }
-                        Text {
-                            visible: parent.text.length === 0
-                            text: "filter installed apps..."
-                            color: Theme.fgDim
-                            font.pixelSize: 14
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-                }
-            }
-
-            GridView {
-                id: appsGrid
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                cellWidth: 260
-                cellHeight: 60
-                clip: true
-                focus: shellRoot.appsOpen
-                keyNavigationEnabled: true
-                function launchAt(idx) {
-                    const m = appsGrid.model;
-                    if (!m || idx < 0 || idx >= m.length) return;
-                    const item = m[idx];
-                    if (item.isBuiltin) shellRoot.openBuiltinApp(item.id);
-                    else shellRoot.launchDesktopApp(item);
-                }
-                Keys.onEscapePressed: {
-                    SoundEngine.play("toggle");
-                    shellRoot.viewMode = "deck";
-                }
-                Keys.onPressed: (ev) => {
-                    const cols = Math.max(1, Math.floor(appsGrid.width / appsGrid.cellWidth));
-                    if (ev.key === Qt.Key_Right || ev.key === Qt.Key_Left || ev.key === Qt.Key_Up || ev.key === Qt.Key_Down) {
-                        appsOverlay.kbActive = true;
-                        let ci = appsGrid.currentIndex < 0 ? 0 : appsGrid.currentIndex;
-                        if (ev.key === Qt.Key_Right) ci = Math.min(appsGrid.count - 1, ci + 1);
-                        else if (ev.key === Qt.Key_Left) ci = Math.max(0, ci - 1);
-                        else if (ev.key === Qt.Key_Down) ci = Math.min(appsGrid.count - 1, ci + cols);
-                        else if (ev.key === Qt.Key_Up) ci = Math.max(0, ci - cols);
-                        appsGrid.currentIndex = ci;
-                        appsGrid.positionViewAtIndex(ci, GridView.Contain);
-                        ev.accepted = true;
-                    } else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
-                        if (appsGrid.count > 0) {
-                            appsGrid.launchAt(Math.max(0, appsGrid.currentIndex));
-                            ev.accepted = true;
-                        }
-                    }
-                }
-                model: {
-                    const builtins = [
-                        { name: "tunnel",   isBuiltin: true, id: "tunnel" },
-                        { name: "index",    isBuiltin: true, id: "index" },
-                        { name: "manifest", isBuiltin: true, id: "manifest" },
-                        { name: "lens",     isBuiltin: true, id: "lens" },
-                        { name: "pulse",    isBuiltin: true, id: "pulse" },
-                        { name: "chronos",  isBuiltin: true, id: "chronos" },
-                        { name: "control",  isBuiltin: true, id: "control" }
-                    ];
-                    const all = DesktopEntries.applications.values || [];
-                    const q = shellRoot.appFilter.trim();
-                    const bHits = builtins.filter(b => !q || b.name.includes(q));
-                    const dHits = all
-                        .filter(e => !e.noDisplay && (!q || (e.name || "").toLowerCase().includes(q)))
-                        .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-                    return bHits.concat(dHits);
-                }
-
-                delegate: Rectangle {
-                    readonly property bool isKbFocused: appsOverlay.kbActive && GridView.isCurrentItem
-                    width: 248
-                    height: 50
-                    color: (appRowMa.containsMouse || isKbFocused) ? Theme.bgHover : "transparent"
-                    border.width: isKbFocused ? 2 : 0
-                    border.color: "#ffffff"
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 12
-
-                        Rectangle {
-                            width: 38; height: 38
-                            color: "#222222"
-                            readonly property string iconSrc: (modelData.icon && typeof Quickshell.iconPath === "function") ? (Quickshell.iconPath(modelData.icon, true) || "") : ""
-                            Image {
-                                id: appRowIcon
-                                anchors.fill: parent
-                                anchors.margins: 4
-                                source: parent.iconSrc
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                visible: status === Image.Ready && parent.iconSrc.length > 0
-                            }
-                            Text {
-                                anchors.centerIn: parent
-                                visible: !appRowIcon.visible
-                                text: (modelData.name || "?").charAt(0).toUpperCase()
-                                color: "#ffffff"
-                                font.family: Theme.fontDisplay
-                                font.pixelSize: 20
-                                font.weight: Font.Light
-                            }
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: (modelData.name || "").toLowerCase()
-                            color: Theme.fg
-                            font.family: Theme.fontUi
-                            font.pixelSize: 14
-                            font.weight: Font.Light
-                            elide: Text.ElideRight
-                            width: 180
-                        }
-                    }
-
-                    MouseArea {
-                        id: appRowMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: (ev) => {
-                            if (ev.button === Qt.RightButton) {
-                                shellRoot.pinAppToDeck(modelData.name, modelData.id || modelData.name);
-                                return;
-                            }
-                            if (modelData.isBuiltin) shellRoot.openBuiltinApp(modelData.id);
-                            else {
-                                shellRoot.launchDesktopApp(modelData);
-                            }
-                        }
-                    }
-                }
+        onLaunchBuiltin: (name) => shellRoot.openBuiltinApp(name)
+        onLaunchDesktop: (entry) => shellRoot.launchDesktopApp(entry)
+        onPinToDeck: (name, appId) => shellRoot.pinAppToDeck(name, appId)
+        onAddWidget: (name, appId, size) => shellRoot.addCustomWidget(name, appId, size)
+        onPinToTaskbar: (name) => {
+            if (typeof taskbar !== "undefined" && taskbar.togglePin) {
+                taskbar.togglePin(name);
             }
         }
     }
