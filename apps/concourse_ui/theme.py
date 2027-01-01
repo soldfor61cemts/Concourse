@@ -161,14 +161,14 @@ class Theme(QObject):
     @property
     def fg_muted(self) -> str:
         if self.is_prism and self.is_dark:
-            return "#b4c2d8"
-        return "#a0aba6" if self.is_dark else "#555555"
+            return "#c8d6eb"
+        return "#c2ccc7" if self.is_dark else "#444444"
 
     @property
     def fg_dim(self) -> str:
         if self.is_prism and self.is_dark:
-            return "#8e9eb8"
-        return "#888888" if self.is_dark else "#666666"
+            return "#9fb1cf"
+        return "#99a39e" if self.is_dark else "#595959"
 
     @property
     def border(self) -> str:
@@ -188,7 +188,7 @@ class Theme(QObject):
 
     @property
     def font_display(self) -> str:
-        return '"Selawik", "Segoe UI Light", "Noto Sans", sans-serif'
+        return '"Open Sans", "Noto Sans", sans-serif'
 
     @property
     def font_ui(self) -> str:
@@ -203,8 +203,19 @@ class Theme(QObject):
         QWidget {{
             background-color: transparent;
             color: {self.fg};
-            font-family: "Open Sans", "Cantarell", "Noto Sans", sans-serif;
+            font-family: "Open Sans", "Noto Sans", sans-serif;
+            font-size: 13px;
+            font-weight: 400;
             border-radius: 0px;
+        }}
+        QLabel {{
+            font-weight: 400;
+        }}
+        QPushButton {{
+            font-weight: 500;
+        }}
+        QListWidget::item {{
+            font-weight: 400;
         }}
         QMainWindow, QDialog {{
             background-color: {self.bg};

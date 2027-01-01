@@ -256,9 +256,9 @@ class ControlWindow(QMainWindow):
             on = (i == idx)
             b.setStyleSheet(
                 f"QPushButton {{ background: {theme.bg_hover if on else 'transparent'}; "
-                f"color: {theme.accent if on else theme.fg_muted}; border: none; "
+                f"color: {theme.accent_text if on else theme.fg_muted}; border: none; "
                 f"border-left: 3px solid {theme.accent if on else 'transparent'}; "
-                f"text-align: left; padding-left: 22px; font-size: 14px; }}"
+                f"text-align: left; padding-left: 22px; font-size: 14px; font-weight: {600 if on else 400}; }}"
                 f"QPushButton:hover {{ color: {theme.fg}; }}"
             )
 
@@ -563,7 +563,7 @@ class ControlWindow(QMainWindow):
         )
         self.vol_lbl = QLabel(f"{vol_pct}%" + (" (muted)" if muted else ""))
         self.vol_lbl.setFixedWidth(96)
-        self.vol_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 14px; font-weight: 300;")
+        self.vol_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 14px; font-weight: 500;")
         btn_mute = MetroButton("unmute" if muted else "mute", primary=muted)
 
         def _set_vol(val: int) -> None:
@@ -903,7 +903,7 @@ class ControlWindow(QMainWindow):
         def _add_toggle(label_txt: str, attr: str) -> None:
             row = QHBoxLayout()
             lbl = QLabel(label_txt)
-            lbl.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 300;")
+            lbl.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 400;")
             tog = MetroToggle(bool(getattr(theme, attr)))
             tog.toggled.connect(lambda on, a=attr: (setattr(theme, a, on), theme.save()))
             row.addWidget(lbl, 1)

@@ -35,7 +35,7 @@ class AboutDialog(QDialog):
         lay.addWidget(kicker)
 
         title = QLabel(app_name)
-        title.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 200; letter-spacing: -1px; border: none;")
+        title.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 300; letter-spacing: -0.6px; border: none;")
         lay.addWidget(title)
 
         ver = QLabel(f"version {version}")
@@ -385,7 +385,7 @@ class _PushSideDrawer(QWidget):
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.setStyleSheet(
             f"QPushButton {{ background: transparent; color: {theme.accent if accent else theme.fg}; "
-            f"border: none; text-align: left; padding: 0px 24px; font-size: 20px; font-weight: 300; }}"
+            f"border: none; text-align: left; padding: 0px 24px; font-size: 20px; font-weight: 400; }}"
             f"QPushButton:hover {{ background: {theme.accent}; color: #ffffff; }}"
         )
         b.clicked.connect(lambda _=False, cb=callback: (sound.play("press"), self.close_drawer(), cb()))

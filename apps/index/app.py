@@ -517,7 +517,7 @@ class _EntryCard(QWidget):
         lay.addStretch(1)
 
         name = QLabel(path.name)
-        name.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 300; border: none; background: transparent;")
+        name.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 400; border: none; background: transparent;")
         name.setWordWrap(False)
         lay.addWidget(name)
 
@@ -879,7 +879,7 @@ class IndexWindow(QMainWindow):
         btn_up.clicked.connect(lambda: self.load_dir(self.current_path.parent))
 
         self.path_lbl = QLabel("")
-        self.path_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 200; border: none; padding-left: 8px;")
+        self.path_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 500; border: none; padding-left: 8px;")
 
         self.clip_lbl = QLabel("")
         self.clip_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px; border: none;")
@@ -1763,11 +1763,11 @@ class IndexWindow(QMainWindow):
         self.tab_strip.setStyleSheet(f"#indexTabStrip {{ background: {theme.bg_elev}; border-bottom: 1px solid {theme.border}; }}")
         self._rebuild_tabs()
         self.ins_cap.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px; font-weight: 600; letter-spacing: 1px; border: none;")
-        self.ins_name.setStyleSheet(f"color: {theme.fg}; font-size: 20px; font-weight: 200; border: none;")
+        self.ins_name.setStyleSheet(f"color: {theme.fg}; font-size: 20px; font-weight: 400; border: none;")
         self.ins_meta.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px; border: none;")
         self.disk_bar.setStyleSheet(f"QProgressBar {{ background: {theme.border}; border: none; }} QProgressBar::chunk {{ background: {theme.accent}; }}")
         self.list_view.setStyleSheet(
-            f"QListWidget {{ background: {theme.bg}; border: none; padding: 8px 18px; font-size: 14px; font-weight: 200; }}"
+            f"QListWidget {{ background: {theme.bg}; border: none; padding: 8px 18px; font-size: 14px; font-weight: 400; }}"
             f"QListWidget::item {{ padding: 12px 16px; border-bottom: 1px solid {theme.border}; color: {theme.fg}; }}"
             f"QListWidget::item:selected {{ background: {theme.accent}; color: #ffffff; }}"
             f"QListWidget::item:hover {{ background: {theme.bg_hover}; }}"
