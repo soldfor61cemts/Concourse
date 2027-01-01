@@ -274,7 +274,7 @@ class ControlWindow(QMainWindow):
 
     def _cap(self, text: str) -> QLabel:
         l = QLabel(text)
-        l.setStyleSheet(f"color: {theme.accent}; font-size: 10px; font-weight: 600; letter-spacing: 0.9px;")
+        l.setStyleSheet(f"color: {theme.accent_text}; font-size: 10px; font-weight: 600; letter-spacing: 0.9px;")
         return l
 
     def _build_appearance(self) -> QWidget:
@@ -555,7 +555,7 @@ class ControlWindow(QMainWindow):
         )
         self.vol_lbl = QLabel(f"{vol_pct}%" + (" (muted)" if muted else ""))
         self.vol_lbl.setFixedWidth(96)
-        self.vol_lbl.setStyleSheet(f"color: {theme.accent}; font-size: 16px; font-weight: 300;")
+        self.vol_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 16px; font-weight: 300;")
         btn_mute = MetroButton("unmute" if muted else "mute", primary=muted)
 
         def _set_vol(val: int) -> None:
@@ -736,7 +736,7 @@ class ControlWindow(QMainWindow):
         fr.addStretch(1)
         l.addLayout(fr)
         status = QLabel("")
-        status.setStyleSheet(f"color: {theme.accent}; font-size: 12px;")
+        status.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px;")
         btn_apply = MetroButton("apply", primary=True)
         btn_apply.clicked.connect(lambda: self._apply_display(status))
         l.addWidget(btn_apply)
@@ -828,7 +828,7 @@ class ControlWindow(QMainWindow):
             l.addWidget(self._cap("POWER PROFILE"))
             pr = QHBoxLayout()
             p_status = QLabel(f"active: {active_prof}" if active_prof else "")
-            p_status.setStyleSheet(f"color: {theme.accent}; font-size: 11px;")
+            p_status.setStyleSheet(f"color: {theme.accent_text}; font-size: 11px;")
             for label, prof in pp_profiles:
                 pb = MetroButton(label, primary=(prof == active_prof))
                 pb.clicked.connect(lambda _=False, cmd=pp_cmd, pf=prof, lbl=label: (

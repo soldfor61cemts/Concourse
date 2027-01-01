@@ -46,6 +46,11 @@ QtObject {
         }
         return "#1ba1e2";
     }
+    // High-contrast shade for accent-colored TEXT on dark/light backgrounds (keeps raw accent for fills!)
+    readonly property color accentText: {
+        if (accentName === "violet") return isDark ? "#b380ff" : "#5600d6";
+        return accent;
+    }
 
     // Surface palette (authentic WP/Zune pure black or crisp light)
     readonly property bool isDark: themeMode === "dark"

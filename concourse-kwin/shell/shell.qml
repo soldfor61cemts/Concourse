@@ -616,7 +616,7 @@ ShellRoot {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: polkitAgent.flow ? polkitAgent.flow.supplementaryMessage : ""
-                    color: (polkitAgent.flow && polkitAgent.flow.supplementaryIsError) ? Theme.cCrimson : Theme.accent
+                    color: (polkitAgent.flow && polkitAgent.flow.supplementaryIsError) ? Theme.cCrimson : Theme.accentText
                     font.family: Theme.fontDisplay
                     font.pixelSize: 12
                 }
@@ -970,12 +970,12 @@ ShellRoot {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
                         Rectangle { width: 3; height: 12; color: Theme.accent }
-                        Rectangle { width: 6; height: 12; color: shellRoot.deckOpen ? Theme.accent : Theme.fgMuted }
+                        Rectangle { width: 6; height: 12; color: shellRoot.deckOpen ? Theme.accentText : Theme.fgMuted }
                     }
 
                     Text {
                         text: "concourse"
-                        color: shellRoot.deckOpen ? Theme.accent : Theme.fgMuted
+                        color: shellRoot.deckOpen ? Theme.accentText : Theme.fgMuted
                         font.family: Theme.fontUi
                         font.pixelSize: 12
                         font.letterSpacing: 0.4
@@ -1433,7 +1433,7 @@ ShellRoot {
                     Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     Text {
                         text: shellRoot.greetingText
-                        color: greetMa.containsMouse ? Theme.accent : Theme.fg
+                        color: greetMa.containsMouse ? Theme.accentText : Theme.fg
                         font.family: Theme.fontDisplay
                         font.pixelSize: 64
                         font.weight: Font.ExtraLight
@@ -1456,7 +1456,7 @@ ShellRoot {
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 12
                         text: "search ↗"
-                        color: greetMa.containsMouse ? Theme.accent : Theme.fgDim
+                        color: greetMa.containsMouse ? Theme.accentText : Theme.fgDim
                         font.family: Theme.fontMono
                         font.pixelSize: 11
                         MouseArea {
@@ -1519,7 +1519,7 @@ ShellRoot {
                                     spacing: 4
                                     Text {
                                         text: "void@concourse:~$"
-                                        color: Theme.accent
+                                        color: Theme.accentText
                                         font.family: Theme.fontMono
                                         font.pixelSize: 12
                                     }
@@ -1544,7 +1544,7 @@ ShellRoot {
                                     Column {
                                         spacing: 2
                                         Text { text: "open tasks"; color: Theme.fgMuted; font.family: Theme.fontMono; font.pixelSize: 10 }
-                                        Text { text: String(compositor.openWindows.length); color: Theme.accent; font.family: Theme.fontDisplay; font.pixelSize: 48; font.weight: Font.ExtraLight }
+                                        Text { text: String(compositor.openWindows.length); color: Theme.accentText; font.family: Theme.fontDisplay; font.pixelSize: 48; font.weight: Font.ExtraLight }
                                     }
                                 }
                                 LiveTile {
@@ -1681,7 +1681,7 @@ ShellRoot {
                                 useBorder: true
                                 Column {
                                     spacing: 2
-                                    Text { text: shellRoot.dateStr; color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: 11 }
+                                    Text { text: shellRoot.dateStr; color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 11 }
                                     Text { text: shellRoot.timeStr; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 56; font.weight: Font.ExtraLight }
                                 }
                             }
@@ -1828,7 +1828,7 @@ ShellRoot {
                                 onClicked: shellRoot.searchOpen = true
                                 Column {
                                     spacing: 4
-                                    Text { text: "universal search"; color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: 11 }
+                                    Text { text: "universal search"; color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 11 }
                                     Text { text: "apps · files · math"; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 28; font.weight: Font.ExtraLight }
                                 }
                             }
@@ -2012,7 +2012,7 @@ ShellRoot {
                 ]
                 delegate: Text {
                     text: modelData.label
-                    color: blMa.containsMouse ? Theme.accent : Theme.fgMuted
+                    color: blMa.containsMouse ? Theme.accentText : Theme.fgMuted
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                     MouseArea {
@@ -2043,7 +2043,7 @@ ShellRoot {
                 id: pwLbl
                 anchors.centerIn: parent
                 text: "shutdown ↗"
-                color: (pwTrigMa.containsMouse || shellRoot.powerMenuOpen) ? Theme.accent : Theme.fgMuted
+                color: (pwTrigMa.containsMouse || shellRoot.powerMenuOpen) ? Theme.accentText : Theme.fgMuted
                 font.family: Theme.fontMono
                 font.pixelSize: 12
             }
@@ -2329,7 +2329,7 @@ ShellRoot {
 
                         Rectangle {
                             width: 38; height: 38
-                            color: Theme.accent
+                            color: Theme.accentText
                             Text {
                                 anchors.centerIn: parent
                                 text: (modelData.name || "?").charAt(0).toUpperCase()
@@ -2564,7 +2564,7 @@ ShellRoot {
                 Item { Layout.fillWidth: true }
                 Text {
                     text: "test"
-                    color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: 10
+                    color: Theme.accentText; font.family: Theme.fontMono; font.pixelSize: 10
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: shellRoot.pushNotif("test alert", "concourse notification chime") }
                 }
                 Text {
@@ -2871,14 +2871,14 @@ ShellRoot {
                 Rectangle {
                     visible: desktopOverlay.editMode
                     width: 82; height: 28
-                    color: Theme.accent
+                    color: Theme.accentText
                     Text { anchors.centerIn: parent; text: "done"; color: "#ffffff"; font.family: Theme.fontMono; font.pixelSize: 10 }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { SoundEngine.play("toggle"); desktopOverlay.editMode = false; } }
                 }
             }
             Text {
                 text: "home / desktop  ·  " + desktopOverlay.desktopItems.length + " items" + (desktopOverlay.editMode ? "  ·  drag tiles to move or resize" : "  ·  hold tile to edit")
-                color: desktopOverlay.editMode ? Theme.accent : Theme.fgMuted
+                color: desktopOverlay.editMode ? Theme.accentText : Theme.fgMuted
                 font.family: Theme.fontMono
                 font.pixelSize: 10
             }

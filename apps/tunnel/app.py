@@ -119,6 +119,12 @@ class TunnelTheme:
         return ACCENTS.get(str(self.data.get("accent_name", "emerald")), "#008a00")
 
     @property
+    def accent_text(self) -> str:
+        if str(self.data.get("accent_name", "emerald")) == "violet":
+            return "#b380ff" if self.is_dark else "#5600d6"
+        return self.accent
+
+    @property
     def bg(self) -> str:
         return "#060b09" if (self.is_dark and self.glass_mode) else ("#000000" if self.is_dark else "#f4f4f4")
 
@@ -1419,7 +1425,7 @@ class TunnelWindow(Gtk.Window):
         escaped_tail = GLib.markup_escape_text(tail)
         self.suggest_lbl.set_markup(
             f"<span foreground='{self.theme.fg_muted}'>{escaped_pref}</span>"
-            f"<span foreground='{self.theme.accent}'>{escaped_tail}</span>"
+            f"<span foreground='{self.theme.accent_text}'>{escaped_tail}</span>"
         )
         self.suggest_bar.show_all()
 

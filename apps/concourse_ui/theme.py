@@ -111,6 +111,12 @@ class Theme(QObject):
         return ACCENTS.get(self.accent_name, "#008a00")
 
     @property
+    def accent_text(self) -> str:
+        if self.accent_name == "violet":
+            return "#b380ff" if self.is_dark else "#5600d6"
+        return self.accent
+
+    @property
     def bg(self) -> str:
         return "#060b09" if (self.is_dark and self.glass_mode) else ("#000000" if self.is_dark else "#f4f4f4")
 

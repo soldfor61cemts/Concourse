@@ -136,7 +136,7 @@ class LensWindow(QMainWindow):
         hdr = QLabel("open image or directory")
         hdr.setStyleSheet(f"color: {theme.fg}; font-size: 26px; font-weight: 200; border: none;")
         path_lbl = QLabel(str(cur[0]))
-        path_lbl.setStyleSheet(f"color: {theme.accent}; font-size: 11px; border: none;")
+        path_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 11px; border: none;")
         lay.addWidget(hdr)
         lay.addWidget(path_lbl)
 
@@ -286,7 +286,7 @@ class LensWindow(QMainWindow):
         self.setStyleSheet(theme.base_qss())
         self.canvas.setStyleSheet(f"background: {'#040706' if theme.is_dark else '#e4e8e6'}; color: {theme.fg_dim}; font-family: 'JetBrains Mono', monospace; font-size: 12px;")
         self.footer.setStyleSheet(f"background: {theme.bg_elev}; border-top: 1px solid {theme.border};")
-        self.count_lbl.setStyleSheet(f"color: {theme.accent}; font-family: 'JetBrains Mono', monospace; font-size: 11px;")
+        self.count_lbl.setStyleSheet(f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 11px;")
         self.info_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-family: 'JetBrains Mono', monospace; font-size: 11px;")
 
 

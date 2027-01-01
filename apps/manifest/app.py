@@ -253,7 +253,7 @@ class ManifestWindow(QMainWindow):
             f"background: {theme.bg_elev}; border-top: 1px solid {theme.border};"
         )
         self.stats_lbl.setStyleSheet(f"color: {theme.fg_dim}; font-family: 'JetBrains Mono', monospace; font-size: 10px;")
-        self.status_lbl.setStyleSheet(f"color: {theme.accent}; font-family: 'JetBrains Mono', monospace; font-size: 10px;")
+        self.status_lbl.setStyleSheet(f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 10px;")
 
 
 def main() -> int:

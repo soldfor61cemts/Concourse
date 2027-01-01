@@ -78,7 +78,7 @@ Rectangle {
                 spacing: 8
                 Text {
                     text: root.appName
-                    color: (titleMa.pressed || root.isSplit) ? Theme.accent : Theme.fg
+                    color: (titleMa.pressed || root.isSplit) ? Theme.accentText : Theme.fg
                     font.family: Theme.fontDisplay
                     font.pixelSize: 28
                     font.weight: Font.ExtraLight

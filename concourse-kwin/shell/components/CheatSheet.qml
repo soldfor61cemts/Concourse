@@ -168,7 +168,7 @@ PanelWindow {
 
                             Text {
                                 text: modelData.title
-                                color: Theme.accent
+                                color: Theme.accentText
                                 font.family: Theme.fontUi
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold

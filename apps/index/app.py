@@ -806,7 +806,7 @@ class IndexWindow(QMainWindow):
         rl.setContentsMargins(0, 18, 0, 16)
         rl.setSpacing(2)
         cap = QLabel("places")
-        cap.setStyleSheet(f"color: {theme.accent}; font-size: 10px; font-weight: 600; letter-spacing: 1px; padding: 0 22px 10px 22px; border: none;")
+        cap.setStyleSheet(f"color: {theme.accent_text}; font-size: 10px; font-weight: 600; letter-spacing: 1px; padding: 0 22px 10px 22px; border: none;")
         rl.addWidget(cap)
         self.places_lay = QVBoxLayout()
         self.places_lay.setSpacing(2)
@@ -818,7 +818,7 @@ class IndexWindow(QMainWindow):
         btn_pin.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_pin.setStyleSheet(
             f"QPushButton {{ background: transparent; color: {theme.fg_muted}; border: none; text-align: left; padding: 0 22px; font-size: 13px; }}"
-            f"QPushButton:hover {{ color: {theme.accent}; }}"
+            f"QPushButton:hover {{ color: {theme.accent_text}; }}"
         )
         btn_pin.clicked.connect(self._pin_current)
         rl.addWidget(btn_pin)
@@ -859,7 +859,7 @@ class IndexWindow(QMainWindow):
         pbl.setContentsMargins(18, 0, 18, 0)
         pbl.setSpacing(6)
 
-        nav_style = f"QPushButton {{ color: {theme.fg_muted}; border: 1px solid {theme.border}; font-size: 13px; background: transparent; }} QPushButton:hover {{ border-color: {theme.accent}; color: {theme.accent}; }} QPushButton:disabled {{ color: {theme.border}; }}"
+        nav_style = f"QPushButton {{ color: {theme.fg_muted}; border: 1px solid {theme.border}; font-size: 13px; background: transparent; }} QPushButton:hover {{ border-color: {theme.accent}; color: {theme.accent_text}; }} QPushButton:disabled {{ color: {theme.border}; }}"
         self.btn_back = QPushButton("←")
         self.btn_back.setFixedSize(28, 28)
         self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -882,12 +882,12 @@ class IndexWindow(QMainWindow):
         self.path_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 200; border: none; padding-left: 8px;")
 
         self.clip_lbl = QLabel("")
-        self.clip_lbl.setStyleSheet(f"color: {theme.accent}; font-size: 11px; border: none;")
+        self.clip_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 11px; border: none;")
 
         self.btn_sort = QPushButton("sort: name")
         self.btn_sort.setFixedHeight(26)
         self.btn_sort.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_sort.setStyleSheet(f"QPushButton {{ color: {theme.fg_muted}; border: 1px solid {theme.border}; padding: 0 10px; font-size: 11px; background: transparent; }} QPushButton:hover {{ border-color: {theme.accent}; color: {theme.accent}; }}")
+        self.btn_sort.setStyleSheet(f"QPushButton {{ color: {theme.fg_muted}; border: 1px solid {theme.border}; padding: 0 10px; font-size: 11px; background: transparent; }} QPushButton:hover {{ border-color: {theme.accent}; color: {theme.accent_text}; }}")
         self.btn_sort.clicked.connect(self._cycle_sort)
 
         self.count_lbl = QLabel("")
@@ -1150,7 +1150,7 @@ class IndexWindow(QMainWindow):
         add_btn.setStyleSheet(
             f"QPushButton {{ background: {theme.bg_elev}; border: none; border-right: 1px solid {theme.border}; "
             f"border-bottom: 1px solid {theme.border}; color: {theme.fg_muted}; font-size: 16px; }}"
-            f"QPushButton:hover {{ background: {theme.bg_hover}; color: {theme.accent}; }}"
+            f"QPushButton:hover {{ background: {theme.bg_hover}; color: {theme.accent_text}; }}"
         )
         add_btn.clicked.connect(lambda: self.add_tab(self.current_path))
         self.tab_lay.addWidget(add_btn)
@@ -1590,7 +1590,7 @@ class IndexWindow(QMainWindow):
         self.ins_name.setText("select an item")
         self.ins_icon.clear()
         self.ins_icon.setText("◎")
-        self.ins_icon.setStyleSheet(f"background: {theme.tile_neutral}; color: {theme.accent}; font-size: 38px; border: none;")
+        self.ins_icon.setStyleSheet(f"background: {theme.tile_neutral}; color: {theme.accent_text}; font-size: 38px; border: none;")
         self.ins_meta.setText("double-click a card to open\nright-click for file actions")
         self.ins_preview.setVisible(False)
 
@@ -1762,7 +1762,7 @@ class IndexWindow(QMainWindow):
         self.center.findChild(QWidget, "indexPathBar").setStyleSheet(f"#indexPathBar {{ background: {theme.bg}; border-bottom: 1px solid {theme.border}; }}")
         self.tab_strip.setStyleSheet(f"#indexTabStrip {{ background: {theme.bg_elev}; border-bottom: 1px solid {theme.border}; }}")
         self._rebuild_tabs()
-        self.ins_cap.setStyleSheet(f"color: {theme.accent}; font-size: 10px; font-weight: 600; letter-spacing: 1px; border: none;")
+        self.ins_cap.setStyleSheet(f"color: {theme.accent_text}; font-size: 10px; font-weight: 600; letter-spacing: 1px; border: none;")
         self.ins_name.setStyleSheet(f"color: {theme.fg}; font-size: 18px; font-weight: 200; border: none;")
         self.ins_meta.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px; border: none;")
         self.disk_bar.setStyleSheet(f"QProgressBar {{ background: {theme.border}; border: none; }} QProgressBar::chunk {{ background: {theme.accent}; }}")

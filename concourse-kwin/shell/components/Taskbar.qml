@@ -1802,7 +1802,7 @@ Item {
                     Text {
                         visible: root.notifications.length > 0
                         text: "clear all"
-                        color: clrMa.containsMouse ? Theme.accent : "#999999"
+                        color: clrMa.containsMouse ? Theme.accentText : "#999999"
                         font.family: Theme.fontMono
                         font.pixelSize: 10
                         MouseArea { id: clrMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clearNotifications() }

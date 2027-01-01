@@ -31,7 +31,7 @@ class AboutDialog(QDialog):
         lay.setSpacing(12)
 
         kicker = QLabel("concourse suite")
-        kicker.setStyleSheet(f"color: {theme.accent}; font-family: 'JetBrains Mono', monospace; font-size: 10px; border: none;")
+        kicker.setStyleSheet(f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 10px; border: none;")
         lay.addWidget(kicker)
 
         title = QLabel(app_name)
@@ -161,7 +161,7 @@ class AppHeader(QWidget):
     def _on_title_pressed(self) -> None:
         # Do NOT clear self._press_pos here — eventFilter(MouseButtonPress) sets it first!
         self.title_btn.setStyleSheet(
-            f"QPushButton {{ color: {theme.accent}; font-size: 28px; font-weight: 200; letter-spacing: -1px; "
+            f"QPushButton {{ color: {theme.accent_text}; font-size: 28px; font-weight: 200; letter-spacing: -1px; "
             f"background: transparent; border: none; padding: 2px 6px 2px 0px; text-align: left; }}"
         )
         self._squeeze_timer.start()
@@ -314,10 +314,10 @@ class AppHeader(QWidget):
         self.title_btn.setStyleSheet(
             f"QPushButton {{ color: {theme.fg}; font-size: 28px; font-weight: 200; letter-spacing: -1px; "
             f"background: transparent; border: none; padding: 2px 6px 2px 0px; text-align: left; }}"
-            f"QPushButton:hover {{ color: {theme.accent}; }}"
+            f"QPushButton:hover {{ color: {theme.accent_text}; }}"
         )
         self.subtitle_lbl.setStyleSheet(
-            f"color: {theme.accent}; font-family: 'JetBrains Mono', monospace; font-size: 11px; border: none; background: transparent;"
+            f"color: {theme.accent_text}; font-family: 'JetBrains Mono', monospace; font-size: 11px; border: none; background: transparent;"
         )
         self.btn_min.setStyleSheet(
             f"QPushButton {{ background: transparent; color: {theme.fg_muted}; border: none; font-size: 15px; padding: 0px; }}"

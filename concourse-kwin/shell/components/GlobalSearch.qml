@@ -567,7 +567,7 @@ PanelWindow {
                         spacing: 12
                         Text {
                             text: modelData.name + (modelData.kind === "calc" ? "" : "  ↗")
-                            color: modelData.kind === "calc" ? Theme.accent : ((index === root.selectedIndex || rMa.containsMouse) ? Theme.accent : Theme.fg)
+                            color: modelData.kind === "calc" ? Theme.accentText : ((index === root.selectedIndex || rMa.containsMouse) ? Theme.accentText : Theme.fg)
                             font.family: Theme.fontDisplay
                             font.pixelSize: modelData.kind === "calc" ? 28 : 22
                             font.weight: Font.ExtraLight

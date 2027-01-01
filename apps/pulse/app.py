@@ -386,7 +386,7 @@ class PulseWindow(QMainWindow):
         self.setStyleSheet(theme.base_qss())
         self.hero.setStyleSheet(f"#pulseHero {{ background: {theme.bg_elev}; border-bottom: 1px solid {theme.border}; }}")
         self.tracker_bar.setStyleSheet(f"#pulseTracker {{ background: {theme.bg_elev}; border-top: 1px solid {theme.border}; }}")
-        self.elapsed_lbl.setStyleSheet(f"color: {theme.accent}; font-size: 12px; border: none; background: transparent;")
+        self.elapsed_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px; border: none; background: transparent;")
         self.total_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px; border: none; background: transparent;")
         self.bot_title_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 13px; border: none; background: transparent;")
         self.title_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 34px; font-weight: 200; border: none; background: transparent;")
@@ -394,7 +394,7 @@ class PulseWindow(QMainWindow):
         self.track_list.setStyleSheet(
             f"QListWidget {{ background: {theme.bg}; border: none; padding: 8px 16px; font-size: 14px; }}"
             f"QListWidget::item {{ padding: 10px 14px; border-bottom: 1px solid {theme.border}; color: {theme.fg}; }}"
-            f"QListWidget::item:selected {{ background: {theme.bg_hover}; color: {theme.accent}; }}"
+            f"QListWidget::item:selected {{ background: {theme.bg_hover}; color: {theme.accent_text}; }}"
             f"QListWidget::item:hover {{ background: {theme.tile_neutral}; }}"
         )
         self.vis.update()
