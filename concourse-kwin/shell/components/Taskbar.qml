@@ -440,80 +440,103 @@ Item {
         }
     }
 
+    // Native PipeWire master volume & mute tracking (event-driven, zero polling!)
+    PwObjectTracker {
+        objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : []
+    }
+    function _syncPipewire() {
+        const sink = Pipewire.defaultAudioSink;
+        if (sink && sink.audio) {
+            if (!volApplyTimer.running && typeof sink.audio.volume === "number" && !isNaN(sink.audio.volume)) {
+                root.volumePct = Math.max(0, Math.min(100, Math.round(sink.audio.volume * 100)));
+            }
+            if (typeof sink.audio.muted === "boolean") {
+                root.muted = sink.audio.muted;
+            }
+        }
+    }
+    Connections {
+        target: Pipewire
+        function onDefaultAudioSinkChanged() { root._syncPipewire(); }
+    }
+    Connections {
+        target: (Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.audio) ? Pipewire.defaultAudioSink.audio : null
+        function onVolumesChanged() { root._syncPipewire(); }
+        function onMutedChanged() { root._syncPipewire(); }
+    }
+
+    // Native UPower battery & AC tracking (event-driven, zero polling!)
+    function _syncUPower() {
+        const dev = UPower.displayDevice;
+        const present = Boolean(dev && dev.isPresent && dev.isLaptopBattery);
+        root.hasBattery = present;
+        const plugged = !UPower.onBattery;
+        const isChg = present && dev.state === UPowerDeviceState.Charging;
+        if (root._sysInitDone && present && plugged !== root.onAcPower) {
+            SoundEngine.play(plugged ? "charger-in" : "charger-out");
+            root.showToast("power", plugged ? "charger connected" : "running on battery");
+        }
+        root.onAcPower = plugged;
+        root.charging = isChg;
+        if (present && typeof dev.percentage === "number" && !isNaN(dev.percentage)) {
+            const pct = Math.max(0, Math.min(100, Math.round(dev.percentage * 100)));
+            root.batteryPct = pct;
+            if (root._sysInitDone && !plugged && !isChg) {
+                if (pct <= 10 && !root._warnedCrit) {
+                    root._warnedCrit = true;
+                    SoundEngine.play("battery-critical");
+                    root.showToast("battery critical", pct + "% remaining — plug in now");
+                } else if (pct <= 20 && !root._warnedLow) {
+                    root._warnedLow = true;
+                    SoundEngine.play("battery-low");
+                    root.showToast("battery low", pct + "% remaining");
+                }
+            }
+            if (pct > 22) { root._warnedLow = false; root._warnedCrit = false; }
+        }
+        root._sysInitDone = true;
+    }
+    Connections {
+        target: UPower
+        function onOnBatteryChanged() { root._syncUPower(); }
+    }
+    Connections {
+        target: UPower.displayDevice
+        function onPercentageChanged() { root._syncUPower(); }
+        function onStateChanged() { root._syncUPower(); }
+        function onIsPresentChanged() { root._syncUPower(); }
+    }
+
+    // Slow lightweight poll strictly for radios & power profile (no native Quickshell service)
     Process {
         id: sysPollProc
         command: [
             "sh", "-c",
-            "echo VOL=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null); " +
             "echo WIFI=$(nmcli radio wifi 2>/dev/null); " +
             "echo BT=$(bluetoothctl show 2>/dev/null | grep -m1 'Powered:' | awk '{print $2}'); " +
-            "echo PROF=$(if command -v tuned-adm >/dev/null 2>&1; then tuned-adm active 2>/dev/null | sed 's/.*: //'; elif command -v powerprofilesctl >/dev/null 2>&1; then powerprofilesctl get 2>/dev/null; fi); " +
-            "BAT_DIR=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -n1); " +
-            "if [ -n \"$BAT_DIR\" ]; then echo HASBAT=1; echo BAT=$(cat \"$BAT_DIR/capacity\" 2>/dev/null || echo 100); echo STAT=$(cat \"$BAT_DIR/status\" 2>/dev/null || echo Unknown); else echo HASBAT=0; fi; " +
-            "AC=0; for p in /sys/class/power_supply/*; do [ -f \"$p/type\" ] && [ \"$(cat \"$p/type\")\" = \"Mains\" ] && [ \"$(cat \"$p/online\" 2>/dev/null)\" = \"1\" ] && AC=1; done; echo AC=$AC"
+            "echo PROF=$(if command -v tuned-adm >/dev/null 2>&1; then tuned-adm active 2>/dev/null | sed 's/.*: //'; elif command -v powerprofilesctl >/dev/null 2>&1; then powerprofilesctl get 2>/dev/null; fi)"
         ]
         stdout: SplitParser {
             splitMarker: ""
             onRead: (chunk) => {
                 const lines = chunk.split(/\r?\n/);
-                let nextStat = "";
-                let nextAc = root.onAcPower;
-                let sawStat = false;
                 for (let i = 0; i < lines.length; i++) {
                     const ln = lines[i].trim();
-                    if (ln.indexOf("VOL=") === 0) {
-                        const rest = ln.slice(4);
-                        const m = rest.match(/([0-9]+\.[0-9]+)/);
-                        if (m) root.volumePct = Math.min(100, Math.round(parseFloat(m[1]) * 100));
-                        root.muted = rest.indexOf("MUTED") !== -1;
-                    } else if (ln.indexOf("WIFI=") === 0) {
+                    if (ln.indexOf("WIFI=") === 0) {
                         root.wifiOn = ln.slice(5).trim() === "enabled";
                     } else if (ln.indexOf("BT=") === 0) {
                         root.btOn = ln.slice(3).trim() === "yes";
                     } else if (ln.indexOf("PROF=") === 0) {
                         const pv = ln.slice(5).trim().toLowerCase();
                         root.batterySaverOn = (pv.indexOf("powersave") !== -1 || pv.indexOf("power-saver") !== -1);
-                    } else if (ln.indexOf("HASBAT=") === 0) {
-                        root.hasBattery = ln.slice(7).trim() === "1";
-                    } else if (ln.indexOf("AC=") === 0) {
-                        nextAc = ln.slice(3).trim() === "1";
-                    } else if (ln.indexOf("BAT=") === 0) {
-                        const b = parseInt(ln.slice(4), 10);
-                        if (!isNaN(b)) {
-                            root.batteryPct = b;
-                            if (root._sysInitDone && !root.onAcPower && !root.charging) {
-                                if (b <= 10 && !root._warnedCrit) {
-                                    root._warnedCrit = true;
-                                    SoundEngine.play("battery-critical");
-                                    root.showToast("battery critical", b + "% remaining — plug in now");
-                                } else if (b <= 20 && !root._warnedLow) {
-                                    root._warnedLow = true;
-                                    SoundEngine.play("battery-low");
-                                    root.showToast("battery low", b + "% remaining");
-                                }
-                            }
-                            if (b > 22) { root._warnedLow = false; root._warnedCrit = false; }
-                        }
-                    } else if (ln.indexOf("STAT=") === 0) {
-                        nextStat = ln.slice(5).trim().toLowerCase();
-                        sawStat = true;
                     }
                 }
-                const statPlugged = (nextStat === "charging" || nextStat === "full" || nextStat === "not charging");
-                const pluggedNow = nextAc || statPlugged;
-                if (root._sysInitDone && pluggedNow !== root.onAcPower && root.hasBattery) {
-                    SoundEngine.play(pluggedNow ? "charger-in" : "charger-out");
-                    root.showToast("power", pluggedNow ? "charger connected" : "running on battery");
-                }
-                root.onAcPower = pluggedNow;
-                if (sawStat) root.charging = (nextStat === "charging");
-                root._sysInitDone = true;
             }
         }
     }
 
     Timer {
-        interval: 8000
+        interval: 15000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -522,6 +545,8 @@ Item {
 
     Component.onCompleted: {
         loadPinsProc.running = true;
+        _syncPipewire();
+        _syncUPower();
         refreshSystemState();
         updateClock();
     }
