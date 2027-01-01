@@ -245,7 +245,7 @@ class ChronosWindow(QMainWindow):
         for a in self.alarms:
             if a["enabled"] and a["time"] == hhmm and a["fired_key"] != day_key:
                 a["fired_key"] = day_key
-                sound.play("notify")
+                sound.play("theme")
                 self.alarm_status.setText(f"alarm: {a['time']} — {a['label'] or 'ring!'}")
 
         # Countdown timer
@@ -255,7 +255,7 @@ class ChronosWindow(QMainWindow):
             if self.timer_left == 0:
                 self.timer_running = False
                 self.tm_start_btn.setText("start")
-                sound.play("notify")
+                sound.play("alarm")
 
     def _update_timer_lbl(self) -> None:
         m, s = divmod(self.timer_left, 60)

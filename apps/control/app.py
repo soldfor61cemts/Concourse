@@ -597,10 +597,11 @@ class ControlWindow(QMainWindow):
         cues = (
             "startup", "shutdown", "lock", "unlock",
             "notification", "message", "reminder", "alarm",
-            "success", "error", "volume-tick", "brightness-tick",
-            "toggle", "airplane-on", "airplane-off", "wifi-connected",
-            "charger-in", "charger-out", "battery-low", "battery-critical",
-            "device-connect", "device-disconnect", "screenshot", "trash-empty",
+            "theme", "success", "error", "volume-tick",
+            "brightness-tick", "toggle", "airplane-on", "airplane-off",
+            "wifi-connected", "charger-in", "charger-out", "battery-low",
+            "battery-critical", "device-connect", "device-disconnect", "screenshot",
+            "trash-empty",
         )
         for i, cue in enumerate(cues):
             b = MetroButton(f"▶  {cue}")
