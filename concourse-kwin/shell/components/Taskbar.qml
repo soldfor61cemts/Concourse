@@ -483,7 +483,7 @@ Item {
             const pName = String(pinnedNames[i]).toLowerCase();
             if (seen[pName]) continue;
             seen[pName] = true;
-            const matchWin = wins.find(w => cleanWinName(w) === pName || String(w.title || "").toLowerCase().indexOf(pName) !== -1);
+            const matchWin = wins.find(w => cleanWinName(w) === pName);
             items.push({
                 name: pName,
                 pinned: true,
