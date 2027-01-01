@@ -134,6 +134,31 @@ Item {
         osdHideTimer.restart();
     }
 
+    property int flyoutKbIdx: -1
+    property int quickKbIdx: -1
+    property int centerKbIdx: -1
+    readonly property var flyoutFlatList: flyoutAppList.pinned.concat(flyoutAppList.running).concat(flyoutAppList.other)
+    readonly property var quickToggleKeys: ["air", "wifi", "bt", "night", "dnd", "saver"]
+
+    onActivePanelChanged: {
+        flyoutKbIdx = -1;
+        quickKbIdx = activePanel === "quick" ? 0 : -1;
+        centerKbIdx = (activePanel === "center" && notifications.length > 0) ? 0 : -1;
+        if (activePanel !== "") {
+            flyoutKbScope.forceActiveFocus();
+        }
+    }
+
+    function activateFlyoutItem(item) {
+        if (!item) return;
+        if (item.entry) {
+            root.activePanel = "";
+            root.launchDesktop(item.entry);
+        } else {
+            root.activateApp(item.name, item.winId, false, true);
+        }
+    }
+
     Timer {
         id: osdHideTimer
         interval: 1600
@@ -1126,7 +1151,7 @@ Item {
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.keyboardFocus: root.activePanel === "tasks" ? WlrKeyboardFocus.Exclusive : ((root.activePanel !== "" || root.ctxItem !== null) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
+        WlrLayershell.keyboardFocus: root.activePanel !== "" ? WlrKeyboardFocus.Exclusive : (root.ctxItem !== null ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
 
         Rectangle {
             anchors.fill: parent
@@ -1219,11 +1244,53 @@ Item {
             }
         }
 
-        // Escape closes any open flyout
+        // Full keyboard navigation across Apps / Control / Center flyouts (arrows + Enter + Escape)
         Item {
+            id: flyoutKbScope
             anchors.fill: parent
             focus: root.activePanel !== ""
             Keys.onEscapePressed: root.activePanel = ""
+            Keys.onPressed: (ev) => {
+                if (root.activePanel === "tasks") {
+                    const list = root.flyoutFlatList;
+                    if (ev.key === Qt.Key_Down) {
+                        if (list.length > 0) root.flyoutKbIdx = (root.flyoutKbIdx + 1) % list.length;
+                        flyoutKbScope.forceActiveFocus();
+                        ev.accepted = true;
+                    } else if (ev.key === Qt.Key_Up) {
+                        if (list.length > 0) root.flyoutKbIdx = root.flyoutKbIdx <= 0 ? list.length - 1 : root.flyoutKbIdx - 1;
+                        flyoutKbScope.forceActiveFocus();
+                        ev.accepted = true;
+                    } else if ((ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) && root.flyoutKbIdx >= 0 && root.flyoutKbIdx < list.length) {
+                        root.activateFlyoutItem(list[root.flyoutKbIdx]);
+                        ev.accepted = true;
+                    } else if (ev.key === Qt.Key_P && !taskFilterInput.activeFocus && root.flyoutKbIdx >= 0 && root.flyoutKbIdx < list.length) {
+                        root.togglePin(list[root.flyoutKbIdx].name);
+                        ev.accepted = true;
+                    }
+                } else if (root.activePanel === "quick") {
+                    const n = root.quickToggleKeys.length;
+                    if (root.quickKbIdx < 0) root.quickKbIdx = 0;
+                    if (ev.key === Qt.Key_Right) { root.quickKbIdx = (root.quickKbIdx + 1) % n; ev.accepted = true; }
+                    else if (ev.key === Qt.Key_Left) { root.quickKbIdx = (root.quickKbIdx - 1 + n) % n; ev.accepted = true; }
+                    else if (ev.key === Qt.Key_Down) { root.quickKbIdx = (root.quickKbIdx + 3) % n; ev.accepted = true; }
+                    else if (ev.key === Qt.Key_Up) { root.quickKbIdx = (root.quickKbIdx - 3 + n) % n; ev.accepted = true; }
+                    else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) {
+                        root.toggleQuick(root.quickToggleKeys[root.quickKbIdx]);
+                        ev.accepted = true;
+                    }
+                } else if (root.activePanel === "center") {
+                    const len = root.notifications.length;
+                    if (len === 0) return;
+                    if (ev.key === Qt.Key_Down) { root.centerKbIdx = (root.centerKbIdx + 1) % len; ev.accepted = true; }
+                    else if (ev.key === Qt.Key_Up) { root.centerKbIdx = root.centerKbIdx <= 0 ? len - 1 : root.centerKbIdx - 1; ev.accepted = true; }
+                    else if ((ev.key === Qt.Key_Delete || ev.key === Qt.Key_Backspace || ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) && root.centerKbIdx >= 0 && root.centerKbIdx < len) {
+                        root.dismissNotification(root.centerKbIdx);
+                        if (root.centerKbIdx >= root.notifications.length) root.centerKbIdx = root.notifications.length - 1;
+                        ev.accepted = true;
+                    }
+                }
+            }
         }
 
         // ── Flyout A: APPS (left-anchored, full names, pin/unpin, close) ──────
@@ -1272,6 +1339,17 @@ Item {
                         font.family: Theme.fontDisplay
                         font.pixelSize: 14
                         Keys.onEscapePressed: root.activePanel = ""
+                        Keys.onDownPressed: {
+                            if (root.flyoutFlatList.length > 0) {
+                                root.flyoutKbIdx = 0;
+                                flyoutKbScope.forceActiveFocus();
+                            }
+                        }
+                        Keys.onReturnPressed: {
+                            if (root.flyoutFlatList.length > 0) {
+                                root.activateFlyoutItem(root.flyoutFlatList[Math.max(0, root.flyoutKbIdx)]);
+                            }
+                        }
                         Text {
                             visible: parent.text.length === 0
                             anchors.verticalCenter: parent.verticalCenter
@@ -1296,11 +1374,12 @@ Item {
 
                         Repeater {
                             model: [
-                                { title: "pinned", list: root.flyoutAppList.pinned },
-                                { title: "running", list: root.flyoutAppList.running },
-                                { title: "all apps", list: root.flyoutAppList.other }
+                                { title: "pinned", list: root.flyoutAppList.pinned, baseIdx: 0 },
+                                { title: "running", list: root.flyoutAppList.running, baseIdx: root.flyoutAppList.pinned.length },
+                                { title: "all apps", list: root.flyoutAppList.other, baseIdx: root.flyoutAppList.pinned.length + root.flyoutAppList.running.length }
                             ]
                             delegate: Column {
+                                property int groupBase: modelData.baseIdx
                                 width: flyoutAppsCol.width
                                 visible: modelData.list.length > 0
                                 spacing: 2
@@ -1317,10 +1396,12 @@ Item {
                                 Repeater {
                                     model: modelData.list
                                     delegate: Rectangle {
+                                        readonly property bool isKbFocused: root.activePanel === "tasks" && root.flyoutKbIdx === (groupBase + index)
                                         width: flyoutAppsCol.width
                                         height: 44
-                                        color: rowOpenMa.containsMouse ? "#252525" : "#1a1a1a"
-                                        border.width: 0
+                                        color: (rowOpenMa.containsMouse || isKbFocused) ? "#252525" : "#1a1a1a"
+                                        border.width: isKbFocused ? 2 : 0
+                                        border.color: "#ffffff"
 
                                         // Accent left bar when running
                                         Rectangle {
@@ -1473,9 +1554,12 @@ Item {
                             { key: "saver", label: "battery saver",  on: root.batterySaverOn, glyph: "⚡" }
                         ]
                         delegate: Rectangle {
+                            readonly property bool isKbFocused: root.activePanel === "quick" && root.quickKbIdx === index
                             Layout.fillWidth: true
                             Layout.preferredHeight: 74
                             color: modelData.on ? Theme.accent : (tMa.containsMouse ? "#333333" : "#222222")
+                            border.width: isKbFocused ? 2 : 0
+                            border.color: "#ffffff"
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 10
@@ -1828,9 +1912,12 @@ Item {
                         Repeater {
                             model: root.notifications
                             delegate: Rectangle {
+                                readonly property bool isKbFocused: root.activePanel === "center" && root.centerKbIdx === index
                                 width: ntfCol.width
                                 height: nContent.implicitHeight + 20
                                 color: "#1a1a1a"
+                                border.width: isKbFocused ? 2 : 0
+                                border.color: "#ffffff"
                                 Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: Theme.accent }
                                 Column {
                                     id: nContent

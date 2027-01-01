@@ -1144,6 +1144,33 @@ ShellRoot {
         property bool _deckAnimatingOut: false
         visible: shellRoot.deckOpen || _deckAnimatingOut || deckAnimWrap.opacity > 0.01
         property int revealStep: 0
+        property int kbIdx: -1
+        readonly property int kbTotal: 16 + shellRoot.pinnedTiles.length
+        function activateDeckKb(idx) {
+            if (idx < 0) return;
+            if (idx === 0) shellRoot.launchFromTile("tunnel", tileTunnel);
+            else if (idx === 1) shellRoot.openTasks();
+            else if (idx === 2) shellRoot.launchFromTile("index", tileIndex);
+            else if (idx === 3) shellRoot.openBuiltinApp("control");
+            else if (idx === 4) shellRoot.launchFromTile("manifest", tileManifest);
+            else if (idx === 5) compositor.launchCommand("PROF=\"$HOME/.config/concourse/firefox-profile\"; mkdir -p \"$PROF\"; exec firefox --new-instance --no-remote -profile \"$PROF\"");
+            else if (idx === 6) shellRoot.launchFromTile("chronos", tileChronos);
+            else if (idx === 7) shellRoot.launchFromTile("pulse", tilePulse);
+            else if (idx === 8) shellRoot.launchFromTile("lens", tileLens);
+            else if (idx === 9) shellRoot.launchFromTile("chronos", tileChronos);
+            else if (idx === 10) shellRoot.searchOpen = true;
+            else if (idx === 11) shellRoot.launchFromTile("control", tileControl);
+            else if (idx === 12) shellRoot.openBuiltinApp("control");
+            else if (idx === 13) shellRoot.searchOpen = true;
+            else if (idx === 14) shellRoot.pushNotif("weather", "clear skies · add location in control");
+            else if (idx === 15) shellRoot.openBuiltinApp("control");
+            else {
+                const pi = idx - 16;
+                if (pi >= 0 && pi < shellRoot.pinnedTiles.length) {
+                    shellRoot.launchPinnedTile(shellRoot.pinnedTiles[pi]);
+                }
+            }
+        }
         property string _prevViewBeforeDeck: "desktop"
 
         function _startEnter() {
@@ -1152,6 +1179,8 @@ ShellRoot {
             deckFlick._overscrollRight = 0;
             deckFlick._overscrollLeft = 0;
             revealStep = 0;
+            kbIdx = -1;
+            deckKbScope.forceActiveFocus();
             // Snap EXACT start offset BEFORE starting animation (eliminates stale axis jumps!)
             if (shellRoot.deckFromSearch) {
                 deckAnimTx.x = 0;
@@ -1254,9 +1283,36 @@ ShellRoot {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: shellRoot.deckOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-        Rectangle {
-            id: deckAnimWrap
+        FocusScope {
+            id: deckKbScope
             anchors.fill: parent
+            focus: shellRoot.deckOpen
+            Keys.onEscapePressed: {
+                if (deckOverlay.kbIdx >= 0) { deckOverlay.kbIdx = -1; }
+                else { shellRoot.showDeck(); }
+            }
+            Keys.onPressed: (ev) => {
+                if (typeof inlineSearchInp !== "undefined" && inlineSearchInp.activeFocus) return;
+                const total = deckOverlay.kbTotal;
+                if (total <= 0) return;
+                if (ev.key === Qt.Key_Right || ev.key === Qt.Key_Down) {
+                    deckOverlay.kbIdx = (deckOverlay.kbIdx + 1) % total;
+                    const groupX = Math.max(0, Math.floor(deckOverlay.kbIdx / 3) * 380 - 220);
+                    deckFlick.contentX = Math.max(0, Math.min(Math.max(0, deckFlick.contentWidth - deckFlick.width), groupX));
+                    ev.accepted = true;
+                } else if (ev.key === Qt.Key_Left || ev.key === Qt.Key_Up) {
+                    deckOverlay.kbIdx = deckOverlay.kbIdx <= 0 ? total - 1 : deckOverlay.kbIdx - 1;
+                    const groupX = Math.max(0, Math.floor(deckOverlay.kbIdx / 3) * 380 - 220);
+                    deckFlick.contentX = Math.max(0, Math.min(Math.max(0, deckFlick.contentWidth - deckFlick.width), groupX));
+                    ev.accepted = true;
+                } else if ((ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) && deckOverlay.kbIdx >= 0) {
+                    deckOverlay.activateDeckKb(deckOverlay.kbIdx);
+                    ev.accepted = true;
+                }
+            }
+            Rectangle {
+                id: deckAnimWrap
+                anchors.fill: parent
             color: Theme.bg
             opacity: 1.0
             transform: Translate {
@@ -1506,6 +1562,7 @@ ShellRoot {
                         Column {
                             spacing: Theme.tileGap
                             LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 0
                                 id: tileTunnel
                                 size: "wide"
                                 label: "tunnel"
@@ -1534,6 +1591,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 1
                                     size: "medium"
                                     tileColor: Theme.tileNeutral
                                     textColor: Theme.fg
@@ -1548,6 +1606,7 @@ ShellRoot {
                                     }
                                 }
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 2
                                     id: tileIndex
                                     size: "medium"
                                     label: "index"
@@ -1585,6 +1644,7 @@ ShellRoot {
                         Column {
                             spacing: Theme.tileGap
                             LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 3
                                 size: "wide"
                                 label: "monitor"
                                 tileColor: Theme.accent
@@ -1629,6 +1689,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 4
                                     id: tileManifest
                                     size: "medium"
                                     label: "manifest"
@@ -1639,6 +1700,7 @@ ShellRoot {
                                     onClicked: shellRoot.launchFromTile("manifest", tileManifest)
                                 }
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 5
                                     size: "medium"
                                     label: "browser"
                                     glyph: "◎"
@@ -1675,6 +1737,7 @@ ShellRoot {
                         Column {
                             spacing: Theme.tileGap
                             LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 6
                                 size: "wide"
                                 tileColor: Theme.tileNeutral
                                 textColor: Theme.fg
@@ -1688,6 +1751,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 7
                                     id: tilePulse
                                     size: "medium"
                                     label: "pulse"
@@ -1701,6 +1765,7 @@ ShellRoot {
                                     onClicked: shellRoot.launchFromTile("pulse", tilePulse)
                                 }
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 8
                                     id: tileLens
                                     size: "medium"
                                     label: "lens"
@@ -1743,6 +1808,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 9
                                     id: tileChronos
                                     size: "medium"
                                     label: "chronos"
@@ -1756,6 +1822,7 @@ ShellRoot {
                                     onClicked: shellRoot.launchFromTile("chronos", tileChronos)
                                 }
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 10
                                     size: "medium"
                                     label: "calculator"
                                     glyph: "∑"
@@ -1767,6 +1834,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 11
                                     id: tileControl
                                     size: "medium"
                                     label: "control"
@@ -1779,6 +1847,7 @@ ShellRoot {
                                     onClicked: shellRoot.launchFromTile("control", tileControl)
                                 }
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 12
                                     size: "medium"
                                     label: "network"
                                     glyph: "◈"
@@ -1818,6 +1887,7 @@ ShellRoot {
                         Column {
                             spacing: Theme.tileGap
                             LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 13
                                 size: "wide"
                                 tileColor: Theme.tileNeutral
                                 textColor: Theme.fg
@@ -1835,6 +1905,7 @@ ShellRoot {
                             Row {
                                 spacing: Theme.tileGap
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 14
                                     size: "medium"
                                     label: "weather"
                                     glyph: "☀"
@@ -1846,6 +1917,7 @@ ShellRoot {
                                     onClicked: shellRoot.pushNotif("weather", "clear skies · add location in control")
                                 }
                                 LiveTile {
+                                kbFocused: deckOverlay.kbIdx === 15
                                     size: "medium"
                                     label: "storage"
                                     glyph: "◪"
@@ -1890,6 +1962,7 @@ ShellRoot {
                                 model: shellRoot.pinnedTiles
                                 delegate: LiveTile {
                                     id: pinTile
+                                    kbFocused: deckOverlay.kbIdx === (16 + index)
                                     size: modelData.size || "medium"
                                     label: modelData.name
                                     readonly property string iconSource: {
@@ -2124,6 +2197,7 @@ ShellRoot {
             }
         }
         }
+            }
     }
 
     // =========================================================
@@ -2200,6 +2274,7 @@ ShellRoot {
 
         // Explicit horizontal slide enter/exit (Deck <-> All Apps)
         property bool _appsAnimatingOut: false
+        property bool kbActive: false
         Connections {
             target: shellRoot
             function onViewModeChanged() {
@@ -2209,7 +2284,10 @@ ShellRoot {
                     appsTx.x = 140;
                     appsAnimBg.opacity = 0.0;
                     appsBounceWrap.opacity = 0.0;
+                    appsOverlay.kbActive = false;
+                    appsGrid.currentIndex = 0;
                     appsEnterAnim.restart();
+                    appsGrid.forceActiveFocus();
                 } else if (appsAnimBg.opacity > 0.01 && !appsOverlay._appsAnimatingOut) {
                     appsEnterAnim.stop();
                     appsOverlay._appsAnimatingOut = true;
@@ -2279,7 +2357,23 @@ ShellRoot {
                         color: Theme.fg
                         font.pixelSize: 14
                         verticalAlignment: TextInput.AlignVCenter
-                        onTextChanged: shellRoot.appFilter = text.toLowerCase()
+                        Keys.onEscapePressed: {
+                            if (text.length > 0) { text = ""; }
+                            else { SoundEngine.play("toggle"); shellRoot.viewMode = "deck"; }
+                        }
+                        Keys.onDownPressed: {
+                            if (appsGrid.count > 0) {
+                                appsOverlay.kbActive = true;
+                                appsGrid.currentIndex = 0;
+                                appsGrid.forceActiveFocus();
+                            }
+                        }
+                        Keys.onReturnPressed: {
+                            if (appsGrid.count > 0) {
+                                appsGrid.launchAt(Math.max(0, appsGrid.currentIndex));
+                            }
+                        }
+                        onTextChanged: { shellRoot.appFilter = text.toLowerCase(); appsGrid.currentIndex = 0; }
                         Text {
                             visible: parent.text.length === 0
                             text: "filter installed apps..."
@@ -2298,6 +2392,38 @@ ShellRoot {
                 cellWidth: 260
                 cellHeight: 60
                 clip: true
+                focus: shellRoot.appsOpen
+                keyNavigationEnabled: true
+                function launchAt(idx) {
+                    const m = appsGrid.model;
+                    if (!m || idx < 0 || idx >= m.length) return;
+                    const item = m[idx];
+                    if (item.isBuiltin) shellRoot.openBuiltinApp(item.id);
+                    else shellRoot.launchDesktopApp(item);
+                }
+                Keys.onEscapePressed: {
+                    SoundEngine.play("toggle");
+                    shellRoot.viewMode = "deck";
+                }
+                Keys.onPressed: (ev) => {
+                    const cols = Math.max(1, Math.floor(appsGrid.width / appsGrid.cellWidth));
+                    if (ev.key === Qt.Key_Right || ev.key === Qt.Key_Left || ev.key === Qt.Key_Up || ev.key === Qt.Key_Down) {
+                        appsOverlay.kbActive = true;
+                        let ci = appsGrid.currentIndex < 0 ? 0 : appsGrid.currentIndex;
+                        if (ev.key === Qt.Key_Right) ci = Math.min(appsGrid.count - 1, ci + 1);
+                        else if (ev.key === Qt.Key_Left) ci = Math.max(0, ci - 1);
+                        else if (ev.key === Qt.Key_Down) ci = Math.min(appsGrid.count - 1, ci + cols);
+                        else if (ev.key === Qt.Key_Up) ci = Math.max(0, ci - cols);
+                        appsGrid.currentIndex = ci;
+                        appsGrid.positionViewAtIndex(ci, GridView.Contain);
+                        ev.accepted = true;
+                    } else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
+                        if (appsGrid.count > 0) {
+                            appsGrid.launchAt(Math.max(0, appsGrid.currentIndex));
+                            ev.accepted = true;
+                        }
+                    }
+                }
                 model: {
                     const builtins = [
                         { name: "tunnel",   isBuiltin: true, id: "tunnel" },
@@ -2318,9 +2444,12 @@ ShellRoot {
                 }
 
                 delegate: Rectangle {
+                    readonly property bool isKbFocused: appsOverlay.kbActive && GridView.isCurrentItem
                     width: 248
                     height: 50
-                    color: appRowMa.containsMouse ? Theme.bgHover : "transparent"
+                    color: (appRowMa.containsMouse || isKbFocused) ? Theme.bgHover : "transparent"
+                    border.width: isKbFocused ? 2 : 0
+                    border.color: "#ffffff"
 
                     Row {
                         anchors.fill: parent
@@ -2648,7 +2777,11 @@ ShellRoot {
         margins.top: shellRoot.contentTopMargin
         color: Theme.isDark ? "#050a08" : "#e8efed"
         WlrLayershell.layer: WlrLayer.Bottom
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: (shellRoot.desktopOpen && compositor.openWindows.filter(w => !w.minimized).length === 0) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        property int kbIdx: -1
+        readonly property var deskTileDefs: ["tunnel", "index", "control", "deck"]
+        readonly property int deskItemCount: Math.min(12, desktopOverlay.desktopItems.length)
+        readonly property int kbTotal: deskItemCount + deskTileDefs.length
 
         // Smooth bidirectional fade + drift for Deck <-> Desktop
         Rectangle {
@@ -2884,6 +3017,33 @@ ShellRoot {
             }
         }
 
+        FocusScope {
+            anchors.fill: parent
+            focus: shellRoot.desktopOpen
+            Keys.onEscapePressed: desktopOverlay.kbIdx = -1
+            Keys.onPressed: (ev) => {
+                const total = desktopOverlay.kbTotal;
+                if (total <= 0) return;
+                if (ev.key === Qt.Key_Right || ev.key === Qt.Key_Down) {
+                    desktopOverlay.kbIdx = (desktopOverlay.kbIdx + 1) % total;
+                    ev.accepted = true;
+                } else if (ev.key === Qt.Key_Left || ev.key === Qt.Key_Up) {
+                    desktopOverlay.kbIdx = desktopOverlay.kbIdx <= 0 ? total - 1 : desktopOverlay.kbIdx - 1;
+                    ev.accepted = true;
+                } else if ((ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) && desktopOverlay.kbIdx >= 0) {
+                    const ic = desktopOverlay.deskItemCount;
+                    if (desktopOverlay.kbIdx < ic) {
+                        desktopOverlay.openDesktopItem(desktopOverlay.desktopItems[desktopOverlay.kbIdx]);
+                    } else {
+                        const tid = desktopOverlay.deskTileDefs[desktopOverlay.kbIdx - ic];
+                        if (tid === "deck") { shellRoot.deckFromSearch = false; shellRoot.viewMode = "deck"; }
+                        else if (tid) shellRoot.openBuiltinApp(tid);
+                    }
+                    ev.accepted = true;
+                }
+            }
+        }
+
         // Clean Metro ~/Desktop folder items grid
         Grid {
             x: 52; y: 142
@@ -2894,10 +3054,11 @@ ShellRoot {
             Repeater {
                 model: desktopOverlay.desktopItems.slice(0, 12)
                 delegate: Rectangle {
+                    readonly property bool isKbFocused: desktopOverlay.kbIdx === index
                     width: 210; height: 62
-                    color: diMa.containsMouse ? Theme.bgHover : (Theme.isDark ? "#cc111111" : "#ccffffff")
-                    border.width: 1
-                    border.color: diMa.containsMouse ? Theme.accent : Theme.border
+                    color: (diMa.containsMouse || isKbFocused) ? Theme.bgHover : (Theme.isDark ? "#cc111111" : "#ccffffff")
+                    border.width: isKbFocused ? 2 : 1
+                    border.color: isKbFocused ? "#ffffff" : (diMa.containsMouse ? Theme.accent : Theme.border)
                     Rectangle {
                         anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         width: 3
@@ -2952,9 +3113,10 @@ ShellRoot {
                     y: pos.y
                     width: pos.w
                     height: pos.h
+                    readonly property bool isKbFocused: desktopOverlay.kbIdx === (desktopOverlay.deskItemCount + index)
                     color: Theme.glassMode ? modelData.color : Theme.bgElev
-                    border.width: desktopOverlay.editMode ? 2 : 1
-                    border.color: desktopOverlay.editMode ? Theme.accent : (dTileMa.containsMouse ? Theme.fg : Theme.borderStrong)
+                    border.width: (desktopOverlay.editMode || isKbFocused) ? 2 : 1
+                    border.color: isKbFocused ? "#ffffff" : (desktopOverlay.editMode ? Theme.accent : (dTileMa.containsMouse ? Theme.fg : Theme.borderStrong))
 
                     Rectangle {
                         visible: Theme.glassMode

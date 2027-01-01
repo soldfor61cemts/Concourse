@@ -23,6 +23,7 @@ Item {
     property string flipText: ""
     property string flipSub: ""
     property bool resizable: true
+    property bool kbFocused: false
     property bool _flipped: false
     property real _flipAngle: 0
 
@@ -88,8 +89,8 @@ Item {
         id: face
         anchors.fill: parent
         color: root.tileColor
-        border.width: mouse.containsMouse ? 2 : (root.useBorder ? 1 : 0)
-        border.color: mouse.containsMouse ? Theme.tileOutline : Theme.border
+        border.width: root.kbFocused ? 3 : (mouse.containsMouse ? 2 : (root.useBorder ? 1 : 0))
+        border.color: root.kbFocused ? "#ffffff" : (mouse.containsMouse ? Theme.tileOutline : Theme.border)
         clip: true
         radius: 0
 
