@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
-"""Concourse Index — Clean Editorial Metro File Manager (PyQt6)."""
+"""Concourse Index — Full Editorial Metro File Manager (PyQt6).
+
+Features:
+- Clean 3-pane editorial layout: Places rail (with live disk usage) | Breadcrumb + cards/list | Details inspector
+- History navigation: Back / Forward / Up (Alt+Left / Alt+Right / Alt+Up)
+- Full file operations: New, Copy (Ctrl+C), Cut (Ctrl+X), Paste (Ctrl+V), Rename (F2), Trash (Delete)
+- Conflict-safe paste, safe `gio trash`, Metro modals & context menu
+- Sort by name / modified / size / type, filter folder, toggle hidden files
+- Rich inspector previews: live image thumbnails & text/code snippets, plus `open` / `system open` / `open in tunnel`
+"""
 
 from __future__ import annotations
 
 import datetime
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -13,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -23,6 +34,8 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -35,8 +48,9 @@ from concourse_ui.widgets import AppHeader, MetroButton
 
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 AUDIO_EXTS = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".opus"}
-CODE_EXTS = {".py", ".js", ".ts", ".rs", ".qml", ".sh", ".c", ".cpp", ".json", ".kdl", ".toml", ".yaml", ".yml"}
-DOC_EXTS = {".md", ".txt", ".pdf", ".doc", ".docx", ".conf", ".log"}
+CODE_EXTS = {".py", ".js", ".ts", ".rs", ".qml", ".sh", ".c", ".cpp", ".h", ".json", ".kdl", ".toml", ".yaml", ".yml", ".css", ".html"}
+DOC_EXTS = {".md", ".txt", ".pdf", ".doc", ".docx", ".conf", ".log", ".ini"}
+TEXT_PREVIEW_EXTS = CODE_EXTS | {".md", ".txt", ".conf", ".log", ".ini", ".csv"}
 LAUNCHER = str(METRO_ROOT / "apps" / "bin" / "launch-app.sh")
 
 
@@ -47,7 +61,7 @@ def fmt_size(b: int) -> str:
         return f"{b / 1024:.1f} KB"
     if b < 1024**3:
         return f"{b / (1024 * 1024):.1f} MB"
-    return f"{b / (1024**3):.2f} GB"
+    return f"{b / (1024**3):.1f} GB"
 
 
 def entry_accent(path: Path) -> str:
@@ -92,6 +106,20 @@ def entry_glyph(path: Path) -> str:
     if ext in DOC_EXTS:
         return "✎"
     return "▭"
+
+
+def unique_dest(dest: Path) -> Path:
+    if not dest.exists():
+        return dest
+    stem = dest.stem if dest.is_file() else dest.name
+    suffix = dest.suffix if dest.is_file() else ""
+    idx = 1
+    while True:
+        tag = " (copy)" if idx == 1 else f" (copy {idx})"
+        cand = dest.parent / f"{stem}{tag}{suffix}"
+        if not cand.exists():
+            return cand
+        idx += 1
 
 
 class NewItemDialog(QDialog):
@@ -143,14 +171,80 @@ class NewItemDialog(QDialog):
             b.apply_theme()
 
 
+class RenameDialog(QDialog):
+    def __init__(self, current_name: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("rename")
+        self.setFixedWidth(400)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(28, 24, 28, 24)
+        lay.setSpacing(14)
+
+        t = QLabel("rename")
+        t.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 200; border: none;")
+        lay.addWidget(t)
+
+        self.name_inp = QLineEdit(current_name)
+        self.name_inp.selectAll()
+        self.name_inp.returnPressed.connect(self.accept)
+        lay.addWidget(self.name_inp)
+
+        br = QHBoxLayout()
+        br.addStretch(1)
+        bc = MetroButton("cancel")
+        bc.clicked.connect(self.reject)
+        bo = MetroButton("rename", primary=True)
+        bo.clicked.connect(self.accept)
+        br.addWidget(bc)
+        br.addWidget(bo)
+        lay.addLayout(br)
+        self.setStyleSheet(f"QDialog {{ background: {theme.bg_elev}; border: 2px solid {theme.accent}; }}" + theme.base_qss())
+
+
+class ConfirmTrashDialog(QDialog):
+    def __init__(self, name: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("move to trash")
+        self.setFixedWidth(400)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(28, 24, 28, 24)
+        lay.setSpacing(14)
+
+        t = QLabel("move to trash?")
+        t.setStyleSheet(f"color: {theme.fg}; font-size: 26px; font-weight: 200; border: none;")
+        lay.addWidget(t)
+
+        msg = QLabel(name)
+        msg.setWordWrap(True)
+        msg.setStyleSheet(f"color: {theme.fg_muted}; font-size: 13px; border: none;")
+        lay.addWidget(msg)
+
+        br = QHBoxLayout()
+        br.addStretch(1)
+        bc = MetroButton("cancel")
+        bc.clicked.connect(self.reject)
+        bo = MetroButton("trash", primary=True)
+        bo.clicked.connect(self.accept)
+        bo.setStyleSheet("QPushButton { background: #e51400; color: #ffffff; border: 1px solid #e51400; padding: 0 14px; font-size: 12px; }")
+        br.addWidget(bc)
+        br.addWidget(bo)
+        lay.addLayout(br)
+        self.setStyleSheet(f"QDialog {{ background: {theme.bg_elev}; border: 2px solid #e51400; }}" + theme.base_qss())
+
+
 class _EntryCard(QWidget):
     """Crisp editorial Metro card for a folder or file (color-coded left stripe + clean hierarchy)."""
 
-    def __init__(self, path: Path, on_select, on_open, parent: QWidget | None = None) -> None:
+    def __init__(self, path: Path, selected: bool, on_select, on_open, on_menu, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.path = path
         self._on_select = on_select
         self._on_open = on_open
+        self._on_menu = on_menu
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(112)
         self.setObjectName("entryCard")
@@ -158,9 +252,8 @@ class _EntryCard(QWidget):
 
         is_dir = path.is_dir()
         accent = entry_accent(path)
-        bg = theme.accent if (is_dir and theme.glass_mode) else theme.bg_elev
-        fg = "#ffffff" if (is_dir and theme.glass_mode) else theme.fg
-        sub_fg = "#d8f0d8" if (is_dir and theme.glass_mode) else theme.fg_muted
+        bg = theme.bg_hover if selected else theme.bg_elev
+        border_col = theme.accent if selected else theme.border
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 14, 14, 14)
@@ -168,9 +261,9 @@ class _EntryCard(QWidget):
 
         top = QHBoxLayout()
         glyph = QLabel(entry_glyph(path))
-        glyph.setStyleSheet(f"color: {fg if is_dir else accent}; font-size: 20px; border: none; background: transparent;")
+        glyph.setStyleSheet(f"color: {accent}; font-size: 20px; border: none; background: transparent;")
         tag = QLabel(entry_tag(path))
-        tag.setStyleSheet(f"color: {sub_fg}; font-size: 10px; font-weight: 600; letter-spacing: 0.8px; border: none; background: transparent;")
+        tag.setStyleSheet(f"color: {theme.fg_muted}; font-size: 10px; font-weight: 600; letter-spacing: 0.8px; border: none; background: transparent;")
         top.addWidget(glyph)
         top.addStretch(1)
         top.addWidget(tag)
@@ -179,7 +272,7 @@ class _EntryCard(QWidget):
         lay.addStretch(1)
 
         name = QLabel(path.name)
-        name.setStyleSheet(f"color: {fg}; font-size: 15px; font-weight: 300; border: none; background: transparent;")
+        name.setStyleSheet(f"color: {theme.fg}; font-size: 15px; font-weight: 300; border: none; background: transparent;")
         name.setWordWrap(False)
         lay.addWidget(name)
 
@@ -189,11 +282,11 @@ class _EntryCard(QWidget):
             except OSError:
                 sz = "—"
             sz_lbl = QLabel(sz)
-            sz_lbl.setStyleSheet(f"color: {sub_fg}; font-size: 11px; border: none; background: transparent;")
+            sz_lbl.setStyleSheet(f"color: {theme.fg_dim}; font-size: 11px; border: none; background: transparent;")
             lay.addWidget(sz_lbl)
 
         self.setStyleSheet(
-            f"#entryCard {{ background: {bg}; border: 1px solid {theme.border}; border-left: 3px solid {accent}; }}"
+            f"#entryCard {{ background: {bg}; border: 1px solid {border_col}; border-left: 3px solid {accent}; }}"
             f"#entryCard:hover {{ border: 1px solid {theme.fg}; border-left: 3px solid {accent}; }}"
         )
 
@@ -201,6 +294,9 @@ class _EntryCard(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             sound.play("tick")
             self._on_select(self.path)
+        elif event.button() == Qt.MouseButton.RightButton:
+            self._on_select(self.path)
+            self._on_menu(self.path, event.globalPosition().toPoint())
         super().mousePressEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
@@ -210,17 +306,23 @@ class _EntryCard(QWidget):
 
 
 class IndexWindow(QMainWindow):
+    SORT_MODES = ("name", "modified", "size", "type")
+
     def __init__(self, start_path: str | None = None) -> None:
         super().__init__()
         self.setWindowTitle("index — concourse")
-        self.resize(1120, 700)
+        self.resize(1180, 720)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
 
         self.current_path = Path(start_path) if (start_path and os.path.isdir(start_path)) else Path.home()
+        self.history: list[Path] = [self.current_path]
+        self.hist_idx: int = 0
         self.entries: list[Path] = []
         self.selected: Path | None = None
+        self.clipboard: tuple[str, Path] | None = None  # ("copy" | "cut", path)
         self.view_pref = "tiles"
         self.show_hidden = False
+        self.sort_mode = "name"
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -228,16 +330,22 @@ class IndexWindow(QMainWindow):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # Clean Metro header with search + actions
+        # Clean Metro header
         self.header = AppHeader(
             "index",
             "",
             window=self,
-            description="Clean editorial Metro file manager with pinned places, color-coded cards, and live details.",
+            description="Full editorial Metro file manager with history, copy/cut/paste, rename, safe trash, previews, and pinned places.",
         )
         self.header.add_menu_item("new item", self.open_new_dialog)
+        self.header.add_menu_item("paste here", self._paste, checked_getter=None)
         self.header.add_menu_item("pin current folder", self._pin_current)
         self.header.add_menu_item("open in tunnel", self._open_in_tunnel)
+        self.header.add_menu_separator()
+        self.header.add_menu_item("sort: name", lambda: self._set_sort("name"), checked_getter=lambda: self.sort_mode == "name")
+        self.header.add_menu_item("sort: modified", lambda: self._set_sort("modified"), checked_getter=lambda: self.sort_mode == "modified")
+        self.header.add_menu_item("sort: size", lambda: self._set_sort("size"), checked_getter=lambda: self.sort_mode == "size")
+        self.header.add_menu_item("sort: type", lambda: self._set_sort("type"), checked_getter=lambda: self.sort_mode == "type")
         self.header.add_menu_separator()
         self.header.add_menu_item("see hidden files", self._toggle_hidden, checked_getter=lambda: self.show_hidden)
 
@@ -256,17 +364,17 @@ class IndexWindow(QMainWindow):
         self.header.add_action(self.btn_mode)
         outer.addWidget(self.header)
 
-        # Main 3-pane editorial body: Places Rail | Content | Inspector
+        # Main 3-pane editorial body
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
 
-        # Left Places sidebar (clean, airy, zero ribbon clutter!)
+        # Left Places sidebar + live disk usage bar
         self.rail = QWidget()
         self.rail.setObjectName("indexRail")
-        self.rail.setFixedWidth(190)
+        self.rail.setFixedWidth(200)
         rl = QVBoxLayout(self.rail)
-        rl.setContentsMargins(0, 18, 0, 18)
+        rl.setContentsMargins(0, 18, 0, 16)
         rl.setSpacing(2)
         cap = QLabel("places")
         cap.setStyleSheet(f"color: {theme.accent}; font-size: 10px; font-weight: 600; letter-spacing: 1px; padding: 0 22px 10px 22px; border: none;")
@@ -277,7 +385,7 @@ class IndexWindow(QMainWindow):
         rl.addStretch(1)
 
         btn_pin = QPushButton("+  pin this folder")
-        btn_pin.setFixedHeight(38)
+        btn_pin.setFixedHeight(36)
         btn_pin.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_pin.setStyleSheet(
             f"QPushButton {{ background: transparent; color: {theme.fg_muted}; border: none; text-align: left; padding: 0 22px; font-size: 13px; }}"
@@ -285,9 +393,23 @@ class IndexWindow(QMainWindow):
         )
         btn_pin.clicked.connect(self._pin_current)
         rl.addWidget(btn_pin)
+
+        # Disk usage readout
+        disk_wrap = QWidget()
+        dwl = QVBoxLayout(disk_wrap)
+        dwl.setContentsMargins(22, 10, 22, 4)
+        dwl.setSpacing(5)
+        self.disk_lbl = QLabel("")
+        self.disk_lbl.setStyleSheet(f"color: {theme.fg_dim}; font-size: 10px; border: none;")
+        self.disk_bar = QProgressBar()
+        self.disk_bar.setFixedHeight(3)
+        self.disk_bar.setTextVisible(False)
+        dwl.addWidget(self.disk_lbl)
+        dwl.addWidget(self.disk_bar)
+        rl.addWidget(disk_wrap)
         body.addWidget(self.rail)
 
-        # Center area: Path breadcrumb + scrollable cards / spacious list
+        # Center area: Breadcrumb + back/fwd/up + sort + clipboard status
         self.center = QWidget()
         cl = QVBoxLayout(self.center)
         cl.setContentsMargins(0, 0, 0, 0)
@@ -297,19 +419,49 @@ class IndexWindow(QMainWindow):
         path_bar.setObjectName("indexPathBar")
         path_bar.setFixedHeight(44)
         pbl = QHBoxLayout(path_bar)
-        pbl.setContentsMargins(24, 0, 20, 0)
-        pbl.setSpacing(10)
+        pbl.setContentsMargins(18, 0, 18, 0)
+        pbl.setSpacing(6)
+
+        nav_style = f"QPushButton {{ color: {theme.fg_muted}; border: 1px solid {theme.border}; font-size: 13px; background: transparent; }} QPushButton:hover {{ border-color: {theme.accent}; color: {theme.accent}; }} QPushButton:disabled {{ color: {theme.border}; }}"
+        self.btn_back = QPushButton("←")
+        self.btn_back.setFixedSize(28, 28)
+        self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_back.setStyleSheet(nav_style)
+        self.btn_back.clicked.connect(self._go_back)
+
+        self.btn_fwd = QPushButton("→")
+        self.btn_fwd.setFixedSize(28, 28)
+        self.btn_fwd.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fwd.setStyleSheet(nav_style)
+        self.btn_fwd.clicked.connect(self._go_forward)
+
         btn_up = QPushButton("↑")
         btn_up.setFixedSize(28, 28)
         btn_up.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_up.setStyleSheet(f"QPushButton {{ color: {theme.fg_muted}; border: 1px solid {theme.border}; font-size: 14px; }} QPushButton:hover {{ border-color: {theme.accent}; color: {theme.accent}; }}")
+        btn_up.setStyleSheet(nav_style)
         btn_up.clicked.connect(lambda: self.load_dir(self.current_path.parent))
+
         self.path_lbl = QLabel("")
-        self.path_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 200; border: none;")
+        self.path_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 14px; font-weight: 200; border: none; padding-left: 8px;")
+
+        self.clip_lbl = QLabel("")
+        self.clip_lbl.setStyleSheet(f"color: {theme.accent}; font-size: 11px; border: none;")
+
+        self.btn_sort = QPushButton("sort: name")
+        self.btn_sort.setFixedHeight(26)
+        self.btn_sort.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_sort.setStyleSheet(f"QPushButton {{ color: {theme.fg_muted}; border: 1px solid {theme.border}; padding: 0 10px; font-size: 11px; background: transparent; }} QPushButton:hover {{ border-color: {theme.accent}; color: {theme.accent}; }}")
+        self.btn_sort.clicked.connect(self._cycle_sort)
+
+        self.count_lbl = QLabel("")
+        self.count_lbl.setStyleSheet(f"color: {theme.fg_dim}; font-size: 11px; border: none; padding-left: 6px;")
+
+        pbl.addWidget(self.btn_back)
+        pbl.addWidget(self.btn_fwd)
         pbl.addWidget(btn_up)
         pbl.addWidget(self.path_lbl, 1)
-        self.count_lbl = QLabel("")
-        self.count_lbl.setStyleSheet(f"color: {theme.fg_dim}; font-size: 11px; border: none;")
+        pbl.addWidget(self.clip_lbl)
+        pbl.addWidget(self.btn_sort)
         pbl.addWidget(self.count_lbl)
         cl.addWidget(path_bar)
 
@@ -324,6 +476,8 @@ class IndexWindow(QMainWindow):
         self.scroll_tiles.setWidget(self.tiles_host)
 
         self.list_view = QListWidget()
+        self.list_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list_view.customContextMenuRequested.connect(self._on_list_menu)
         self.list_view.itemClicked.connect(lambda it: self._select(Path(it.data(Qt.ItemDataRole.UserRole))))
         self.list_view.itemDoubleClicked.connect(lambda it: self._open_path(Path(it.data(Qt.ItemDataRole.UserRole))))
 
@@ -331,43 +485,260 @@ class IndexWindow(QMainWindow):
         cl.addWidget(self.list_view, 1)
         body.addWidget(self.center, 1)
 
-        # Sleek right details inspector
+        # Rich right details inspector (with live image thumb & text snippet preview!)
         self.inspector = QWidget()
         self.inspector.setObjectName("indexInspector")
-        self.inspector.setFixedWidth(252)
+        self.inspector.setFixedWidth(268)
         il = QVBoxLayout(self.inspector)
-        il.setContentsMargins(22, 22, 22, 22)
-        il.setSpacing(12)
+        il.setContentsMargins(22, 22, 22, 20)
+        il.setSpacing(10)
+
         self.ins_cap = QLabel("details")
         self.ins_icon = QLabel("◎")
-        self.ins_icon.setFixedHeight(92)
+        self.ins_icon.setFixedHeight(112)
         self.ins_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.ins_name = QLabel("select an item")
         self.ins_name.setWordWrap(True)
-        self.ins_meta = QLabel("double-click a card to open")
+        self.ins_meta = QLabel("double-click a card to open\nright-click for file actions")
         self.ins_meta.setWordWrap(True)
+        self.ins_preview = QLabel("")
+        self.ins_preview.setWordWrap(True)
+        self.ins_preview.setVisible(False)
+        self.ins_preview.setStyleSheet(f"background: {theme.bg}; color: {theme.fg_muted}; border: 1px solid {theme.border}; padding: 8px; font-family: 'Noto Sans Mono', monospace; font-size: 10px;")
+
         self.btn_open_item = MetroButton("open", primary=True)
         self.btn_open_item.clicked.connect(lambda: self.selected and self._open_path(self.selected))
+
+        act_row = QHBoxLayout()
+        act_row.setSpacing(6)
+        b_copy = MetroButton("copy")
+        b_copy.clicked.connect(lambda: self._copy_selected(cut=False))
+        b_ren = MetroButton("rename")
+        b_ren.clicked.connect(self._rename_selected)
+        b_del = MetroButton("trash")
+        b_del.clicked.connect(self._trash_selected)
+        act_row.addWidget(b_copy)
+        act_row.addWidget(b_ren)
+        act_row.addWidget(b_del)
+
+        self.btn_sys_open = MetroButton("system open")
+        self.btn_sys_open.clicked.connect(self._system_open)
         self.btn_open_tunnel = MetroButton("open in tunnel")
         self.btn_open_tunnel.clicked.connect(self._open_in_tunnel)
+
         il.addWidget(self.ins_cap)
         il.addWidget(self.ins_icon)
         il.addWidget(self.ins_name)
         il.addWidget(self.ins_meta)
+        il.addWidget(self.ins_preview)
         il.addStretch(1)
         il.addWidget(self.btn_open_item)
+        il.addLayout(act_row)
+        il.addWidget(self.btn_sys_open)
         il.addWidget(self.btn_open_tunnel)
         body.addWidget(self.inspector)
 
         outer.addLayout(body, 1)
+
+        # Keyboard shortcuts
+        QShortcut(QKeySequence("Ctrl+C"), self, lambda: self._copy_selected(cut=False))
+        QShortcut(QKeySequence("Ctrl+X"), self, lambda: self._copy_selected(cut=True))
+        QShortcut(QKeySequence("Ctrl+V"), self, self._paste)
+        QShortcut(QKeySequence("F2"), self, self._rename_selected)
+        QShortcut(QKeySequence("Delete"), self, self._trash_selected)
+        QShortcut(QKeySequence("Alt+Left"), self, self._go_back)
+        QShortcut(QKeySequence("Alt+Right"), self, self._go_forward)
+        QShortcut(QKeySequence("Alt+Up"), self, lambda: self.load_dir(self.current_path.parent))
+        QShortcut(QKeySequence("Ctrl+H"), self, self._toggle_hidden)
+        QShortcut(QKeySequence("Ctrl+F"), self, lambda: self.search_inp.setFocus())
+        QShortcut(QKeySequence("Ctrl+N"), self, self.open_new_dialog)
+
         self.apply_theme()
         theme.changed.connect(self.apply_theme)
         self._rebuild_places()
-        self.load_dir(self.current_path)
+        self.load_dir(self.current_path, push_history=False)
+
+    # ── Navigation & sorting ──────────────────────────────────────────────────
+
+    def _go_back(self) -> None:
+        if self.hist_idx > 0:
+            self.hist_idx -= 1
+            self.load_dir(self.history[self.hist_idx], push_history=False)
+
+    def _go_forward(self) -> None:
+        if self.hist_idx < len(self.history) - 1:
+            self.hist_idx += 1
+            self.load_dir(self.history[self.hist_idx], push_history=False)
+
+    def _update_nav_btns(self) -> None:
+        self.btn_back.setEnabled(self.hist_idx > 0)
+        self.btn_fwd.setEnabled(self.hist_idx < len(self.history) - 1)
+
+    def _set_sort(self, mode: str) -> None:
+        sound.play("tick")
+        self.sort_mode = mode
+        self.btn_sort.setText(f"sort: {mode}")
+        self._sort_entries()
+        self._render_entries(self._current_filtered())
+
+    def _cycle_sort(self) -> None:
+        idx = self.SORT_MODES.index(self.sort_mode)
+        self._set_sort(self.SORT_MODES[(idx + 1) % len(self.SORT_MODES)])
+
+    def _sort_entries(self) -> None:
+        def key_fn(p: Path):
+            is_file = not p.is_dir()
+            if self.sort_mode == "modified":
+                try:
+                    return (is_file, -p.stat().st_mtime)
+                except OSError:
+                    return (is_file, 0)
+            if self.sort_mode == "size":
+                try:
+                    return (is_file, -p.stat().st_size if is_file else 0, p.name.lower())
+                except OSError:
+                    return (is_file, 0, p.name.lower())
+            if self.sort_mode == "type":
+                return (is_file, p.suffix.lower(), p.name.lower())
+            return (is_file, p.name.lower())
+        self.entries.sort(key=key_fn)
+
+    def _update_disk_usage(self) -> None:
+        try:
+            u = shutil.disk_usage(self.current_path)
+            pct = round((u.used / u.total) * 100) if u.total else 0
+            self.disk_bar.setValue(pct)
+            self.disk_lbl.setText(f"{fmt_size(u.free)} free / {fmt_size(u.total)}")
+        except OSError:
+            self.disk_lbl.setText("")
+
+    # ── File operations (Copy / Cut / Paste / Rename / Trash) ─────────────────
+
+    def _update_clip_badge(self) -> None:
+        if not self.clipboard:
+            self.clip_lbl.setText("")
+            return
+        mode, p = self.clipboard
+        self.clip_lbl.setText(f"{mode}: {p.name[:18]}  (ctrl+v)")
+
+    def _copy_selected(self, cut: bool = False) -> None:
+        if not self.selected or not self.selected.exists():
+            return
+        sound.play("tick")
+        self.clipboard = ("cut" if cut else "copy", self.selected)
+        self._update_clip_badge()
+
+    def _paste(self) -> None:
+        if not self.clipboard:
+            return
+        mode, src = self.clipboard
+        if not src.exists():
+            self.clipboard = None
+            self._update_clip_badge()
+            return
+        dest = unique_dest(self.current_path / src.name)
+        try:
+            if mode == "cut":
+                shutil.move(str(src), str(dest))
+                self.clipboard = None
+                self._update_clip_badge()
+            else:
+                if src.is_dir():
+                    shutil.copytree(src, dest)
+                else:
+                    shutil.copy2(src, dest)
+            sound.play("snap")
+            self.load_dir(self.current_path, push_history=False)
+            self._select(dest)
+        except Exception as exc:
+            self.ins_meta.setText(f"paste failed: {exc}")
+
+    def _rename_selected(self) -> None:
+        if not self.selected or not self.selected.exists():
+            return
+        src = self.selected
+        dlg = RenameDialog(src.name, self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            new_name = dlg.name_inp.text().strip()
+            if new_name and new_name != src.name:
+                dest = src.parent / new_name
+                try:
+                    src.rename(dest)
+                    sound.play("snap")
+                    self.load_dir(self.current_path, push_history=False)
+                    self._select(dest)
+                except Exception as exc:
+                    self.ins_meta.setText(f"rename failed: {exc}")
+
+    def _trash_selected(self) -> None:
+        if not self.selected or not self.selected.exists():
+            return
+        target = self.selected
+        dlg = ConfirmTrashDialog(target.name, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            if shutil.which("gio"):
+                subprocess.run(["gio", "trash", str(target)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            elif target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
+            sound.play("toggle")
+            self.load_dir(self.current_path, push_history=False)
+        except Exception as exc:
+            self.ins_meta.setText(f"trash failed: {exc}")
+
+    def _show_context_menu(self, path: Path, global_pos) -> None:
+        menu = QMenu(self)
+        menu.setStyleSheet(
+            f"QMenu {{ background: {theme.bg_elev}; border: 1px solid {theme.border_strong}; color: {theme.fg}; padding: 4px 0; }}"
+            f"QMenu::item {{ padding: 8px 20px; font-size: 13px; }}"
+            f"QMenu::item:selected {{ background: {theme.accent}; color: #ffffff; }}"
+            f"QMenu::separator {{ height: 1px; background: {theme.border}; margin: 4px 12px; }}"
+        )
+        a_open = menu.addAction("open")
+        a_sys = menu.addAction("system open")
+        a_tun = menu.addAction("open in tunnel")
+        menu.addSeparator()
+        a_copy = menu.addAction("copy")
+        a_cut = menu.addAction("cut")
+        a_paste = menu.addAction("paste here")
+        a_paste.setEnabled(self.clipboard is not None)
+        menu.addSeparator()
+        a_ren = menu.addAction("rename")
+        a_del = menu.addAction("move to trash")
+        chosen = menu.exec(global_pos)
+        if chosen == a_open:
+            self._open_path(path)
+        elif chosen == a_sys:
+            self._system_open()
+        elif chosen == a_tun:
+            self._open_in_tunnel()
+        elif chosen == a_copy:
+            self._copy_selected(cut=False)
+        elif chosen == a_cut:
+            self._copy_selected(cut=True)
+        elif chosen == a_paste:
+            self._paste()
+        elif chosen == a_ren:
+            self._rename_selected()
+        elif chosen == a_del:
+            self._trash_selected()
+
+    def _on_list_menu(self, pos) -> None:
+        it = self.list_view.itemAt(pos)
+        if not it:
+            return
+        p = Path(it.data(Qt.ItemDataRole.UserRole))
+        self._select(p)
+        self._show_context_menu(p, self.list_view.viewport().mapToGlobal(pos))
+
+    # ── Directory listing, rendering, & inspector previews ────────────────────
 
     def _toggle_hidden(self) -> None:
         self.show_hidden = not self.show_hidden
-        self.load_dir(self.current_path)
+        self.load_dir(self.current_path, push_history=False)
 
     def _toggle_view(self) -> None:
         sound.play("tick")
@@ -378,8 +749,11 @@ class IndexWindow(QMainWindow):
     def _rebuild_places(self) -> None:
         while self.places_lay.count():
             it = self.places_lay.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
+            w = it.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
         for raw in theme.pinned_folders[:10]:
             p = Path(raw)
             if not p.is_dir():
@@ -387,13 +761,13 @@ class IndexWindow(QMainWindow):
             label = "home" if p == Path.home() else (p.name.lower() or "/")
             active = (p == self.current_path)
             b = QPushButton(label)
-            b.setFixedHeight(40)
+            b.setFixedHeight(38)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet(
                 f"QPushButton {{ background: {'transparent' if not active else theme.bg_hover}; "
                 f"color: {theme.accent if active else theme.fg}; border: none; "
                 f"border-left: 3px solid {theme.accent if active else 'transparent'}; "
-                f"text-align: left; padding: 0 20px; font-size: 15px; font-weight: {'400' if active else '200'}; }}"
+                f"text-align: left; padding: 0 20px; font-size: 14px; font-weight: {'400' if active else '200'}; }}"
                 f"QPushButton:hover {{ background: {theme.bg_hover}; color: {theme.fg}; }}"
             )
             b.clicked.connect(lambda _=False, t=p: self.load_dir(t))
@@ -407,24 +781,33 @@ class IndexWindow(QMainWindow):
             sound.play("snap")
             self._rebuild_places()
 
-    def load_dir(self, path: Path) -> None:
+    def load_dir(self, path: Path, push_history: bool = True) -> None:
         if not path.is_dir():
             return
         self.current_path = path
+        if push_history and (not self.history or self.history[self.hist_idx] != path):
+            self.history = self.history[:self.hist_idx + 1]
+            self.history.append(path)
+            self.hist_idx = len(self.history) - 1
+        self._update_nav_btns()
         self.selected = None
         rel = str(path).replace(str(Path.home()), "home", 1) if str(path).startswith(str(Path.home())) else str(path)
         self.path_lbl.setText(rel.replace("/", "  /  "))
         try:
             items = [p for p in path.iterdir() if self.show_hidden or not p.name.startswith(".")]
-            items.sort(key=lambda p: (not p.is_dir(), p.name.lower()))
-            self.entries = items[:180]
+            self.entries = items[:240]
+            self._sort_entries()
         except OSError:
             self.entries = []
         self._rebuild_places()
+        self._update_disk_usage()
         self._render_entries(self._current_filtered())
         self.ins_name.setText("select an item")
+        self.ins_icon.clear()
         self.ins_icon.setText("◎")
-        self.ins_meta.setText("double-click a card to open")
+        self.ins_icon.setStyleSheet(f"background: {theme.tile_neutral}; color: {theme.accent}; font-size: 38px; border: none;")
+        self.ins_meta.setText("double-click a card to open\nright-click for file actions")
+        self.ins_preview.setVisible(False)
 
     def _current_filtered(self) -> list[Path]:
         q = self.search_inp.text().strip().lower()
@@ -438,14 +821,17 @@ class IndexWindow(QMainWindow):
 
         while self.tiles_grid.count():
             child = self.tiles_grid.takeAt(0)
-            if child.widget():
-                child.widget().deleteLater()
+            w = child.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
 
         if use_tiles:
             avail_w = max(240, self.center.width() - 48)
             cols = max(1, avail_w // 196)
             for i, p in enumerate(items):
-                card = _EntryCard(p, self._select, self._open_path)
+                card = _EntryCard(p, p == self.selected, self._select, self._open_path, self._show_context_menu)
                 self.tiles_grid.addWidget(card, i // cols, i % cols)
             for c in range(cols):
                 self.tiles_grid.setColumnStretch(c, 1)
@@ -462,8 +848,31 @@ class IndexWindow(QMainWindow):
     def _select(self, path: Path) -> None:
         self.selected = path
         self.ins_name.setText(path.name)
-        self.ins_icon.setText(entry_glyph(path))
-        self.ins_icon.setStyleSheet(f"background: {entry_accent(path)}; color: #ffffff; font-size: 38px; border: none;")
+        self.ins_preview.setVisible(False)
+        self.ins_icon.clear()
+
+        if path.is_file() and path.suffix.lower() in IMG_EXTS:
+            pm = QPixmap(str(path))
+            if not pm.isNull():
+                self.ins_icon.setPixmap(pm.scaled(224, 112, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                self.ins_icon.setStyleSheet(f"background: {theme.bg}; border: 1px solid {theme.border};")
+            else:
+                self.ins_icon.setText(entry_glyph(path))
+                self.ins_icon.setStyleSheet(f"background: {entry_accent(path)}; color: #ffffff; font-size: 38px; border: none;")
+        else:
+            self.ins_icon.setText(entry_glyph(path))
+            self.ins_icon.setStyleSheet(f"background: {entry_accent(path)}; color: #ffffff; font-size: 38px; border: none;")
+
+        if path.is_file() and path.suffix.lower() in TEXT_PREVIEW_EXTS:
+            try:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[:8]
+                snippet = "\n".join(ln[:40] for ln in lines)
+                if snippet.strip():
+                    self.ins_preview.setText(snippet)
+                    self.ins_preview.setVisible(True)
+            except OSError:
+                pass
+
         try:
             st = path.stat()
             kind = "folder" if path.is_dir() else (f"{path.suffix[1:].lower()} file" if path.suffix else "file")
@@ -488,6 +897,20 @@ class IndexWindow(QMainWindow):
             start_new_session=True,
             close_fds=True,
         )
+
+    def _system_open(self) -> None:
+        if not self.selected:
+            return
+        sound.play("press")
+        if shutil.which("xdg-open"):
+            subprocess.Popen(
+                ["xdg-open", str(self.selected)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+                close_fds=True,
+            )
 
     def _open_in_tunnel(self) -> None:
         sound.play("press")
@@ -521,12 +944,13 @@ class IndexWindow(QMainWindow):
             else:
                 target.touch()
             sound.play("snap")
-            self.load_dir(self.current_path)
+            self.load_dir(self.current_path, push_history=False)
+            self._select(target)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        self.inspector.setVisible(self.width() >= 820)
-        self.rail.setVisible(self.width() >= 640)
+        self.inspector.setVisible(self.width() >= 840)
+        self.rail.setVisible(self.width() >= 660)
         self._render_entries(self._current_filtered())
 
     def apply_theme(self) -> None:
@@ -535,9 +959,9 @@ class IndexWindow(QMainWindow):
         self.inspector.setStyleSheet(f"#indexInspector {{ background: {theme.bg_elev}; border-left: 1px solid {theme.border}; }}")
         self.center.findChild(QWidget, "indexPathBar").setStyleSheet(f"#indexPathBar {{ background: {theme.bg}; border-bottom: 1px solid {theme.border}; }}")
         self.ins_cap.setStyleSheet(f"color: {theme.accent}; font-size: 10px; font-weight: 600; letter-spacing: 1px; border: none;")
-        self.ins_icon.setStyleSheet(f"background: {theme.tile_neutral}; color: {theme.accent}; font-size: 38px; border: none;")
         self.ins_name.setStyleSheet(f"color: {theme.fg}; font-size: 18px; font-weight: 200; border: none;")
         self.ins_meta.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px; border: none;")
+        self.disk_bar.setStyleSheet(f"QProgressBar {{ background: {theme.border}; border: none; }} QProgressBar::chunk {{ background: {theme.accent}; }}")
         self.list_view.setStyleSheet(
             f"QListWidget {{ background: {theme.bg}; border: none; padding: 8px 18px; font-size: 14px; font-weight: 200; }}"
             f"QListWidget::item {{ padding: 12px 16px; border-bottom: 1px solid {theme.border}; color: {theme.fg}; }}"

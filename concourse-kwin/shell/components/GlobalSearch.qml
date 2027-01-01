@@ -90,14 +90,73 @@ PanelWindow {
         return null;
     }
 
+    // Safe unit conversion evaluator (e.g. "100 km to mi", "72 f to c", "512 mb to gb")
+    function evalUnitConvert(raw) {
+        const m = raw.trim().match(/^(-?\d+(?:\.\d+)?)\s*([a-zA-Z]+)\s+(?:to|in)\s+([a-zA-Z]+)$/i);
+        if (!m) return null;
+        const val = parseFloat(m[1]);
+        const from = m[2].toLowerCase();
+        const to = m[3].toLowerCase();
+        const linear = {
+            // Length -> meters
+            mm: ["len", 0.001], cm: ["len", 0.01], m: ["len", 1], km: ["len", 1000],
+            in: ["len", 0.0254], ft: ["len", 0.3048], yd: ["len", 0.9144], mi: ["len", 1609.344],
+            // Mass -> grams
+            mg: ["mass", 0.001], g: ["mass", 1], kg: ["mass", 1000], oz: ["mass", 28.349523125], lb: ["mass", 453.59237], lbs: ["mass", 453.59237],
+            // Data -> bytes (base 1024)
+            b: ["data", 1], kb: ["data", 1024], mb: ["data", 1048576], gb: ["data", 1073741824], tb: ["data", 1099511627776],
+            // Time -> seconds
+            s: ["time", 1], sec: ["time", 1], min: ["time", 60], h: ["time", 3600], hr: ["time", 3600], d: ["time", 86400], day: ["time", 86400]
+        };
+        let outVal = null;
+        if ((from === "c" || from === "celsius") && (to === "f" || to === "fahrenheit")) outVal = val * 9 / 5 + 32;
+        else if ((from === "f" || from === "fahrenheit") && (to === "c" || to === "celsius")) outVal = (val - 32) * 5 / 9;
+        else if ((from === "c" || from === "celsius") && (to === "k" || to === "kelvin")) outVal = val + 273.15;
+        else if ((from === "k" || from === "kelvin") && (to === "c" || to === "celsius")) outVal = val - 273.15;
+        else if (linear[from] && linear[to] && linear[from][0] === linear[to][0]) {
+            outVal = (val * linear[from][1]) / linear[to][1];
+        }
+        if (outVal === null || !isFinite(outVal)) return null;
+        const formatted = Math.abs(outVal) >= 100 ? outVal.toFixed(2).replace(/\.00$/, "") : String(Math.round(outVal * 10000) / 10000);
+        return formatted + " " + to;
+    }
+
+    // Quick shell commands (triggered via "> ..." or matching keyword)
+    readonly property var quickCommands: [
+        { id: "deck",       name: "> deck",       sub: "open start deck",           action: "deck" },
+        { id: "panorama",   name: "> panorama",   sub: "multitasking & splits",     action: "panorama" },
+        { id: "screenshot", name: "> screenshot", sub: "capture full screen",       action: "screenshot" },
+        { id: "reload",     name: "> reload",     sub: "reload concourse shell",    action: "reload" },
+        { id: "dark",       name: "> dark mode",  sub: "switch surface to dark",    action: "dark" },
+        { id: "light",      name: "> light mode", sub: "switch surface to light",   action: "light" },
+        { id: "glass",      name: "> glass",      sub: "toggle glass sheen",        action: "glass" },
+        { id: "settings",   name: "> settings",   sub: "open control",              action: "control" }
+    ]
+
     readonly property var results: {
         const q = searchInput.text.trim();
         const ql = q.toLowerCase();
         const out = [];
 
+        const unit = evalUnitConvert(q);
+        if (unit !== null) {
+            out.push({ kind: "calc", name: "= " + unit, sub: "enter to copy  ·  unit convert", value: unit });
+        }
+
         const calc = evalMath(q);
         if (calc !== null) {
             out.push({ kind: "calc", name: "= " + calc, sub: "enter to copy  ·  " + q, value: calc });
+        }
+
+        if (ql.indexOf(">") === 0) {
+            const cq = ql.slice(1).trim();
+            for (let c = 0; c < quickCommands.length; c++) {
+                const cmd = quickCommands[c];
+                if (!cq || cmd.name.indexOf(cq) !== -1 || cmd.sub.indexOf(cq) !== -1) {
+                    out.push({ kind: "cmd", name: cmd.name, sub: cmd.sub, action: cmd.action });
+                }
+            }
+            return out.slice(0, 9);
         }
 
         const suite = [
@@ -138,12 +197,28 @@ PanelWindow {
                 }
             }
         }
-        return ql.length === 0 ? out.slice(0, 5) : out.slice(0, 9);
+
+        // Also match quick commands gently when typing words like "screenshot", "reload", "dark"
+        if (ql.length >= 3) {
+            for (let c = 0; c < quickCommands.length; c++) {
+                const cmd = quickCommands[c];
+                if (cmd.id.indexOf(ql) === 0 || cmd.sub.indexOf(ql) !== -1) {
+                    out.push({ kind: "cmd", name: cmd.name, sub: cmd.sub, action: cmd.action });
+                }
+            }
+        }
+
+        // Web search fallback when user typed a real query
+        if (ql.length >= 2 && calc === null && unit === null) {
+            out.push({ kind: "web", name: "search web: " + q, sub: "duckduckgo", query: q });
+        }
+
+        return ql.length === 0 ? out.slice(0, 6) : out.slice(0, 9);
     }
 
     readonly property string autofillTail: {
         const q = searchInput.text.trim().toLowerCase();
-        if (!q || results.length === 0 || results[0].kind === "calc") return "";
+        if (!q || results.length === 0 || results[0].kind === "calc" || results[0].kind === "cmd" || results[0].kind === "web") return "";
         const top = results[0].name;
         return top.indexOf(q) === 0 ? top.slice(q.length) : "";
     }
@@ -153,6 +228,28 @@ PanelWindow {
         if (item.kind === "calc") {
             SoundEngine.play("snap");
             Quickshell.execDetached(["wl-copy", item.value]);
+        } else if (item.kind === "cmd") {
+            SoundEngine.play("press");
+            const shellDir = Quickshell.env("CONCOURSE_SHELL") || "";
+            if (item.action === "deck") Quickshell.execDetached(["quickshell", "-p", shellDir, "ipc", "call", "metro", "toggleDeck"]);
+            else if (item.action === "panorama") Quickshell.execDetached(["quickshell", "-p", shellDir, "ipc", "call", "metro", "toggleTasks"]);
+            else if (item.action === "screenshot") Quickshell.execDetached(["bash", shellDir + "/../bin/screenshot.sh"]);
+            else if (item.action === "reload") Quickshell.execDetached(["pkill", "-x", "quickshell"]);
+            else if (item.action === "dark" || item.action === "light" || item.action === "glass") {
+                if (item.action === "dark") Theme.themeMode = "dark";
+                else if (item.action === "light") Theme.themeMode = "light";
+                else Theme.glassMode = !Theme.glassMode;
+                Quickshell.execDetached([
+                    "python3", "-c",
+                    "import json,os,sys; p=os.path.expanduser('~/.config/concourse/settings.json'); os.makedirs(os.path.dirname(p),exist_ok=True); d=json.loads(open(p).read()) if os.path.exists(p) else {}; d[sys.argv[1]]=json.loads(sys.argv[2]); open(p,'w').write(json.dumps(d,indent=2))",
+                    item.action === "glass" ? "glass_mode" : "theme_mode",
+                    item.action === "glass" ? JSON.stringify(Theme.glassMode) : JSON.stringify(Theme.themeMode)
+                ]);
+            }
+            else if (item.action === "control") launchConcourse("control");
+        } else if (item.kind === "web") {
+            SoundEngine.play("press");
+            Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(item.query)]);
         } else if (item.kind === "concourse") {
             launchConcourse(item.id);
         } else if (item.kind === "desktop" && compositor) {
@@ -271,7 +368,7 @@ PanelWindow {
                         Keys.onEnterPressed: root.runItem(root.results[root.selectedIndex])
                         Text {
                             visible: parent.text.length === 0
-                            text: "type to search apps, files, or calculate (e.g. 24*7)..."
+                            text: "apps, files, 24*7, 100 km to mi, or > commands..."
                             color: Theme.fgDim
                             font.family: Theme.fontDisplay
                             font.pixelSize: 15

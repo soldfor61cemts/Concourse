@@ -374,6 +374,38 @@ PanelWindow {
             } else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) {
                 root.commitRatioSplit();
                 ev.accepted = true;
+            } else if (ev.key === Qt.Key_1) {
+                root.applyPresetSplit(0.33);
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_2) {
+                root.applyPresetSplit(0.50);
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_3) {
+                root.applyPresetSplit(0.67);
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_Delete || ev.key === Qt.Key_Backspace) {
+                const list = root.combinedTasks;
+                if (list.length > 0 && root.selectedIndex < list.length) {
+                    const target = list[root.selectedIndex];
+                    if (target.isBuiltin) root.closeBuiltin(target.builtinName);
+                    else if (root.compositor) root.compositor.closeWindow(target.id);
+                    const next = list.filter(it => String(it.id) !== String(target.id));
+                    root._frozenTasks = next;
+                    root.selectedIndex = Math.min(root.selectedIndex, Math.max(0, next.length - 1));
+                    SoundEngine.play("toggle");
+                    if (next.length === 0) root.dismissed(true);
+                }
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_M) {
+                const list = root.combinedTasks;
+                if (list.length > 0 && root.selectedIndex < list.length) {
+                    const target = list[root.selectedIndex];
+                    if (!target.isBuiltin && root.compositor) {
+                        root.compositor.minimizeWindow(target.id);
+                        SoundEngine.play("toggle");
+                    }
+                }
+                ev.accepted = true;
             }
         }
     }
@@ -396,26 +428,37 @@ PanelWindow {
             opacity: Theme.isDark ? 0.28 : 0.24
         }
 
-        // Crisp white WP7 Panorama title with instant parallax offset (-0.22x strip speed, zero lag!)
-        Text {
-            id: panoTitle
+        // Crisp white WP7 Panorama title + live window count badge
+        Row {
             x: Math.max(-60, 36 - cardStrip.contentX * 0.22)
             y: 16
-            text: "panorama"
-            color: Theme.isDark ? "#ffffff" : "#111111"
-            font.family: Theme.fontDisplay
-            font.pixelSize: 56
-            font.weight: Font.ExtraLight
-            font.letterSpacing: -1.6
+            spacing: 16
+            Text {
+                id: panoTitle
+                text: "panorama"
+                color: Theme.isDark ? "#ffffff" : "#111111"
+                font.family: Theme.fontDisplay
+                font.pixelSize: 56
+                font.weight: Font.ExtraLight
+                font.letterSpacing: -1.6
+            }
+            Text {
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 12
+                text: root.combinedTasks.length + (root.combinedTasks.length === 1 ? " window" : " windows")
+                color: Theme.accent
+                font.family: Theme.fontMono
+                font.pixelSize: 11
+            }
         }
 
-        // Clean minimal hint — NO workaround preset buttons, NO Niri overview button!
+        // Clean minimal hint with new 1/2/3 split, del close, m minimize shortcuts
         Text {
             anchors.top: parent.top
             anchors.right: parent.right
             anchors.topMargin: 44
             anchors.rightMargin: 36
-            text: "scroll to snap ratio  ·  drag ←→ reorder  ·  ↓ pin  ·  enter apply"
+            text: "1/2/3 split  ·  del close  ·  m min  ·  drag ←→ reorder  ·  ↓ pin  ·  enter apply"
             color: "#8aa096"
             font.family: Theme.fontMono
             font.pixelSize: 10

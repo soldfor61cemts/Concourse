@@ -1,11 +1,24 @@
 #!/usr/bin/env python3
-"""Concourse Control — Standalone system & appearance settings (PyQt6)."""
+"""Concourse Control — Full System & Appearance Settings Drop-In (PyQt6).
+
+Sections:
+- 01 appearance   (dark/light, 10 accents, glass sheen, density, motion, splash duration, wallpaper, top bar)
+- 02 sound        (live PipeWire master volume slider + mute via wpctl — output-only, zero QtMultimedia!)
+- 03 network      (live nmcli Wi-Fi scanner, signal bars, lock badge, connect dialog with password)
+- 04 display      (resolution / scale / refresh — supports kscreen-doctor, niri, and sway!)
+- 05 system       (live CPU, memory, disk usage bars, battery, uptime, kernel, power profiles)
+- 06 account      (profile card, lock timeout)
+- 07 developer    (shortcut swap, glass/motion toggles, shell component triggers, backend-aware reload)
+- 08 bluetooth    (power on/off, paired devices list, connect/disconnect via bluetoothctl)
+"""
 
 from __future__ import annotations
 
 import getpass
 import os
+import platform
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -15,21 +28,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QApplication,
+    QDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QProgressBar,
     QPushButton,
     QScrollArea,
+    QSlider,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from concourse_ui import sound
-from concourse_ui.theme import ACCENTS, theme
+from concourse_ui.theme import ACCENTS, METRO_ROOT, theme
 from concourse_ui.widgets import AppHeader, MetroButton, MetroToggle
+
+
+def fmt_gb(b: int) -> str:
+    return f"{b / (1024**3):.1f} GB"
 
 
 def read_mem_pct() -> int:
@@ -46,11 +66,100 @@ def read_mem_pct() -> int:
         return 0
 
 
+def read_uptime() -> str:
+    try:
+        secs = int(float(Path("/proc/uptime").read_text().split()[0]))
+        h, rem = divmod(secs, 3600)
+        m, _ = divmod(rem, 60)
+        return f"{h}h {m}m" if h else f"{m}m"
+    except Exception:
+        return "—"
+
+
+def read_battery() -> str:
+    base = Path("/sys/class/power_supply")
+    if not base.exists():
+        return "desktop / no battery"
+    for p in base.iterdir():
+        if p.name.startswith("BAT"):
+            try:
+                cap = (p / "capacity").read_text().strip()
+                status = (p / "status").read_text().strip().lower()
+                return f"{cap}% · {status}"
+            except OSError:
+                continue
+    return "desktop / AC"
+
+
+def read_wpctl_volume() -> tuple[int, bool]:
+    if not shutil.which("wpctl"):
+        return (50, False)
+    try:
+        out = subprocess.check_output(
+            ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        )
+        muted = "[MUTED]" in out
+        val = 50
+        for part in out.split():
+            try:
+                val = max(0, min(150, round(float(part) * 100)))
+                break
+            except ValueError:
+                continue
+        return (val, muted)
+    except Exception:
+        return (50, False)
+
+
+def active_shell_dir() -> str:
+    env = os.environ.get("CONCOURSE_SHELL")
+    if env and os.path.isdir(env):
+        return env
+    kwin_d = METRO_ROOT / "concourse-kwin" / "shell"
+    if "concourse-kwin" in os.environ.get("DESKTOP_SESSION", "") or os.environ.get("XDG_CURRENT_DESKTOP", "").startswith("Concourse:KDE"):
+        if kwin_d.is_dir():
+            return str(kwin_d)
+    niri_d = METRO_ROOT / "concourse-niri" / "shell"
+    return str(niri_d if niri_d.is_dir() else kwin_d)
+
+
+class WifiPasswordDialog(QDialog):
+    def __init__(self, ssid: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(f"connect {ssid}")
+        self.setFixedWidth(380)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(26, 22, 26, 22)
+        lay.setSpacing(12)
+        t = QLabel(ssid)
+        t.setStyleSheet(f"color: {theme.fg}; font-size: 24px; font-weight: 200; border: none;")
+        lay.addWidget(t)
+        self.pw_inp = QLineEdit()
+        self.pw_inp.setPlaceholderText("wi-fi password")
+        self.pw_inp.setEchoMode(QLineEdit.EchoMode.Password)
+        self.pw_inp.returnPressed.connect(self.accept)
+        lay.addWidget(self.pw_inp)
+        br = QHBoxLayout()
+        br.addStretch(1)
+        bc = MetroButton("cancel")
+        bc.clicked.connect(self.reject)
+        bo = MetroButton("connect", primary=True)
+        bo.clicked.connect(self.accept)
+        br.addWidget(bc)
+        br.addWidget(bo)
+        lay.addLayout(br)
+        self.setStyleSheet(f"QDialog {{ background: {theme.bg_elev}; border: 2px solid {theme.accent}; }}" + theme.base_qss())
+
+
 class ControlWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("control — concourse")
-        self.resize(980, 640)
+        self.resize(1040, 680)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
 
         central = QWidget()
@@ -63,28 +172,34 @@ class ControlWindow(QMainWindow):
             "control",
             "system & appearance",
             window=self,
-            description="Unified system and appearance settings for the Concourse desktop and app suite.",
+            description="Full system, audio, network, power, display, Bluetooth, and appearance settings for Concourse.",
         )
         self.header.add_menu_item("toggle glass mode", lambda: (setattr(theme, "glass_mode", not theme.glass_mode), theme.save()), checked_getter=lambda: theme.glass_mode)
         self.header.add_menu_item("toggle dark / light", lambda: (setattr(theme, "theme_mode", "light" if theme.is_dark else "dark"), theme.save()))
         self.header.add_menu_separator()
         self.header.add_menu_item("reload settings", theme.load)
+
+        self.filter_inp = QLineEdit()
+        self.filter_inp.setPlaceholderText("find setting…")
+        self.filter_inp.setFixedHeight(30)
+        self.filter_inp.setFixedWidth(180)
+        self.filter_inp.textChanged.connect(self._filter_sections)
+        self.header.add_action(self.filter_inp)
         outer.addWidget(self.header)
 
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
 
-        # Left category rail
         self.rail = QWidget()
         self.rail.setObjectName("controlRail")
-        self.rail.setFixedWidth(210)
+        self.rail.setFixedWidth(214)
         rl = QVBoxLayout(self.rail)
         rl.setContentsMargins(0, 20, 0, 20)
         rl.setSpacing(2)
 
         self.stack = QStackedWidget()
-        self.nav_btns: list[QPushButton] = []
+        self.nav_btns: list[tuple[str, QPushButton]] = []
         sections = [
             ("01  appearance", self._build_appearance()),
             ("02  sound", self._build_sound()),
@@ -100,7 +215,7 @@ class ControlWindow(QMainWindow):
             b.setFixedHeight(42)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, i=idx: self._select_tab(i))
-            self.nav_btns.append(b)
+            self.nav_btns.append((label, b))
             rl.addWidget(b)
 
             sc = QScrollArea()
@@ -119,16 +234,27 @@ class ControlWindow(QMainWindow):
         self.apply_theme()
         theme.changed.connect(self.apply_theme)
 
+    def _filter_sections(self, text: str) -> None:
+        q = text.strip().lower()
+        first_visible = -1
+        for i, (label, btn) in enumerate(self.nav_btns):
+            match = not q or q in label.lower()
+            btn.setVisible(match)
+            if match and first_visible == -1:
+                first_visible = i
+        if q and first_visible != -1:
+            self._select_tab(first_visible)
+
     def _select_tab(self, idx: int) -> None:
         sound.play("tick")
         self.stack.setCurrentIndex(idx)
-        for i, b in enumerate(self.nav_btns):
+        for i, (_lbl, b) in enumerate(self.nav_btns):
             on = (i == idx)
             b.setStyleSheet(
                 f"QPushButton {{ background: {theme.bg_hover if on else 'transparent'}; "
                 f"color: {theme.accent if on else theme.fg_muted}; border: none; "
                 f"border-left: 3px solid {theme.accent if on else 'transparent'}; "
-                f"text-align: left; padding-left: 22px; font-family: 'JetBrains Mono', monospace; font-size: 12px; }}"
+                f"text-align: left; padding-left: 22px; font-size: 13px; }}"
                 f"QPushButton:hover {{ color: {theme.fg}; }}"
             )
 
@@ -136,23 +262,22 @@ class ControlWindow(QMainWindow):
         w = QWidget()
         l = QVBoxLayout(w)
         l.setContentsMargins(36, 28, 36, 36)
-        l.setSpacing(16)
+        l.setSpacing(15)
         hdr = QLabel(title)
-        hdr.setStyleSheet(f"color: {theme.fg}; font-size: 30px; font-weight: 200;")
+        hdr.setStyleSheet(f"color: {theme.fg}; font-size: 32px; font-weight: 200; letter-spacing: -0.8px;")
         l.addWidget(hdr)
         return w, l
 
     def _cap(self, text: str) -> QLabel:
         l = QLabel(text)
-        l.setStyleSheet(f"color: {theme.fg_muted}; font-family: 'JetBrains Mono', monospace; font-size: 11px;")
+        l.setStyleSheet(f"color: {theme.accent}; font-size: 10px; font-weight: 600; letter-spacing: 0.9px;")
         return l
 
     def _build_appearance(self) -> QWidget:
         w, l = self._page("appearance")
 
-        # Sub-tabs: Desktop | Dock
         sub_row = QHBoxLayout()
-        sub_row.setSpacing(10)
+        sub_row.setSpacing(8)
         self.ap_stack = QStackedWidget()
         btn_desk = MetroButton("desktop", primary=True)
         btn_dock = MetroButton("dock")
@@ -163,12 +288,11 @@ class ControlWindow(QMainWindow):
         sub_row.addStretch(1)
         l.addLayout(sub_row)
 
-        # Desktop page
         dw = QWidget()
         dl = QVBoxLayout(dw)
         dl.setContentsMargins(0, 8, 0, 0)
         dl.setSpacing(14)
-        dl.addWidget(self._cap("surface theme"))
+        dl.addWidget(self._cap("SURFACE THEME"))
         tr = QHBoxLayout()
         for mode in ("dark", "light"):
             mb = MetroButton(mode, primary=(theme.theme_mode == mode))
@@ -177,14 +301,14 @@ class ControlWindow(QMainWindow):
         tr.addStretch(1)
         dl.addLayout(tr)
 
-        dl.addWidget(self._cap("accent color"))
+        dl.addWidget(self._cap("ACCENT COLOR"))
         ag = QGridLayout()
         ag.setSpacing(8)
         for i, (name, hex_c) in enumerate(ACCENTS.items()):
             sb = QPushButton(name)
-            sb.setMinimumHeight(38)
+            sb.setMinimumHeight(40)
             sb.setCursor(Qt.CursorShape.PointingHandCursor)
-            sb.setStyleSheet(f"background: {hex_c}; color: #ffffff; border: {'2px solid #ffffff' if theme.accent_name == name else 'none'}; font-family: 'JetBrains Mono', monospace; font-size: 10px;")
+            sb.setStyleSheet(f"background: {hex_c}; color: #ffffff; border: {'2px solid #ffffff' if theme.accent_name == name else 'none'}; font-size: 11px;")
             sb.clicked.connect(lambda _=False, n=name: (sound.play("tick"), setattr(theme, "accent_name", n), theme.save()))
             ag.addWidget(sb, i // 5, i % 5)
         dl.addLayout(ag)
@@ -198,7 +322,7 @@ class ControlWindow(QMainWindow):
             row.addWidget(tog)
             dl.addLayout(row)
 
-        dl.addWidget(self._cap("app launch splash duration (0 = off, max = 1.2s)"))
+        dl.addWidget(self._cap("APP LAUNCH SPLASH DURATION"))
         sp_row = QHBoxLayout()
         for label, ms in (("off", 0), ("250ms", 250), ("460ms", 460), ("800ms", 800), ("1.2s", 1200)):
             b = MetroButton(label, primary=(theme.splash_duration_ms == ms))
@@ -207,19 +331,18 @@ class ControlWindow(QMainWindow):
         sp_row.addStretch(1)
         dl.addLayout(sp_row)
 
-        dl.addWidget(self._cap("desktop wallpaper path"))
+        dl.addWidget(self._cap("DESKTOP WALLPAPER PATH"))
         wp = QLineEdit(theme.wallpaper_path)
         wp.setPlaceholderText("/home/void/Pictures/wallpaper.jpg")
         wp.textChanged.connect(lambda t: (setattr(theme, "wallpaper_path", t.strip()), theme.save()))
         dl.addWidget(wp)
         dl.addStretch(1)
 
-        # Dock page
         kw = QWidget()
         kl = QVBoxLayout(kw)
         kl.setContentsMargins(0, 8, 0, 0)
         kl.setSpacing(14)
-        kl.addWidget(self._cap("top bar mode"))
+        kl.addWidget(self._cap("TOP BAR MODE"))
         mr = QHBoxLayout()
         for mode in ("overlay", "push"):
             mb = MetroButton(mode, primary=(theme.bar_mode == mode))
@@ -227,7 +350,7 @@ class ControlWindow(QMainWindow):
             mr.addWidget(mb)
         mr.addStretch(1)
         kl.addLayout(mr)
-        kl.addWidget(self._cap("visibility"))
+        kl.addWidget(self._cap("VISIBILITY"))
         vr = QHBoxLayout()
         for vis in ("deck", "always"):
             mb = MetroButton(vis, primary=(theme.bar_visibility == vis))
@@ -244,15 +367,63 @@ class ControlWindow(QMainWindow):
 
     def _build_sound(self) -> QWidget:
         w, l = self._page("sound")
+
+        # Live PipeWire output volume slider (strictly wpctl — ZERO QtMultimedia / zero BT mic autoswitch!)
+        l.addWidget(self._cap("MASTER OUTPUT VOLUME"))
+        vol_pct, muted = read_wpctl_volume()
+        vol_row = QHBoxLayout()
+        vol_row.setSpacing(12)
+        self.vol_slider = QSlider(Qt.Orientation.Horizontal)
+        self.vol_slider.setRange(0, 120)
+        self.vol_slider.setValue(vol_pct)
+        self.vol_slider.setStyleSheet(
+            f"QSlider::groove:horizontal {{ background: {theme.border_strong}; height: 4px; }}"
+            f"QSlider::sub-page:horizontal {{ background: {theme.accent}; height: 4px; }}"
+            f"QSlider::handle:horizontal {{ background: #ffffff; width: 14px; margin: -5px 0; border: 1px solid {theme.accent}; }}"
+        )
+        self.vol_lbl = QLabel(f"{vol_pct}%" + (" (muted)" if muted else ""))
+        self.vol_lbl.setFixedWidth(96)
+        self.vol_lbl.setStyleSheet(f"color: {theme.accent}; font-size: 16px; font-weight: 300;")
+        btn_mute = MetroButton("unmute" if muted else "mute", primary=muted)
+
+        def _set_vol(val: int) -> None:
+            self.vol_lbl.setText(f"{val}%")
+            if shutil.which("wpctl"):
+                subprocess.Popen(
+                    ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{val / 100:.2f}"],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    start_new_session=True, close_fds=True,
+                )
+
+        def _toggle_mute() -> None:
+            sound.play("tick")
+            if shutil.which("wpctl"):
+                subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                v, m = read_wpctl_volume()
+                self.vol_lbl.setText(f"{v}%" + (" (muted)" if m else ""))
+                btn_mute.setText("unmute" if m else "mute")
+                btn_mute.primary = m
+                btn_mute.apply_theme()
+
+        self.vol_slider.valueChanged.connect(_set_vol)
+        btn_mute.clicked.connect(_toggle_mute)
+        vol_row.addWidget(self.vol_slider, 1)
+        vol_row.addWidget(self.vol_lbl)
+        vol_row.addWidget(btn_mute)
+        l.addLayout(vol_row)
+
+        l.addSpacing(8)
         row = QHBoxLayout()
-        row.addWidget(QLabel("ui sound effects"))
+        row.addWidget(QLabel("ui sound effects (output-only pw-play)"))
         row.addStretch(1)
         tog = MetroToggle(theme.sounds_enabled)
         tog.toggled.connect(lambda val: (setattr(theme, "sounds_enabled", val), theme.save()))
         row.addWidget(tog)
         l.addLayout(row)
-        l.addWidget(self._cap("preview cues"))
+
+        l.addWidget(self._cap("PREVIEW CUES"))
         g = QGridLayout()
+        g.setSpacing(8)
         for i, cue in enumerate(("press", "tick", "toggle", "plane", "snap", "notify")):
             b = MetroButton(f"▶  {cue}")
             b.clicked.connect(lambda _=False, c=cue: sound.play(c))
@@ -263,27 +434,103 @@ class ControlWindow(QMainWindow):
 
     def _build_network(self) -> QWidget:
         w, l = self._page("network")
-        out = QLabel("checking nmcli...")
-        out.setWordWrap(True)
-        out.setStyleSheet(f"color: {theme.fg_muted}; font-family: 'JetBrains Mono', monospace; font-size: 12px;")
-        if shutil.which("nmcli"):
-            try:
-                res = subprocess.check_output(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev"], text=True, timeout=3)
-                out.setText(res.strip() or "no devices")
-            except Exception as exc:
-                out.setText(f"nmcli error: {exc}")
-        else:
-            out.setText("nmcli not installed.")
-        l.addWidget(out)
+        top = QHBoxLayout()
+        btn_scan = MetroButton("scan wi-fi", primary=True)
+        top.addWidget(btn_scan)
+        top.addStretch(1)
+        l.addLayout(top)
+
+        status = QLabel("scanning interfaces…")
+        status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+        dev_box = QVBoxLayout()
+        dev_box.setSpacing(6)
+        l.addLayout(dev_box)
+        l.addWidget(status)
         l.addStretch(1)
+
+        def _clear() -> None:
+            while dev_box.count():
+                it = dev_box.takeAt(0)
+                w = it.widget()
+                if w is not None:
+                    w.hide()
+                    w.setParent(None)
+                    w.deleteLater()
+
+        def _connect_wifi(ssid: str, secured: bool) -> None:
+            pw = ""
+            if secured:
+                dlg = WifiPasswordDialog(ssid, self)
+                if dlg.exec() != QDialog.DialogCode.Accepted:
+                    return
+                pw = dlg.pw_inp.text()
+            cmd = ["nmcli", "device", "wifi", "connect", ssid]
+            if pw:
+                cmd.extend(["password", pw])
+            status.setText(f"connecting to {ssid}…")
+            sound.play("press")
+            try:
+                subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+                QTimer.singleShot(2500, _scan)
+            except Exception as exc:
+                status.setText(f"error: {exc}")
+
+        def _scan() -> None:
+            _clear()
+            if not shutil.which("nmcli"):
+                status.setText("nmcli not installed")
+                return
+            try:
+                out = subprocess.check_output(
+                    ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "device", "wifi", "list"],
+                    text=True, stderr=subprocess.DEVNULL, timeout=5,
+                )
+            except Exception as exc:
+                status.setText(f"nmcli error: {exc}")
+                return
+            seen: set[str] = set()
+            count = 0
+            for ln in out.splitlines():
+                parts = ln.split(":")
+                if len(parts) < 4:
+                    continue
+                active = (parts[0] == "yes")
+                ssid = parts[1].strip()
+                if not ssid or ssid in seen:
+                    continue
+                seen.add(ssid)
+                sig = parts[2].strip()
+                sec = parts[3].strip()
+                secured = bool(sec and sec != "--")
+                card = QWidget()
+                card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+                card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.accent if active else theme.border}; border-left: 3px solid {theme.accent if active else theme.border_strong};")
+                cl = QHBoxLayout(card)
+                cl.setContentsMargins(16, 10, 16, 10)
+                badge = "connected" if active else (f"locked ({sec})" if secured else "open")
+                lbl = QLabel(f"{ssid}\n{sig}% signal  ·  {badge}")
+                lbl.setStyleSheet(f"color: {theme.accent if active else theme.fg}; font-size: 13px; border: none;")
+                cl.addWidget(lbl, 1)
+                if not active:
+                    cb = MetroButton("connect", primary=True)
+                    cb.clicked.connect(lambda _=False, s=ssid, lk=secured: _connect_wifi(s, lk))
+                    cl.addWidget(cb)
+                dev_box.addWidget(card)
+                count += 1
+                if count >= 12:
+                    break
+            status.setText(f"{count} network(s) found")
+
+        btn_scan.clicked.connect(_scan)
+        QTimer.singleShot(80, _scan)
         return w
 
     def _build_display(self) -> QWidget:
         w, l = self._page("display")
-        self.disp_res = "1280x720"
+        self.disp_res = "1920x1080"
         self.disp_scale = "1.0"
         self.disp_rate = "60"
-        l.addWidget(self._cap("resolution"))
+        l.addWidget(self._cap("RESOLUTION"))
         rr = QHBoxLayout()
         for r in ("1920x1080", "1600x900", "1280x720", "1024x768"):
             b = MetroButton(r)
@@ -291,7 +538,7 @@ class ControlWindow(QMainWindow):
             rr.addWidget(b)
         rr.addStretch(1)
         l.addLayout(rr)
-        l.addWidget(self._cap("scale"))
+        l.addWidget(self._cap("SCALE"))
         sr = QHBoxLayout()
         for s in ("1.0", "1.25", "1.5", "2.0"):
             b = MetroButton(f"{s}×")
@@ -299,8 +546,16 @@ class ControlWindow(QMainWindow):
             sr.addWidget(b)
         sr.addStretch(1)
         l.addLayout(sr)
+        l.addWidget(self._cap("REFRESH RATE"))
+        fr = QHBoxLayout()
+        for hz in ("60", "120", "144", "165"):
+            b = MetroButton(f"{hz} Hz")
+            b.clicked.connect(lambda _=False, v=hz: setattr(self, "disp_rate", v))
+            fr.addWidget(b)
+        fr.addStretch(1)
+        l.addLayout(fr)
         status = QLabel("")
-        status.setStyleSheet(f"color: {theme.accent}; font-family: 'JetBrains Mono', monospace; font-size: 11px;")
+        status.setStyleSheet(f"color: {theme.accent}; font-size: 12px;")
         btn_apply = MetroButton("apply", primary=True)
         btn_apply.clicked.connect(lambda: self._apply_display(status))
         l.addWidget(btn_apply)
@@ -310,23 +565,120 @@ class ControlWindow(QMainWindow):
 
     def _apply_display(self, status: QLabel) -> None:
         sound.play("snap")
-        if os.environ.get("SWAYSOCK") and shutil.which("swaymsg"):
+        if shutil.which("kscreen-doctor") and "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", ""):
+            subprocess.Popen(
+                ["kscreen-doctor", f"output.1.mode.{self.disp_res}@{self.disp_rate}", f"output.1.scale.{self.disp_scale}"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
+            )
+            status.setText(f"applied via kscreen-doctor: {self.disp_res} @{self.disp_rate}Hz ({self.disp_scale}×)")
+        elif os.environ.get("NIRI_SOCKET") and shutil.which("niri"):
+            subprocess.Popen(
+                ["niri", "msg", "output", "*", "mode", f"{self.disp_res}@{self.disp_rate}"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
+            )
+            status.setText(f"applied via niri: {self.disp_res} @{self.disp_rate}Hz ({self.disp_scale}×)")
+        elif os.environ.get("SWAYSOCK") and shutil.which("swaymsg"):
             subprocess.Popen(["swaymsg", "output", "*", "resolution", f"{self.disp_res}@{self.disp_rate}Hz", "scale", self.disp_scale])
-            status.setText(f"applied {self.disp_res} ({self.disp_scale}×)")
+            status.setText(f"applied via sway: {self.disp_res} ({self.disp_scale}×)")
         else:
-            status.setText(f"saved preference: {self.disp_res} ({self.disp_scale}×) — applies on sway/concourse")
+            status.setText(f"saved preference: {self.disp_res} @{self.disp_rate}Hz ({self.disp_scale}×)")
 
     def _build_system(self) -> QWidget:
         w, l = self._page("system")
-        self.mem_lbl = QLabel(f"memory: {read_mem_pct()}%")
-        self.mem_lbl.setStyleSheet(f"color: {theme.accent}; font-size: 32px; font-weight: 200;")
-        l.addWidget(self.mem_lbl)
+
+        # Live stat cards
+        stats_row = QHBoxLayout()
+        stats_row.setSpacing(12)
+        self.mem_val = QLabel(f"{read_mem_pct()}%")
+        self.bat_val = QLabel(read_battery())
+        self.up_val = QLabel(read_uptime())
+        for label_txt, val_lbl in (("memory", self.mem_val), ("battery", self.bat_val), ("uptime", self.up_val)):
+            card = QWidget()
+            card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.border}; border-left: 3px solid {theme.accent};")
+            cl = QVBoxLayout(card)
+            cl.setContentsMargins(16, 12, 16, 12)
+            c_lbl = QLabel(label_txt)
+            c_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-size: 11px; border: none;")
+            val_lbl.setStyleSheet(f"color: {theme.fg}; font-size: 22px; font-weight: 200; border: none;")
+            cl.addWidget(c_lbl)
+            cl.addWidget(val_lbl)
+            stats_row.addWidget(card, 1)
+        l.addLayout(stats_row)
+
+        # Disk usage bar
+        l.addWidget(self._cap("STORAGE (HOME)"))
+        try:
+            u = shutil.disk_usage(Path.home())
+            pct = round((u.used / u.total) * 100) if u.total else 0
+            d_lbl = QLabel(f"{fmt_gb(u.used)} used  /  {fmt_gb(u.total)} total  ({fmt_gb(u.free)} free)")
+        except OSError:
+            pct, d_lbl = 0, QLabel("unable to read disk usage")
+        d_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+        d_bar = QProgressBar()
+        d_bar.setFixedHeight(6)
+        d_bar.setTextVisible(False)
+        d_bar.setValue(pct)
+        d_bar.setStyleSheet(f"QProgressBar {{ background: {theme.border}; border: none; }} QProgressBar::chunk {{ background: {theme.accent}; }}")
+        l.addWidget(d_lbl)
+        l.addWidget(d_bar)
+
+        # Power profile switcher (powerprofilesctl or Fedora tuned-adm)
+        pp_cmd = None
+        pp_profiles: list[tuple[str, str]] = []
+        active_prof = ""
+        if shutil.which("powerprofilesctl"):
+            pp_cmd = ["powerprofilesctl", "set"]
+            pp_profiles = [("power saver", "power-saver"), ("balanced", "balanced"), ("performance", "performance")]
+            try:
+                active_prof = subprocess.check_output(["powerprofilesctl", "get"], text=True, stderr=subprocess.DEVNULL, timeout=1.5).strip()
+            except Exception:
+                active_prof = ""
+        elif shutil.which("tuned-adm"):
+            pp_cmd = ["tuned-adm", "profile"]
+            pp_profiles = [("power saver", "powersave"), ("balanced", "balanced"), ("performance", "throughput-performance")]
+            try:
+                out = subprocess.check_output(["tuned-adm", "active"], text=True, stderr=subprocess.DEVNULL, timeout=1.5).strip()
+                if ":" in out:
+                    active_prof = out.split(":", 1)[1].strip()
+            except Exception:
+                active_prof = ""
+        if pp_cmd:
+            l.addWidget(self._cap("POWER PROFILE"))
+            pr = QHBoxLayout()
+            p_status = QLabel(f"active: {active_prof}" if active_prof else "")
+            p_status.setStyleSheet(f"color: {theme.accent}; font-size: 11px;")
+            for label, prof in pp_profiles:
+                pb = MetroButton(label, primary=(prof == active_prof))
+                pb.clicked.connect(lambda _=False, cmd=pp_cmd, pf=prof, lbl=label: (
+                    sound.play("tick"),
+                    subprocess.Popen(cmd + [pf], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True),
+                    p_status.setText(f"active: {pf} ({lbl})"),
+                ))
+                pr.addWidget(pb)
+            pr.addStretch(1)
+            l.addLayout(pr)
+            l.addWidget(p_status)
+
         t = QTimer(self)
         t.setInterval(4000)
-        t.timeout.connect(lambda: self.mem_lbl.setText(f"memory: {read_mem_pct()}%"))
+        t.timeout.connect(lambda: (
+            self.mem_val.setText(f"{read_mem_pct()}%"),
+            self.bat_val.setText(read_battery()),
+            self.up_val.setText(read_uptime()),
+        ))
         t.start()
-        info = QLabel(f"user: {getpass.getuser()}\ndesktop: {os.environ.get('XDG_CURRENT_DESKTOP', 'unknown')}\nsession: {os.environ.get('XDG_SESSION_TYPE', 'unknown')}\nconfig: ~/.config/concourse/settings.json")
-        info.setStyleSheet(f"color: {theme.fg_muted}; font-family: 'JetBrains Mono', monospace; font-size: 12px;")
+
+        l.addWidget(self._cap("ENVIRONMENT"))
+        info = QLabel(
+            f"host: {socket.gethostname()}\n"
+            f"user: {getpass.getuser()}\n"
+            f"kernel: {platform.release()}\n"
+            f"desktop: {os.environ.get('XDG_CURRENT_DESKTOP', 'unknown')}\n"
+            f"session: {os.environ.get('XDG_SESSION_TYPE', 'unknown')}\n"
+            f"config: ~/.config/concourse/settings.json"
+        )
+        info.setStyleSheet(f"color: {theme.fg_muted}; font-family: 'Noto Sans Mono', monospace; font-size: 12px;")
         l.addWidget(info)
         l.addStretch(1)
         return w
@@ -344,7 +696,7 @@ class ControlWindow(QMainWindow):
         row.addWidget(nm)
         row.addStretch(1)
         l.addLayout(row)
-        l.addWidget(self._cap("lock timeout"))
+        l.addWidget(self._cap("LOCK TIMEOUT"))
         lr = QHBoxLayout()
         for v in ("never", "5m", "15m", "30m"):
             b = MetroButton(v, primary=(theme.lock_timeout == v))
@@ -357,7 +709,8 @@ class ControlWindow(QMainWindow):
 
     def _build_developer(self) -> QWidget:
         w, l = self._page("developer")
-        l.addWidget(self._cap("shortcut overrides"))
+        l.addWidget(self._cap("SHORTCUT OVERRIDES"))
+
         def _add_toggle(label_txt: str, attr: str) -> None:
             row = QHBoxLayout()
             lbl = QLabel(label_txt)
@@ -372,19 +725,19 @@ class ControlWindow(QMainWindow):
         _add_toggle("glass sheen across suite", "glass_mode")
         _add_toggle("reduce motion", "reduce_motion")
 
-        l.addSpacing(14)
-        l.addWidget(self._cap("component triggers"))
+        l.addSpacing(12)
+        l.addWidget(self._cap("COMPONENT TRIGGERS"))
         status = QLabel("trigger individual concourse shell components directly")
         status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
         grid = QGridLayout()
         grid.setSpacing(8)
-        shell_dir = os.environ.get("CONCOURSE_SHELL") or os.path.expanduser("~/data/Other/Modeling/METRO/concourse-niri/shell")
+        shell_dir = active_shell_dir()
         actions = [
             ("toggle deck", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleDeck"]),
             ("toggle search", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleSearch"]),
             ("toggle panorama", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleTasks"]),
-            ("toggle desktop", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleDesktop"]),
-            ("reload niri", ["niri", "msg", "action", "load-config-file"]),
+            ("toggle app menu", ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleAppMenu"]),
+            ("reconfigure kwin", ["qdbus-qt6", "org.kde.KWin", "/KWin", "reconfigure"]),
             ("test sound", None),
         ]
         for i, (label, cmd) in enumerate(actions):
@@ -430,19 +783,19 @@ class ControlWindow(QMainWindow):
         def _clear_devs() -> None:
             while dev_box.count():
                 it = dev_box.takeAt(0)
-                if it.widget():
-                    it.widget().deleteLater()
+                w = it.widget()
+                if w is not None:
+                    w.hide()
+                    w.setParent(None)
+                    w.deleteLater()
 
         def _run_bt(args: list[str], msg: str) -> None:
             sound.play("press")
             try:
                 subprocess.Popen(
                     ["bluetoothctl", *args],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    start_new_session=True,
-                    close_fds=True,
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    start_new_session=True, close_fds=True,
                 )
                 status.setText(msg)
                 QTimer.singleShot(1200, _refresh)
@@ -456,10 +809,7 @@ class ControlWindow(QMainWindow):
                 return
             try:
                 out = subprocess.check_output(
-                    ["bluetoothctl", "devices"],
-                    text=True,
-                    stderr=subprocess.DEVNULL,
-                    timeout=3,
+                    ["bluetoothctl", "devices"], text=True, stderr=subprocess.DEVNULL, timeout=3,
                 )
             except Exception as exc:
                 status.setText(f"unable to query bluetooth: {exc}")
@@ -476,16 +826,14 @@ class ControlWindow(QMainWindow):
                 connected = False
                 try:
                     info = subprocess.check_output(
-                        ["bluetoothctl", "info", mac],
-                        text=True,
-                        stderr=subprocess.DEVNULL,
-                        timeout=2,
+                        ["bluetoothctl", "info", mac], text=True, stderr=subprocess.DEVNULL, timeout=2,
                     )
                     connected = "Connected: yes" in info
                 except Exception:
                     pass
                 card = QWidget()
-                card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.accent if connected else theme.border};")
+                card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+                card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.accent if connected else theme.border}; border-left: 3px solid {theme.accent if connected else theme.border_strong};")
                 cl = QHBoxLayout(card)
                 cl.setContentsMargins(16, 12, 16, 12)
                 lbl = QLabel(f"{name.lower()}\n{mac}  ·  {'connected' if connected else 'paired'}")
@@ -508,8 +856,8 @@ class ControlWindow(QMainWindow):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        compact = self.width() < 720
-        self.rail.setFixedWidth(136 if compact else 210)
+        compact = self.width() < 740
+        self.rail.setFixedWidth(138 if compact else 214)
 
     def apply_theme(self) -> None:
         self.setStyleSheet(theme.base_qss())
@@ -518,6 +866,7 @@ class ControlWindow(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
+    app.setDesktopFileName("concourse-control")
     win = ControlWindow()
     win.show()
     return app.exec()
