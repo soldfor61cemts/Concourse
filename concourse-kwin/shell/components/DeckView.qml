@@ -49,7 +49,7 @@ PanelWindow {
     readonly property int animMs: Theme.reduceMotion ? 0 : 260
     readonly property int gap: 6
     readonly property color tileBg: isPrism ? "#1b2434" : (Theme.isDark ? "#181818" : Theme.bgElev)
-    readonly property color tileBorder: isPrism ? "#42ffffff" : (Theme.isDark ? "#262626" : Theme.border)
+    readonly property color tileBorder: isPrism ? "#2effffff" : (Theme.isDark ? "#262626" : Theme.border)
     readonly property color dimFg: isPrism ? "#dde6f5" : (Theme.isDark ? "#888888" : "#666666")
 
     property bool widgetEditMode: false
@@ -820,11 +820,11 @@ PanelWindow {
                         gradient: deckWin.isPrism ? prismContGrad : null
                         Gradient {
                             id: prismContGrad
-                            GradientStop { position: 0.0; color: "#4a148c" }
-                            GradientStop { position: 1.0; color: "#1a103d" }
+                            GradientStop { position: 0.0; color: "#2d145c" }
+                            GradientStop { position: 1.0; color: "#120a24" }
                         }
                         border.width: deckWin.kbIdx === 0 ? 3 : (deckWin.isPrism ? 1 : 0)
-                        border.color: deckWin.kbIdx === 0 ? "#ffffff" : "#55ffffff"
+                        border.color: deckWin.kbIdx === 0 ? "#ffffff" : "#44ffffff"
                         clip: true
                         opacity: deckWin.revealStep >= 1 ? 1.0 : 0.0
                         transform: Rotation {
@@ -906,25 +906,22 @@ PanelWindow {
                         y: 0
                         width: gridHost.colW * 2 + deckWin.gap
                         height: gridHost.rowH
-                        color: deckWin.isPrism ? "#c2185b" : deckWin.tileBg
+                        color: deckWin.isPrism ? "#4e1332" : deckWin.tileBg
                         gradient: deckWin.isPrism ? prismMediaGrad : null
                         Gradient {
                             id: prismMediaGrad
-                            GradientStop { position: 0.0; color: "#d81b60" }
-                            GradientStop { position: 1.0; color: "#880e4f" }
+                            GradientStop { position: 0.0; color: "#4e1332" }
+                            GradientStop { position: 1.0; color: "#1b0914" }
                         }
                         clip: true
                         border.width: deckWin.kbIdx === 1 ? 2 : 1
                         border.color: deckWin.kbIdx === 1 ? "#ffffff" : deckWin.tileBorder
-                        // Glossy diagonal sheen (Prism)
-                        Canvas {
+                        Rectangle {
                             visible: deckWin.isPrism
                             anchors.fill: parent
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "rgba(255,255,255,0.12)";
-                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#12ffffff" }
+                                GradientStop { position: 0.38; color: "#00ffffff" }
                             }
                         }
                         opacity: deckWin.revealStep >= 2 ? 1.0 : 0.0
@@ -1052,24 +1049,23 @@ PanelWindow {
                         y: gridHost.rowH + deckWin.gap
                         width: gridHost.colW * 2 + deckWin.gap
                         height: gridHost.rowH
-                        color: deckWin.isPrism ? "#d85a00" : deckWin.tileBg
+                        color: deckWin.isPrism ? "#4d2308" : deckWin.tileBg
                         gradient: deckWin.isPrism ? prismRecentGrad : null
                         Gradient {
                             id: prismRecentGrad
-                            GradientStop { position: 0.0; color: "#e65100" }
-                            GradientStop { position: 1.0; color: "#9c3800" }
+                            GradientStop { position: 0.0; color: "#4d2308" }
+                            GradientStop { position: 1.0; color: "#1c0e05" }
                         }
                         clip: true
                         border.width: deckWin.kbIdx === 2 ? 2 : 1
                         border.color: deckWin.kbIdx === 2 ? "#ffffff" : deckWin.tileBorder
-                        Canvas {
+                        Rectangle { visible: deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 2; color: "#e67e22" }
+                        Rectangle {
                             visible: deckWin.isPrism
                             anchors.fill: parent
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "rgba(255,255,255,0.11)";
-                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#10ffffff" }
+                                GradientStop { position: 0.38; color: "#00ffffff" }
                             }
                         }
                         opacity: deckWin.revealStep >= 3 ? 1.0 : 0.0
@@ -1148,24 +1144,22 @@ PanelWindow {
                         y: (gridHost.rowH + deckWin.gap) * 2
                         width: gridHost.colW
                         height: gridHost.rowH
-                        color: deckWin.isPrism ? "#2b6cb0" : deckWin.tileBg
+                        color: deckWin.isPrism ? "#163254" : deckWin.tileBg
                         gradient: deckWin.isPrism ? prismAlarmGrad : null
                         Gradient {
                             id: prismAlarmGrad
-                            GradientStop { position: 0.0; color: "#2c74b3" }
-                            GradientStop { position: 1.0; color: "#144272" }
+                            GradientStop { position: 0.0; color: "#163254" }
+                            GradientStop { position: 1.0; color: "#0c1a2c" }
                         }
                         clip: true
                         border.width: deckWin.kbIdx === 3 ? 2 : 1
                         border.color: deckWin.kbIdx === 3 ? "#ffffff" : deckWin.tileBorder
-                        Canvas {
+                        Rectangle {
                             visible: deckWin.isPrism
                             anchors.fill: parent
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "rgba(255,255,255,0.12)";
-                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#10ffffff" }
+                                GradientStop { position: 0.38; color: "#00ffffff" }
                             }
                         }
                         opacity: deckWin.revealStep >= 4 ? 1.0 : 0.0
@@ -1222,24 +1216,22 @@ PanelWindow {
                         y: (gridHost.rowH + deckWin.gap) * 2
                         width: gridHost.colW
                         height: gridHost.rowH
-                        color: deckWin.isPrism ? "#2e7d32" : deckWin.tileBg
+                        color: deckWin.isPrism ? "#143d1e" : deckWin.tileBg
                         gradient: deckWin.isPrism ? prismBatGrad : null
                         Gradient {
                             id: prismBatGrad
-                            GradientStop { position: 0.0; color: "#388e3c" }
-                            GradientStop { position: 1.0; color: "#1b5e20" }
+                            GradientStop { position: 0.0; color: "#143d1e" }
+                            GradientStop { position: 1.0; color: "#091c0e" }
                         }
                         clip: true
                         border.width: deckWin.kbIdx === 4 ? 2 : 1
                         border.color: deckWin.kbIdx === 4 ? "#ffffff" : deckWin.tileBorder
-                        Canvas {
+                        Rectangle {
                             visible: deckWin.isPrism
                             anchors.fill: parent
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "rgba(255,255,255,0.12)";
-                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#10ffffff" }
+                                GradientStop { position: 0.38; color: "#00ffffff" }
                             }
                         }
                         opacity: deckWin.revealStep >= 5 ? 1.0 : 0.0
@@ -1316,24 +1308,22 @@ PanelWindow {
                         y: (gridHost.rowH + deckWin.gap) * 2
                         width: gridHost.colW
                         height: gridHost.rowH
-                        color: deckWin.isPrism ? "#00838f" : deckWin.tileBg
+                        color: deckWin.isPrism ? "#0f3a4a" : deckWin.tileBg
                         gradient: deckWin.isPrism ? prismSysGrad : null
                         Gradient {
                             id: prismSysGrad
-                            GradientStop { position: 0.0; color: "#0097a7" }
-                            GradientStop { position: 1.0; color: "#005662" }
+                            GradientStop { position: 0.0; color: "#0f3a4a" }
+                            GradientStop { position: 1.0; color: "#081b24" }
                         }
                         clip: true
                         border.width: deckWin.kbIdx === 5 ? 2 : 1
                         border.color: deckWin.kbIdx === 5 ? "#ffffff" : deckWin.tileBorder
-                        Canvas {
+                        Rectangle {
                             visible: deckWin.isPrism
                             anchors.fill: parent
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "rgba(255,255,255,0.12)";
-                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#10ffffff" }
+                                GradientStop { position: 0.38; color: "#00ffffff" }
                             }
                         }
                         opacity: deckWin.revealStep >= 6 ? 1.0 : 0.0
@@ -1391,24 +1381,22 @@ PanelWindow {
                         y: (gridHost.rowH + deckWin.gap) * 2
                         width: gridHost.colW
                         height: gridHost.rowH
-                        color: deckWin.isPrism ? "#6a1b9a" : deckWin.tileBg
+                        color: deckWin.isPrism ? "#34154f" : deckWin.tileBg
                         gradient: deckWin.isPrism ? prismAppsGrad : null
                         Gradient {
                             id: prismAppsGrad
-                            GradientStop { position: 0.0; color: "#7b1fa2" }
-                            GradientStop { position: 1.0; color: "#4a148c" }
+                            GradientStop { position: 0.0; color: "#34154f" }
+                            GradientStop { position: 1.0; color: "#140921" }
                         }
                         clip: true
                         border.width: deckWin.kbIdx === 6 ? 2 : 1
                         border.color: deckWin.kbIdx === 6 ? "#ffffff" : deckWin.tileBorder
-                        Canvas {
+                        Rectangle {
                             visible: deckWin.isPrism
                             anchors.fill: parent
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "rgba(255,255,255,0.12)";
-                                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#10ffffff" }
+                                GradientStop { position: 0.38; color: "#00ffffff" }
                             }
                         }
                         Text {
@@ -1489,14 +1477,12 @@ PanelWindow {
                                 border.width: (isKb || deckWin.widgetEditMode) ? 2 : 1
                                 border.color: isKb ? "#ffffff" : (deckWin.widgetEditMode ? Theme.accent : deckWin.tileBorder)
 
-                                Canvas {
+                                Rectangle {
                                     visible: deckWin.isPrism
                                     anchors.fill: parent
-                                    onPaint: {
-                                        const ctx = getContext("2d");
-                                        ctx.clearRect(0, 0, width, height);
-                                        ctx.fillStyle = "rgba(255,255,255,0.14)";
-                                        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: "#14ffffff" }
+                                        GradientStop { position: 0.42; color: "#00000000" }
                                     }
                                 }
 
@@ -1638,12 +1624,12 @@ PanelWindow {
                             x: 0; y: 0
                             width: extraWidgetsHost.colW * 2 + deckWin.gap
                             height: extraWidgetsHost.rH
-                            color: deckWin.isPrism ? "#2c3e50" : deckWin.tileBg
+                            color: deckWin.isPrism ? "#1e2a38" : deckWin.tileBg
                             gradient: deckWin.isPrism ? prismClipGrad : null
-                            Gradient { id: prismClipGrad; GradientStop { position: 0.0; color: "#3b5169" } GradientStop { position: 1.0; color: "#1d2936" } }
+                            Gradient { id: prismClipGrad; GradientStop { position: 0.0; color: "#253445" } GradientStop { position: 1.0; color: "#111922" } }
                             clip: true
                             border.width: 1; border.color: deckWin.tileBorder
-                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.10)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: deckWin.isPrism; anchors.fill: parent; gradient: Gradient { GradientStop { position: 0.0; color: "#0effffff" } GradientStop { position: 0.4; color: "#00ffffff" } } }
                             Rectangle { visible: !deckWin.isPrism; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: Theme.cSteel; opacity: deckWin.clipboardEntries.length > 0 ? 1.0 : 0.4 }
 
                             ColumnLayout {
@@ -1697,12 +1683,12 @@ PanelWindow {
                             x: (extraWidgetsHost.colW + deckWin.gap) * 2; y: 0
                             width: extraWidgetsHost.colW * 2 + deckWin.gap
                             height: extraWidgetsHost.rH
-                            color: deckWin.isPrism ? "#8c4a00" : deckWin.tileBg
+                            color: deckWin.isPrism ? "#4a2705" : deckWin.tileBg
                             gradient: deckWin.isPrism ? prismNotifGrad : null
-                            Gradient { id: prismNotifGrad; GradientStop { position: 0.0; color: "#b56500" } GradientStop { position: 1.0; color: "#5e3000" } }
+                            Gradient { id: prismNotifGrad; GradientStop { position: 0.0; color: "#4a2705" } GradientStop { position: 1.0; color: "#1c1004" } }
                             clip: true
                             border.width: 1; border.color: deckWin.tileBorder
-                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.10)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: deckWin.isPrism; anchors.fill: parent; gradient: Gradient { GradientStop { position: 0.0; color: "#0effffff" } GradientStop { position: 0.4; color: "#00ffffff" } } }
                             Rectangle { visible: !deckWin.isPrism; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 3; color: (deckWin.notifications && deckWin.notifications.length > 0) ? Theme.cAmber : "#333333" }
 
                             ColumnLayout {
@@ -1747,12 +1733,12 @@ PanelWindow {
                         Rectangle {
                             x: 0; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
-                            color: deckWin.isPrism ? "#0277bd" : deckWin.tileBg
+                            color: deckWin.isPrism ? "#0f324a" : deckWin.tileBg
                             gradient: deckWin.isPrism ? prismNetGrad : null
-                            Gradient { id: prismNetGrad; GradientStop { position: 0.0; color: "#0288d1" } GradientStop { position: 1.0; color: "#014c78" } }
+                            Gradient { id: prismNetGrad; GradientStop { position: 0.0; color: "#0f324a" } GradientStop { position: 1.0; color: "#071824" } }
                             clip: true
                             border.width: 1; border.color: deckWin.tileBorder
-                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: deckWin.isPrism; anchors.fill: parent; gradient: Gradient { GradientStop { position: 0.0; color: "#0effffff" } GradientStop { position: 0.4; color: "#00ffffff" } } }
                             Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.netTitle === "offline" ? "#333333" : Theme.cCyan }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
@@ -1768,12 +1754,12 @@ PanelWindow {
                         Rectangle {
                             x: extraWidgetsHost.colW + deckWin.gap; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
-                            color: deckWin.isPrism ? "#283593" : deckWin.tileBg
+                            color: deckWin.isPrism ? "#1a224d" : deckWin.tileBg
                             gradient: deckWin.isPrism ? prismBtGrad : null
-                            Gradient { id: prismBtGrad; GradientStop { position: 0.0; color: "#3949ab" } GradientStop { position: 1.0; color: "#1a237e" } }
+                            Gradient { id: prismBtGrad; GradientStop { position: 0.0; color: "#1a224d" } GradientStop { position: 1.0; color: "#0b1026" } }
                             clip: true
                             border.width: 1; border.color: deckWin.tileBorder
-                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: deckWin.isPrism; anchors.fill: parent; gradient: Gradient { GradientStop { position: 0.0; color: "#0effffff" } GradientStop { position: 0.4; color: "#00ffffff" } } }
                             Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.btTitle === "off" ? "#333333" : Theme.cCobalt }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
@@ -1789,12 +1775,12 @@ PanelWindow {
                         Rectangle {
                             x: (extraWidgetsHost.colW + deckWin.gap) * 2; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
-                            color: deckWin.isPrism ? "#2e7d32" : deckWin.tileBg
+                            color: deckWin.isPrism ? "#143d1e" : deckWin.tileBg
                             gradient: deckWin.isPrism ? prismStorGrad : null
-                            Gradient { id: prismStorGrad; GradientStop { position: 0.0; color: "#388e3c" } GradientStop { position: 1.0; color: "#1b5e20" } }
+                            Gradient { id: prismStorGrad; GradientStop { position: 0.0; color: "#143d1e" } GradientStop { position: 1.0; color: "#091c0e" } }
                             clip: true
                             border.width: 1; border.color: deckWin.tileBorder
-                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: deckWin.isPrism; anchors.fill: parent; gradient: Gradient { GradientStop { position: 0.0; color: "#0effffff" } GradientStop { position: 0.4; color: "#00ffffff" } } }
                             Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.storagePct >= 90 ? Theme.cCrimson : Theme.cEmerald }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
@@ -1814,12 +1800,12 @@ PanelWindow {
                         Rectangle {
                             x: (extraWidgetsHost.colW + deckWin.gap) * 3; y: extraWidgetsHost.rH + deckWin.gap
                             width: extraWidgetsHost.colW; height: extraWidgetsHost.rH
-                            color: deckWin.isPrism ? "#00695c" : deckWin.tileBg
+                            color: deckWin.isPrism ? "#0c3631" : deckWin.tileBg
                             gradient: deckWin.isPrism ? prismUpGrad : null
-                            Gradient { id: prismUpGrad; GradientStop { position: 0.0; color: "#00897b" } GradientStop { position: 1.0; color: "#004d40" } }
+                            Gradient { id: prismUpGrad; GradientStop { position: 0.0; color: "#0c3631" } GradientStop { position: 1.0; color: "#061b18" } }
                             clip: true
                             border.width: 1; border.color: deckWin.tileBorder
-                            Canvas { visible: deckWin.isPrism; anchors.fill: parent; onPaint: { const ctx = getContext("2d"); ctx.clearRect(0, 0, width, height); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(0, height); ctx.closePath(); ctx.fill(); } }
+                            Rectangle { visible: deckWin.isPrism; anchors.fill: parent; gradient: Gradient { GradientStop { position: 0.0; color: "#0effffff" } GradientStop { position: 0.4; color: "#00ffffff" } } }
                             Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.cTeal }
                             ColumnLayout {
                                 anchors.fill: parent; anchors.margins: 22; spacing: 4
