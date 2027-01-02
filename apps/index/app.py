@@ -1408,29 +1408,47 @@ class IndexWindow(QMainWindow):
     def _open_with_dialog(self, path: Path) -> None:
         mime = detect_mime_type(path)
         rec_apps, other_apps = discover_desktop_apps(mime)
-        pool = (rec_apps + other_apps)[:5]
+        pool = (rec_apps + other_apps)[:4]
+
+        def _save_default(app_entry: dict) -> None:
+            if not mime:
+                return
+            desk_id = str(app_entry.get("desktop_id") or "")
+            if desk_id and not desk_id.endswith(".desktop"):
+                desk_id += ".desktop"
+            if desk_id and shutil.which("xdg-mime"):
+                subprocess.run(
+                    ["xdg-mime", "default", desk_id, mime],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+
         if pool:
             from concourse_ui.dialog import ask_open_with
             choices = [(str(i), str(a.get("name", "app")).lower()) for i, a in enumerate(pool)]
+            choices.append(("__more__", "more apps…"))
             picked, remember = ask_open_with(self, path.name, choices, theme.accent, show_remember=True)
+            if picked == "__more__":
+                # Open full searchable all-apps chooser with "always use" checkbox
+                dlg = OpenWithDialog(path, mime, self)
+                if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_app:
+                    if dlg.chk_default.isChecked():
+                        _save_default(dlg.selected_app)
+                    launch_desktop_app(dlg.selected_app, path)
+                return
             if picked is not None and picked.isdigit():
                 idx = int(picked)
                 if 0 <= idx < len(pool):
                     app_entry = pool[idx]
-                    if remember and mime:
-                        desk_id = str(app_entry.get("id") or "")
-                        if desk_id and not desk_id.endswith(".desktop"):
-                            desk_id += ".desktop"
-                        if desk_id and shutil.which("xdg-mime"):
-                            subprocess.Popen(
-                                ["xdg-mime", "default", desk_id, mime],
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL,
-                            )
+                    if remember:
+                        _save_default(app_entry)
                     launch_desktop_app(app_entry, path)
             return
+
         dlg = OpenWithDialog(path, mime, self)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_app:
+            if dlg.chk_default.isChecked():
+                _save_default(dlg.selected_app)
             launch_desktop_app(dlg.selected_app, path)
 
     def _show_empty_menu(self, global_pos) -> None:
@@ -1689,12 +1707,48 @@ class IndexWindow(QMainWindow):
             self.ins_meta.setText("unable to read metadata")
 
     def _open_path(self, path: Path) -> None:
-        sound.play("press")
         if path.is_dir():
             self.load_dir(path)
             return
         ext = path.suffix.lower()
-        target_app = "lens" if ext in IMG_EXTS else ("pulse" if ext in AUDIO_EXTS else "manifest")
+        # 1) Honor user's configured default handler via xdg-mime (universal freedesktop contract!)
+        mime = detect_mime_type(path)
+        default_desk = ""
+        if mime and shutil.which("xdg-mime"):
+            try:
+                default_desk = subprocess.check_output(
+                    ["xdg-mime", "query", "default", mime],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.5,
+                ).strip()
+            except Exception:
+                default_desk = ""
+        if default_desk:
+            rec_apps, other_apps = discover_desktop_apps(mime)
+            hit = next((a for a in (rec_apps + other_apps) if a.get("desktop_id") == default_desk), None)
+            if hit:
+                launch_desktop_app(hit, path)
+                return
+            if shutil.which("xdg-open"):
+                subprocess.Popen(["xdg-open", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+                return
+
+        # 2) Sensible Concourse defaults when no xdg-mime handler is set
+        text_exts = {
+            ".txt", ".md", ".markdown", ".py", ".js", ".ts", ".json", ".toml",
+            ".yaml", ".yml", ".sh", ".css", ".ini", ".cfg", ".log", ".rs",
+            ".c", ".h", ".cpp", ".hpp", ".qml", ".xml", ".csv",
+        }
+        if ext in IMG_EXTS:
+            target_app = "lens"
+        elif ext in AUDIO_EXTS:
+            target_app = "pulse"
+        elif ext in text_exts:
+            target_app = "manifest"
+        else:
+            self._open_with_dialog(path)
+            return
         subprocess.Popen(
             [LAUNCHER, target_app, str(path)],
             stdin=subprocess.DEVNULL,

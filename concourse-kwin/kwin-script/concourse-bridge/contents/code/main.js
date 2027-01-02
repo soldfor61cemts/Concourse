@@ -115,6 +115,7 @@ function autoMaximizeWindow(w) {
     if (isPromptOrDialog(w)) return;
     try {
         w.setMaximize(true, true);
+        workspace.activeWindow = w;
     } catch (e) {}
 }
 
