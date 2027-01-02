@@ -1210,11 +1210,13 @@ PanelWindow {
                         }
 
                         // ═════════════════════════════════════════════════════
-                        // SECTION 2: MUSIC (matching concourse-surfaces.html!)
+                        // SECTION 2: MUSIC (accent when playing + album cover + separate control tiles)
                         // ═════════════════════════════════════════════════════
                         Column {
-                            spacing: 12
-                            width: Math.max(600, deckWin.u * 4 + 260)
+                            readonly property bool isPlayingNow: deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying
+                            readonly property bool darkOnAcc: (0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52
+                            spacing: 8
+                            width: 4 * (deckWin.u + deckWin.gap) - deckWin.gap
                             Text {
                                 text: "music"
                                 color: Theme.fg
@@ -1222,13 +1224,17 @@ PanelWindow {
                                 font.pixelSize: deckWin.secTitleSize
                                 font.weight: Font.Light
                             }
-                            Row {
-                                spacing: 26
-                                // Album art square
+                            Item {
+                                width: 4 * (deckWin.u + deckWin.gap) - deckWin.gap
+                                height: 5 * (deckWin.u + deckWin.gap) - deckWin.gap
+
+                                // Hero Album Cover + Playing State (accent when playing, neutral when paused!)
                                 Rectangle {
-                                    width: Math.min(260, deckWin.u * 2 + deckWin.gap)
-                                    height: width
-                                    color: Theme.accent
+                                    id: musicHeroCard
+                                    x: 0; y: 0
+                                    width: 2 * deckWin.u + deckWin.gap
+                                    height: 2 * deckWin.u + deckWin.gap
+                                    color: (deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying) ? Theme.accent : deckWin.tileBg
                                     clip: true
                                     Image {
                                         anchors.fill: parent
@@ -1236,133 +1242,171 @@ PanelWindow {
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         visible: source.toString().length > 0 && status === Image.Ready
+                                        opacity: (deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying) ? 0.52 : 0.72
                                     }
-                                    Text {
-                                        anchors.left: parent.left
-                                        anchors.bottom: parent.bottom
-                                        anchors.leftMargin: 16
-                                        anchors.bottomMargin: 12
-                                        visible: !deckWin.activePlayer || !deckWin.activePlayer.trackArtUrl || String(deckWin.activePlayer.trackArtUrl).length === 0
-                                        text: "♪"
-                                        color: (0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52 ? "#000000" : "#ffffff"
-                                        font.family: Theme.fontDisplay
-                                        font.pixelSize: 64
-                                        font.weight: Font.ExtraLight
+                                    // Accent wash when playing so green/accent state reads clearly even over album art
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying
+                                        color: Theme.accent
+                                        opacity: 0.42
+                                    }
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: "#18000000" }
+                                            GradientStop { position: 1.0; color: "#aa000000" }
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 14
+                                        spacing: 2
+                                        Text {
+                                            text: deckWin.activePlayer ? (deckWin.activePlayer.isPlaying ? "playing" : "paused") : "pulse"
+                                            color: "#ffffff"
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
+                                        Item { Layout.fillHeight: true }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: (deckWin.activePlayer && deckWin.activePlayer.trackTitle) ? deckWin.cleanTrackTitle(deckWin.activePlayer.trackTitle) : "nothing playing"
+                                            color: "#ffffff"
+                                            font.family: Theme.fontDisplay
+                                            font.pixelSize: Math.round(deckWin.u * 0.22)
+                                            font.weight: Font.Light
+                                            wrapMode: Text.WordWrap
+                                            maximumLineCount: 2
+                                            elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.cleanTrackArtist(deckWin.activePlayer.trackArtist) : "open pulse"
+                                            color: "#e6ffffff"
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying();
+                                            else deckWin.launchBuiltin("pulse");
+                                        }
                                     }
                                 }
-                                // Track info + seekable bar + controls + recently played
-                                Column {
-                                    width: Math.max(360, deckWin.u * 2 + 120)
-                                    spacing: 6
-                                    Text {
-                                        width: parent.width
-                                        text: (deckWin.activePlayer && deckWin.activePlayer.trackTitle) ? deckWin.cleanTrackTitle(deckWin.activePlayer.trackTitle) : "nothing playing"
-                                        color: Theme.fg
-                                        font.family: Theme.fontDisplay
-                                        font.pixelSize: 32
-                                        font.weight: Font.ExtraLight
-                                        wrapMode: Text.WordWrap
-                                        maximumLineCount: 2
-                                        elide: Text.ElideRight
-                                    }
-                                    Text {
-                                        width: parent.width
-                                        text: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.cleanTrackArtist(deckWin.activePlayer.trackArtist) : "open pulse to play music"
-                                        color: deckWin.dimFg
-                                        font.family: Theme.fontUi
-                                        font.pixelSize: 13
-                                        elide: Text.ElideRight
-                                    }
-                                    // Seekable progress bar
-                                    Item {
-                                        width: parent.width
-                                        height: 22
-                                        Rectangle {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: parent.width
-                                            height: 4
-                                            color: "#333333"
+
+                                // Separate player control tiles
+                                MTile { col: 2; row: 0; colSpan: 1; rowSpan: 1; step: 3
+                                        tileColor: deckWin.isPrism ? "#4c2270" : deckWin.tileBg
+                                        label: "previous"; big: "←"; sub: "prev"
+                                        onClicked: { if (deckWin.activePlayer && deckWin.activePlayer.canGoPrevious) deckWin.activePlayer.previous(); } }
+                                MTile { col: 3; row: 0; colSpan: 1; rowSpan: 1; step: 3
+                                        accentFill: deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying
+                                        tileColor: deckWin.isPrism ? "#1e5c2c" : deckWin.tileBg
+                                        label: (deckWin.activePlayer && deckWin.activePlayer.isPlaying) ? "pause" : "play"
+                                        big: (deckWin.activePlayer && deckWin.activePlayer.isPlaying) ? "❚❚" : "▶"
+                                        sub: ""
+                                        onClicked: {
+                                            if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying();
+                                            else deckWin.launchBuiltin("pulse");
+                                        } }
+                                MTile { col: 2; row: 1; colSpan: 1; rowSpan: 1; step: 4
+                                        tileColor: deckWin.isPrism ? "#17566e" : deckWin.tileBg
+                                        label: "next"; big: "→"; sub: "next"
+                                        onClicked: { if (deckWin.activePlayer && deckWin.activePlayer.canGoNext) deckWin.activePlayer.next(); } }
+                                MTile { col: 3; row: 1; colSpan: 1; rowSpan: 1; step: 4
+                                        tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
+                                        logoApp: "pulse"; label: "pulse"
+                                        onClicked: deckWin.launchBuiltin("pulse") }
+
+                                // Seekable progress tile (4x1)
+                                Rectangle {
+                                    x: 0
+                                    y: 2 * (deckWin.u + deckWin.gap)
+                                    width: 4 * deckWin.u + 3 * deckWin.gap
+                                    height: deckWin.u
+                                    color: deckWin.tileBg
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 14
+                                        spacing: 8
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Text { text: "position"; color: "#c8c8c8"; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                            Item { Layout.fillWidth: true }
+                                            Text {
+                                                text: deckWin.activePlayer
+                                                    ? (deckWin.fmtDur(deckWin.mprisPosSec) + (deckWin.activePlayer.length > 0 ? (" / " + deckWin.fmtDur(deckWin.activePlayer.length)) : ""))
+                                                    : "00:00 / 00:00"
+                                                color: deckWin.dimFg
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 12
+                                            }
+                                        }
+                                        Item {
+                                            Layout.fillWidth: true
+                                            height: 22
                                             Rectangle {
-                                                readonly property real len: (deckWin.activePlayer && deckWin.activePlayer.length > 0) ? deckWin.activePlayer.length : 0
-                                                width: len > 0 ? parent.width * Math.max(0, Math.min(1, deckWin.mprisPosSec / len)) : 0
-                                                height: parent.height
-                                                color: Theme.accent
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: parent.width
+                                                height: 6
+                                                color: "#383838"
+                                                Rectangle {
+                                                    readonly property real len: (deckWin.activePlayer && deckWin.activePlayer.length > 0) ? deckWin.activePlayer.length : 0
+                                                    width: len > 0 ? parent.width * Math.max(0, Math.min(1, deckWin.mprisPosSec / len)) : 0
+                                                    height: parent.height
+                                                    color: (deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying) ? Theme.accent : "#888888"
+                                                }
                                             }
-                                        }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: (ev) => {
-                                                if (!deckWin.activePlayer || !deckWin.activePlayer.canSeek || !(deckWin.activePlayer.length > 0)) return;
-                                                const frac = Math.max(0, Math.min(1, ev.x / width));
-                                                const target = frac * deckWin.activePlayer.length;
-                                                deckWin.activePlayer.position = target;
-                                                deckWin.mprisPosSec = target;
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: (ev) => {
+                                                    if (!deckWin.activePlayer || !deckWin.activePlayer.canSeek || !(deckWin.activePlayer.length > 0)) return;
+                                                    const frac = Math.max(0, Math.min(1, ev.x / width));
+                                                    const target = frac * deckWin.activePlayer.length;
+                                                    deckWin.activePlayer.position = target;
+                                                    deckWin.mprisPosSec = target;
+                                                }
                                             }
                                         }
                                     }
-                                    Text {
-                                        text: deckWin.activePlayer
-                                            ? (deckWin.fmtDur(deckWin.mprisPosSec) + (deckWin.activePlayer.length > 0 ? (" / " + deckWin.fmtDur(deckWin.activePlayer.length)) : ""))
-                                            : "00:00 / 00:00"
-                                        color: deckWin.dimFg
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 12
-                                    }
-                                    // Transport buttons
-                                    Row {
-                                        topPadding: 10
+                                }
+
+                                // Recently played tile (4x2)
+                                Rectangle {
+                                    x: 0
+                                    y: 3 * (deckWin.u + deckWin.gap)
+                                    width: 4 * deckWin.u + 3 * deckWin.gap
+                                    height: 2 * deckWin.u + deckWin.gap
+                                    color: deckWin.tileBg
+                                    clip: true
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 14
                                         spacing: 6
-                                        Repeater {
-                                            model: [
-                                                { id: "prev", label: "previous", primary: false },
-                                                { id: "pp",   label: (deckWin.activePlayer && deckWin.activePlayer.isPlaying) ? "pause" : "play", primary: true },
-                                                { id: "next", label: "next", primary: false },
-                                                { id: "open", label: "pulse", primary: false }
-                                            ]
-                                            delegate: Rectangle {
-                                                width: 106; height: 38
-                                                color: modelData.primary ? Theme.accent : (mbMa.containsMouse ? "#383838" : "#262626")
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: modelData.label
-                                                    color: modelData.primary ? ((0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52 ? "#000000" : "#ffffff") : "#ffffff"
-                                                    font.family: Theme.fontUi
-                                                    font.pixelSize: 13
-                                                }
-                                                MouseArea {
-                                                    id: mbMa
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        if (modelData.id === "prev" && deckWin.activePlayer && deckWin.activePlayer.canGoPrevious) deckWin.activePlayer.previous();
-                                                        else if (modelData.id === "pp") {
-                                                            if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying();
-                                                            else deckWin.launchBuiltin("pulse");
-                                                        }
-                                                        else if (modelData.id === "next" && deckWin.activePlayer && deckWin.activePlayer.canGoNext) deckWin.activePlayer.next();
-                                                        else if (modelData.id === "open") deckWin.launchBuiltin("pulse");
-                                                    }
-                                                }
-                                            }
+                                        Text { text: "recently played"; color: "#c8c8c8"; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                        Text {
+                                            visible: deckWin._musicHistory.length === 0
+                                            text: "play a few tracks to build history"
+                                            color: deckWin.dimFg
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 13
                                         }
-                                    }
-                                    // Recently played history
-                                    Column {
-                                        topPadding: 14
-                                        width: parent.width
-                                        spacing: 4
-                                        visible: deckWin._musicHistory.length > 0
-                                        Text { text: "recently played"; color: deckWin.dimFg; font.family: Theme.fontUi; font.pixelSize: 12 }
                                         Repeater {
                                             model: deckWin._musicHistory
                                             delegate: RowLayout {
-                                                width: parent.width
-                                                Text { text: modelData.title; color: "#d0d0d0"; font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Light; elide: Text.ElideRight; Layout.fillWidth: true }
+                                                Layout.fillWidth: true
+                                                Text { text: modelData.title; color: "#e8e8e8"; font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Light; elide: Text.ElideRight; Layout.fillWidth: true }
                                                 Text { text: modelData.artist; color: deckWin.dimFg; font.family: Theme.fontUi; font.pixelSize: 12; elide: Text.ElideRight }
                                             }
                                         }
+                                        Item { Layout.fillHeight: true }
                                     }
                                 }
                             }

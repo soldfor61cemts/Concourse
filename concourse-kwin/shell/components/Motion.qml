@@ -44,29 +44,14 @@ QtObject {
     readonly property real hoverShrinkMax: 0.04
 
     function calcHoverPush(cx, cy, w, h, hcx, hcy, hw, hh, isSelf) {
-        if (Theme.reduceMotion || hcx < -900) {
+        if (Theme.reduceMotion || !isSelf) {
             return { tx: 0, ty: 0, scale: 1.0, z: 0 };
         }
-        if (isSelf) {
-            return {
-                tx: 0,
-                ty: 0,
-                scale: 1.0 + hoverGrowPx / Math.max(1, Math.max(w, h)),
-                z: 4
-            };
-        }
-        const dx = cx - hcx;
-        const dy = cy - hcy;
-        const d = Math.hypot(dx, dy);
-        if (d <= 0.1 || d >= hoverPushRadius) {
-            return { tx: 0, ty: 0, scale: 1.0, z: 0 };
-        }
-        const k = Math.max(0, 1.0 - d / hoverPushRadius);
         return {
-            tx: (dx / d) * hoverPushMaxPx * k,
-            ty: (dy / d) * hoverPushMaxPx * k,
-            scale: 1.0 - hoverShrinkMax * k,
-            z: 0
+            tx: 0,
+            ty: 0,
+            scale: 1.0 + hoverGrowPx / Math.max(1, Math.max(w, h)),
+            z: 4
         };
     }
 
