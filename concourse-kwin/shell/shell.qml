@@ -1832,11 +1832,14 @@ ShellRoot {
             }
         }
 
-        // Click empty Desktop canvas to exit hold-to-edit mode cleanly
+        // Click empty Desktop canvas to exit hold-to-edit mode & close power menu cleanly
         MouseArea {
             anchors.fill: parent
             z: 2
-            onClicked: desktopOverlay.editMode = false
+            onClicked: {
+                desktopOverlay.editMode = false;
+                shellRoot.powerMenuOpen = false;
+            }
         }
 
         // Desktop edit mode (activated ONLY by press-and-hold 380ms on a tile!)
@@ -1877,7 +1880,8 @@ ShellRoot {
             anchors.fill: parent
             focus: shellRoot.desktopOpen
             Keys.onEscapePressed: {
-                if (desktopOverlay.kbIdx >= 0) desktopOverlay.kbIdx = -1;
+                if (shellRoot.powerMenuOpen) shellRoot.powerMenuOpen = false;
+                else if (desktopOverlay.kbIdx >= 0) desktopOverlay.kbIdx = -1;
                 else {
                     shellRoot.deckFromSearch = false;
                     SoundEngine.play("plane");
@@ -1903,6 +1907,148 @@ ShellRoot {
                         else if (tid) shellRoot.openBuiltinApp(tid);
                     }
                     ev.accepted = true;
+                }
+            }
+        }
+
+        // Dismiss power menu when clicking anywhere outside it
+        MouseArea {
+            visible: shellRoot.powerMenuOpen
+            anchors.fill: parent
+            z: 25
+            onClicked: shellRoot.powerMenuOpen = false
+        }
+
+        // Top-right Power & Session button + dropdown menu on Desktop
+        Item {
+            id: deskPowerWrap
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 44
+            anchors.rightMargin: 52
+            width: deskPowerBtn.width
+            height: deskPowerBtn.height
+            z: 30
+            readonly property color accentFg: (0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52 ? "#000000" : "#ffffff"
+
+            Rectangle {
+                id: deskPowerBtn
+                width: deskPowerRow.implicitWidth + 24
+                height: 36
+                color: (deskPowerBtnMa.containsMouse || shellRoot.powerMenuOpen) ? Theme.accent : (Theme.isDark ? "#cc141414" : "#cce8e8e8")
+                border.width: 1
+                border.color: (deskPowerBtnMa.containsMouse || shellRoot.powerMenuOpen) ? Theme.accent : Theme.borderStrong
+
+                Row {
+                    id: deskPowerRow
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Text {
+                        text: "⏻"
+                        color: (deskPowerBtnMa.containsMouse || shellRoot.powerMenuOpen) ? deskPowerWrap.accentFg : Theme.fg
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 14
+                        font.weight: Font.Normal
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        text: shellRoot.localUser
+                        color: (deskPowerBtnMa.containsMouse || shellRoot.powerMenuOpen) ? deskPowerWrap.accentFg : Theme.fg
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        text: shellRoot.powerMenuOpen ? "▴" : "▾"
+                        color: (deskPowerBtnMa.containsMouse || shellRoot.powerMenuOpen) ? deskPowerWrap.accentFg : Theme.fgMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    id: deskPowerBtnMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        SoundEngine.play("toggle");
+                        shellRoot.powerMenuOpen = !shellRoot.powerMenuOpen;
+                    }
+                }
+            }
+
+            Rectangle {
+                id: deskPowerDropdown
+                visible: shellRoot.powerMenuOpen
+                anchors.top: deskPowerBtn.bottom
+                anchors.topMargin: 4
+                anchors.right: deskPowerBtn.right
+                width: 210
+                height: deskPowerCol.implicitHeight + 16
+                color: Theme.isDark ? "#f2111111" : "#f2f0f0f0"
+                border.width: 1
+                border.color: Theme.borderStrong
+
+                Column {
+                    id: deskPowerCol
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 4
+
+                    Text {
+                        text: "power & session"
+                        color: Theme.fgMuted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 12
+                        leftPadding: 6
+                        bottomPadding: 4
+                    }
+
+                    Repeater {
+                        model: [
+                            { id: "lock",     label: "lock desktop", cmd: "" },
+                            { id: "sleep",    label: "sleep",        cmd: "sh -c 'loginctl lock-session >/dev/null 2>&1 || true; systemctl suspend'" },
+                            { id: "logout",   label: "log out",      cmd: "qdbus-qt6 org.kde.KWin /Session org.kde.KWin.Session.quit >/dev/null 2>&1 || pkill -TERM -x kwin_wayland" },
+                            { id: "restart",  label: "restart",      cmd: "systemctl reboot" },
+                            { id: "shutdown", label: "shut down",    cmd: "systemctl poweroff" }
+                        ]
+                        delegate: Rectangle {
+                            width: deskPowerCol.width
+                            height: 34
+                            color: dpwMa.containsMouse ? (modelData.id === "shutdown" ? Theme.cCrimson : Theme.accent) : Theme.tileNeutral
+                            border.width: 1
+                            border.color: dpwMa.containsMouse ? (modelData.id === "shutdown" ? Theme.cCrimson : Theme.accent) : Theme.border
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                text: modelData.label
+                                color: dpwMa.containsMouse ? (modelData.id === "shutdown" ? "#ffffff" : deskPowerWrap.accentFg) : Theme.fg
+                                font.family: Theme.fontDisplay
+                                font.pixelSize: 13
+                                font.weight: Font.Normal
+                            }
+
+                            MouseArea {
+                                id: dpwMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    shellRoot.powerMenuOpen = false;
+                                    if (modelData.id === "lock") {
+                                        shellRoot.lockSession();
+                                    } else {
+                                        SoundEngine.play("shutdown");
+                                        Quickshell.execDetached(["sh", "-c", modelData.cmd]);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
