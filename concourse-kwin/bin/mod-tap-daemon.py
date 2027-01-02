@@ -60,14 +60,39 @@ def fire_ipc(action: str) -> None:
         pass
 
 
+def _is_keyboard_device(fd: int) -> bool:
+    """Return True only for input devices that report KEY_LEFTMETA or KEY_LEFTCTRL.
+    Prevents opening mice, touchpads, and sensors (which otherwise wake select() at 1000Hz!).
+    """
+    import fcntl
+    # EVIOCGBIT(EV_KEY, 96 bytes) = _IOC(_IOC_READ, 'E', 0x20 + 0x01, 96)
+    eviocgbit_key = (2 << 30) | (96 << 16) | (ord("E") << 8) | (0x20 + EV_KEY)
+    try:
+        buf = bytearray(96)
+        fcntl.ioctl(fd, eviocgbit_key, buf, True)
+        # Exclude pointer/touchpad devices (BTN_LEFT = 0x110 = 272)
+        btn_left = 0x110
+        if (buf[btn_left // 8] >> (btn_left % 8)) & 1:
+            return False
+        for key in (KEY_LEFTMETA, KEY_RIGHTMETA, KEY_LEFTCTRL, KEY_RIGHTCTRL):
+            if (buf[key // 8] >> (key % 8)) & 1:
+                return True
+    except OSError:
+        return False
+    return False
+
+
 def open_keyboards() -> list[int]:
     fds: list[int] = []
     for path in sorted(glob.glob("/dev/input/event*")):
         try:
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-            fds.append(fd)
         except OSError:
             continue
+        if _is_keyboard_device(fd):
+            fds.append(fd)
+        else:
+            os.close(fd)
     return fds
 
 

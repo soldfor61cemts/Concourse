@@ -43,11 +43,26 @@ Item {
         if (!stateProc.running) stateProc.running = true;
     }
 
+    property double _lastCaptureMs: 0
+
     function capturePreviews() {
-        const wins = openWindows.filter(w => !w.minimized);
-        for (let i = 0; i < wins.length; i++) {
-            _callBridge("CapturePreview", [String(wins[i].id)]);
-        }
+        const now = Date.now();
+        // Throttle: never hammer KWin/PipeWire faster than once per 1.8s
+        if (now - root._lastCaptureMs < 1800) return;
+        root._lastCaptureMs = now;
+        const wins = openWindows.filter(w => !w.minimized).slice(0, 6);
+        if (wins.length === 0) return;
+        // Single batched DBus call instead of spawning N concurrent python3 processes!
+        const ids = wins.map(w => String(w.id));
+        Quickshell.execDetached([
+            "python3", "-c",
+            "import sys,dbus\n" +
+            "bus=dbus.SessionBus()\n" +
+            "obj=bus.get_object('org.concourse.KWinBridge','/Bridge')\n" +
+            "for wid in sys.argv[1:]:\n" +
+            "    try: obj.CapturePreview(wid, dbus_interface='org.concourse.KWinBridge')\n" +
+            "    except Exception: pass\n"
+        ].concat(ids));
         previewRevTimer.restart();
     }
 
