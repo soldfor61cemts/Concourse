@@ -90,6 +90,10 @@ PanelWindow {
     property string lastNoteName: "notes"
     property var recentAppNames: []
     property var activity: ({})
+    property string sortMode: "smart"   // "smart" | "recent" | "most used" | "a-z"
+    property var _sortedPinned: []
+    property var _musicHistory: []
+    property string _lastTrackKey: ""
     property int micPct: 80
     property bool micMuted: false
 
@@ -163,6 +167,46 @@ PanelWindow {
         const pick = (cands.length > 0 ? cands : pool)[Math.floor(Math.random() * Math.max(1, cands.length))] || "concourse";
         _lastWord = pick;
         sessionWord = pick;
+    }
+
+    function cleanTrackTitle(raw) {
+        let s = String(raw || "");
+        s = s.replace(/\s*[\(\[]\s*(official\s*(music\s*)?video|official\s*audio|lyric(s)?\s*video|hd|4k|remaster(ed)?|mv|visualizer)\s*[\)\]]/gi, "");
+        s = s.replace(/\s*-\s*VEVO\b/gi, "").replace(/\bVEVO\b/gi, "");
+        const artist = (activePlayer && activePlayer.trackArtist) ? String(activePlayer.trackArtist).replace(/\s*-\s*Topic$/i, "").replace(/\bVEVO\b/gi, "").trim() : "";
+        if (artist.length > 0 && s.toLowerCase().indexOf(artist.toLowerCase() + " - ") === 0) {
+            s = s.slice(artist.length + 3);
+        }
+        return s.trim() || String(raw || "");
+    }
+
+    function cleanTrackArtist(raw) {
+        return String(raw || "").replace(/\s*-\s*Topic$/i, "").replace(/\s*VEVO\b/gi, "").trim();
+    }
+
+    function resortPinned() {
+        const arr = (pinnedTiles || []).map((t, i) => ({
+            tile: t,
+            origIdx: i,
+            name: String((t && t.name) || "").toLowerCase(),
+            uses: Number((t && t.uses) || 1),
+            agoDays: Number((t && t.agoDays) || 0)
+        }));
+        if (sortMode === "a-z") {
+            arr.sort((a, b) => a.name.localeCompare(b.name));
+        } else if (sortMode === "recent") {
+            arr.sort((a, b) => a.agoDays - b.agoDays || a.name.localeCompare(b.name));
+        } else if (sortMode === "most used") {
+            arr.sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name));
+        } else {
+            // Smart: pinned first, then 7-day half-life decayed usage score
+            arr.sort((a, b) => {
+                const sa = a.uses * Math.pow(0.5, a.agoDays / 7.0);
+                const sb = b.uses * Math.pow(0.5, b.agoDays / 7.0);
+                return sb - sa || a.name.localeCompare(b.name);
+            });
+        }
+        _sortedPinned = arr;
     }
 
     function fmtDur(sec) {
@@ -377,6 +421,7 @@ PanelWindow {
         enterAnim.restart();
         if (!Theme.reduceMotion) staggerTimer.restart();
         refreshLiveData();
+        resortPinned();
         kbScope.forceActiveFocus();
     }
     function _startExit() {
@@ -937,19 +982,51 @@ PanelWindow {
                         spacing: 96
 
                         // ═════════════════════════════════════════════════════
-                        // SECTION 1: NOW (dense 5-row grid matching metro-motion2.html!)
+                        // SECTION 1: NOW (dense 5-row grid + integrated pinned tiles + sort bar)
                         // ═════════════════════════════════════════════════════
                         Column {
                             spacing: 8
-                            Text {
-                                text: "now"
-                                color: Theme.fg
-                                font.family: Theme.fontDisplay
-                                font.pixelSize: deckWin.secTitleSize
-                                font.weight: Font.Light
+                            Row {
+                                spacing: 18
+                                Text {
+                                    text: "now"
+                                    color: Theme.fg
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: deckWin.secTitleSize
+                                    font.weight: Font.Light
+                                }
+                                Row {
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 5
+                                    spacing: 4
+                                    visible: deckWin._sortedPinned.length > 0
+                                    Repeater {
+                                        model: ["smart", "recent", "most used", "a-z"]
+                                        delegate: Rectangle {
+                                            readonly property bool active: deckWin.sortMode === modelData
+                                            width: sLbl.implicitWidth + 16
+                                            height: 24
+                                            color: active ? Theme.accent : "#242424"
+                                            Text {
+                                                id: sLbl
+                                                anchors.centerIn: parent
+                                                text: modelData
+                                                color: active ? ((0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52 ? "#000000" : "#ffffff") : "#cfcfcf"
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 12
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: { deckWin.sortMode = modelData; deckWin.resortPinned(); }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Item {
-                                readonly property int cols: 10
+                                readonly property int pinCols: deckWin._sortedPinned.length > 0 ? Math.ceil(deckWin._sortedPinned.length / 5) : 0
+                                readonly property int cols: 10 + pinCols
                                 width: cols * (deckWin.u + deckWin.gap) - deckWin.gap
                                 height: 5 * (deckWin.u + deckWin.gap) - deckWin.gap
 
@@ -1086,6 +1163,30 @@ PanelWindow {
                                 MTile { col: 8; row: 4; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#2c3f54" : deckWin.tileBg
                                         label: "search"; big: "super+space"; sub: "apps · files · math"
                                         onClicked: deckWin.openSearch() }
+
+                                // Integrated Pinned Tiles (columns 10+, sorted on open)
+                                Repeater {
+                                    model: deckWin._sortedPinned
+                                    delegate: MTile {
+                                        readonly property var pTile: modelData.tile
+                                        readonly property string pKey: String((pTile && (pTile.appId || pTile.name)) || "").toLowerCase().replace(/\.desktop$/i, "").replace(/^concourse-/, "")
+                                        readonly property var pAct: deckWin.activity[pKey] || null
+                                        col: 10 + Math.floor(index / 5)
+                                        row: index % 5
+                                        step: 5
+                                        tileColor: deckWin.isPrism ? (pTile.color || Theme.accent) : deckWin.tileBg
+                                        logoApp: pAct ? "" : (pTile.appId || pTile.name || "")
+                                        label: (pTile.name || "app").toLowerCase()
+                                        big: pAct ? pAct.title : ""
+                                        sub: pAct ? pAct.subtitle : ""
+                                        imgSrc: (pAct && pAct.image) ? ("file://" + pAct.image) : ""
+                                        onClicked: {
+                                            if (pAct && pAct.action) deckWin.openRecentFile(pAct.action);
+                                            else deckWin.launchPinned(pTile);
+                                        }
+                                        onRightClicked: deckWin.removePinned(modelData.origIdx)
+                                    }
+                                }
                             }
                         }
 
@@ -1166,42 +1267,6 @@ PanelWindow {
                             }
                         }
 
-                        // ═════════════════════════════════════════════════════
-                        // SECTION 4: PINNED WIDGETS (only if user pinned custom widgets!)
-                        // ═════════════════════════════════════════════════════
-                        Column {
-                            visible: deckWin.pinnedTiles && deckWin.pinnedTiles.length > 0
-                            spacing: 10
-                            Row {
-                                spacing: 14
-                                Text { text: "pinned"; color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: deckWin.secTitleSize; font.weight: Font.Light }
-                                Text {
-                                    anchors.bottom: parent.bottom; anchors.bottomMargin: 6
-                                    text: deckWin.widgetEditMode ? "done" : "edit"
-                                    color: deckWin.widgetEditMode ? Theme.accentText : deckWin.dimFg
-                                    font.family: Theme.fontMono; font.pixelSize: 12
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.widgetEditMode = !deckWin.widgetEditMode }
-                                }
-                            }
-                            Grid {
-                                columns: 2; spacing: deckWin.gap
-                                Repeater {
-                                    model: deckWin.pinnedTiles || []
-                                    delegate: Rectangle {
-                                        width: deckWin.u * 2 + deckWin.gap; height: deckWin.u
-                                        color: deckWin.isPrism ? (modelData.color || Theme.accent) : deckWin.tileBg
-                                        border.width: deckWin.widgetEditMode ? 2 : 0; border.color: Theme.accent
-                                        Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.accent }
-                                        RowLayout {
-                                            anchors.fill: parent; anchors.margins: 10; spacing: 10
-                                            Text { text: (modelData.name || "app").toLowerCase(); color: Theme.fg; font.family: Theme.fontDisplay; font.pixelSize: 20; font.weight: Font.ExtraLight; Layout.fillWidth: true; elide: Text.ElideRight }
-                                            Text { visible: deckWin.widgetEditMode; text: "×"; color: Theme.cCrimson; font.pixelSize: 20; MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.removePinned(index) } }
-                                        }
-                                        MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: Qt.PointingHandCursor; onClicked: (ev) => { if (ev.button === Qt.RightButton) deckWin.widgetEditMode = !deckWin.widgetEditMode; else if (!deckWin.widgetEditMode) deckWin.launchPinned(modelData); } }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
