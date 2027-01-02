@@ -166,16 +166,55 @@ PanelWindow {
         return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
     }
 
-    function _widgetIconSrc(tile) {
-        if (!tile) return "";
-        const aid = String(tile.appId || "").toLowerCase().replace(/\.desktop$/i, "").replace(/^concourse-/, "");
-        const nm = String(tile.name || "").toLowerCase();
-        const hit = (allDesktopApps || []).find(d => {
+    function resolveAppIcon(appIdOrName) {
+        const clean = String(appIdOrName || "").toLowerCase().replace(/\.desktop$/i, "").replace(/^concourse-/, "");
+        const symbolicAliases = {
+            lens: "image-x-generic-symbolic",
+            control: "preferences-system-symbolic",
+            pulse: "audio-x-generic-symbolic",
+            web: "web-browser-symbolic",
+            firefox: "firefox-symbolic",
+            chat: "user-available-symbolic",
+            discord: "discord-symbolic",
+            steam: "steam-symbolic",
+            obs: "camera-video-symbolic",
+            krita: "applications-graphics-symbolic",
+            freecad: "applications-engineering-symbolic",
+            kicad: "applications-electronics-symbolic",
+            index: "folder-symbolic",
+            manifest: "document-edit-symbolic",
+            tunnel: "utilities-terminal-symbolic",
+            chronos: "alarm-symbolic"
+        };
+        if (typeof Quickshell.iconPath === "function") {
+            const symTry = Quickshell.iconPath(clean + "-symbolic", true) || (symbolicAliases[clean] ? Quickshell.iconPath(symbolicAliases[clean], true) : "");
+            if (symTry && symTry.length > 0 && symTry.indexOf("image://icon/") === 0) {
+                return { src: symTry, isSymbolic: true };
+            }
+        }
+        const apps = allDesktopApps || [];
+        const hit = apps.find(d => {
             if (!d) return false;
             const did = String(d.id || "").toLowerCase().replace(/\.desktop$/i, "").replace(/^concourse-/, "");
-            return did === aid || did.split(".").pop() === aid || String(d.name || "").toLowerCase() === nm;
+            const dnm = String(d.name || "").toLowerCase();
+            return did === clean || did.split(".").pop() === clean || dnm === clean || dnm.indexOf(clean) === 0;
         });
-        return (hit && hit.icon && typeof Quickshell.iconPath === "function") ? (Quickshell.iconPath(hit.icon, true) || "") : "";
+        if (hit && hit.icon && typeof Quickshell.iconPath === "function") {
+            const ic = Quickshell.iconPath(hit.icon, true) || "";
+            if (ic.length > 0) {
+                return { src: ic, isSymbolic: String(hit.icon).indexOf("-symbolic") !== -1 };
+            }
+        }
+        if (typeof Quickshell.iconPath === "function") {
+            const direct = Quickshell.iconPath(clean, true) || "";
+            if (direct.length > 0) return { src: direct, isSymbolic: false };
+        }
+        return { src: "", isSymbolic: false };
+    }
+
+    function _widgetIconSrc(tile) {
+        if (!tile) return "";
+        return resolveAppIcon(tile.appId || tile.name || "").src;
     }
 
     function refreshLiveData() {
@@ -357,11 +396,15 @@ PanelWindow {
         property string label: ""
         property string big: ""
         property string sub: ""
+        property string logoApp: ""
         property color tileColor: deckWin.tileBg
         property bool accentFill: false
         property bool isFlipTile: false
+        property bool hasKbFocus: false
         property string imgSrc: ""
         property int step: 1
+        readonly property var _logoInfo: logoApp.length > 0 ? deckWin.resolveAppIcon(logoApp) : ({ src: "", isSymbolic: false })
+        readonly property bool isLogoMode: logoApp.length > 0 && big.length === 0 && imgSrc.length === 0
         property real tiltX: 0
         property real tiltY: 0
         property real pressScale: 1.0
@@ -384,8 +427,8 @@ PanelWindow {
         height: rowSpan * deckWin.u + (rowSpan - 1) * deckWin.gap
         color: accentFill ? Theme.accent : tileColor
         clip: true
-        border.width: 1
-        border.color: accentFill ? Qt.lighter(Theme.accent, 1.22) : deckWin.tileBorder
+        border.width: mt.hasKbFocus ? 2 : (deckWin.isPrism ? 1 : 0)
+        border.color: mt.hasKbFocus ? "#ffffff" : (deckWin.isPrism ? deckWin.tileBorder : "transparent")
         opacity: isClicked ? 1.0 : ((deckWin.turnOutActive || deckWin.revealStep < step) ? 0.0 : 1.0)
 
         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : 280); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
@@ -473,7 +516,69 @@ PanelWindow {
             gradient: Gradient { GradientStop { position: 0.0; color: "#22000000" } GradientStop { position: 1.0; color: "#bb000000" } }
         }
 
+        // Centered app logo mode for 1x1 launcher tiles (~45% tile height, white tint if symbolic)
+        Item {
+            anchors.fill: parent
+            visible: mt.isLogoMode
+            Image {
+                id: mtLogoImg
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -Math.round(mt.height * 0.07)
+                width: Math.round(mt.height * 0.45)
+                height: width
+                source: mt._logoInfo.src
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                smooth: true
+                visible: mt._logoInfo.src.length > 0 && status === Image.Ready && !mt._logoInfo.isSymbolic
+            }
+            Image {
+                id: mtLogoSymSrc
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -Math.round(mt.height * 0.07)
+                width: Math.round(mt.height * 0.45)
+                height: width
+                source: mt._logoInfo.isSymbolic ? mt._logoInfo.src : ""
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                smooth: true
+                visible: false
+            }
+            MultiEffect {
+                anchors.fill: mtLogoSymSrc
+                source: mtLogoSymSrc
+                visible: mt._logoInfo.isSymbolic && mtLogoSymSrc.status === Image.Ready
+                colorization: 1.0
+                colorizationColor: "#ffffff"
+            }
+            Text {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -Math.round(mt.height * 0.07)
+                visible: mt._logoInfo.src.length === 0
+                text: (mt.label || mt.logoApp || "?").charAt(0).toUpperCase()
+                color: "#ffffff"
+                font.family: Theme.fontDisplay
+                font.pixelSize: Math.round(mt.height * 0.34)
+                font.weight: Font.ExtraLight
+            }
+            Text {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                anchors.bottomMargin: 9
+                text: mt.label
+                color: mt.accentFill ? "#f5f5f5" : "#d0d0d0"
+                font.family: Theme.fontUi
+                font.pixelSize: 12
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
+            }
+        }
+
         ColumnLayout {
+            visible: !mt.isLogoMode
             anchors.fill: parent
             anchors.leftMargin: 13; anchors.rightMargin: 13; anchors.topMargin: 11; anchors.bottomMargin: 11
             spacing: 2
@@ -835,9 +940,9 @@ PanelWindow {
                                         label: "index"; big: deckWin.desktopCount + " items"; sub: "desktop"
                                         onClicked: deckWin.launchBuiltin("index") }
                                 MTile { col: 2; row: 2; step: 3; tileColor: deckWin.isPrism ? "#1e5c2c" : deckWin.tileBg
-                                        label: "lens"; sub: "photos"; onClicked: deckWin.launchBuiltin("lens") }
+                                        logoApp: "lens"; label: "lens"; onClicked: deckWin.launchBuiltin("lens") }
                                 MTile { col: 3; row: 2; step: 3; tileColor: deckWin.isPrism ? "#17566e" : deckWin.tileBg
-                                        label: "control"; sub: "settings"; onClicked: deckWin.launchBuiltin("control") }
+                                        logoApp: "control"; label: "control"; onClicked: deckWin.launchBuiltin("control") }
                                 MTile { col: 2; row: 3; colSpan: 2; rowSpan: 2; step: 4; isFlipTile: true; tileColor: deckWin.isPrism ? "#2c244d" : deckWin.tileBg
                                         label: "screenshots"
                                         big: deckWin.latestShotTime.length > 0 ? deckWin.latestShotTime : "—"
@@ -850,9 +955,9 @@ PanelWindow {
                                         label: "notes"; big: deckWin.lastNoteName; sub: "manifest"
                                         onClicked: deckWin.launchBuiltin("manifest") }
                                 MTile { col: 4; row: 1; step: 4; tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
-                                        label: "web"; sub: "firefox"; onClicked: deckWin.launchByName("firefox") }
+                                        logoApp: "firefox"; label: "firefox"; onClicked: deckWin.launchByName("firefox") }
                                 MTile { col: 5; row: 1; step: 4; tileColor: deckWin.isPrism ? "#2c2f6e" : deckWin.tileBg
-                                        label: "chat"; sub: "discord"; onClicked: deckWin.launchByName("discord") }
+                                        logoApp: "discord"; label: "discord"; onClicked: deckWin.launchByName("discord") }
                                 MTile { col: 4; row: 2; colSpan: 2; step: 4; isFlipTile: true; tileColor: deckWin.isPrism ? "#2c3f54" : deckWin.tileBg
                                         label: "clipboard"
                                         big: deckWin.clipboardEntries.length > 0 ? String(deckWin.clipboardEntries[0]).replace(/\s+/g, " ").trim() : "empty"
@@ -881,27 +986,27 @@ PanelWindow {
                                         sub: (deckWin.notifications && deckWin.notifications.length > 0) ? (deckWin.notifications[0].title || "") : "all caught up"
                                         onClicked: { if (deckWin.notifications && deckWin.notifications.length > 0) deckWin.dismissNotification(0); } }
                                 MTile { col: 6; row: 2; step: 5; tileColor: deckWin.isPrism ? "#1c2f4f" : deckWin.tileBg
-                                        label: "steam"; sub: "games"; onClicked: deckWin.launchByName("steam") }
+                                        logoApp: "steam"; label: "steam"; onClicked: deckWin.launchByName("steam") }
                                 MTile { col: 7; row: 2; step: 5; tileColor: deckWin.isPrism ? "#4c2270" : deckWin.tileBg
-                                        label: "obs"; sub: "record"; onClicked: deckWin.launchByName("obs") }
+                                        logoApp: "obs"; label: "obs"; onClicked: deckWin.launchByName("obs") }
                                 MTile { col: 6; row: 3; colSpan: 2; rowSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#2a3548" : "#2e2e2e"
                                         label: "all apps"; big: String(deckWin.appCount); sub: "browse installed →"
                                         onClicked: deckWin.goAllApps() }
 
-                                // Col 8-9: Custom Pinned App Widgets
+                                // Col 8-9: App Launchers / Live Activity Tiles
                                 MTile { col: 8; row: 0; step: 5; tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
-                                        label: "freecad"; sub: "cad"; onClicked: deckWin.launchByName("freecad") }
+                                        logoApp: "freecad"; label: "freecad"; onClicked: deckWin.launchByName("freecad") }
                                 MTile { col: 9; row: 0; step: 5; tileColor: deckWin.isPrism ? "#1e5c2c" : deckWin.tileBg
-                                        label: "kicad"; sub: "pcb"; onClicked: deckWin.launchByName("kicad") }
+                                        logoApp: "kicad"; label: "kicad"; onClicked: deckWin.launchByName("kicad") }
                                 MTile { col: 8; row: 1; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#4d2308" : deckWin.tileBg
-                                        label: "matlab"; big: "matlab"; sub: "engineering"; onClicked: deckWin.launchByName("matlab") }
+                                        logoApp: "matlab"; label: "matlab"; onClicked: deckWin.launchByName("matlab") }
                                 MTile { col: 8; row: 2; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#17566e" : deckWin.tileBg
                                         label: "downloads"; big: deckWin.recentFiles.length > 1 ? deckWin.recentFiles[1].name : "open"; sub: "files"
                                         onClicked: { if (deckWin.recentFiles.length > 1) deckWin.openRecentFile(deckWin.recentFiles[1].path); else deckWin.launchBuiltin("index"); } }
                                 MTile { col: 8; row: 3; step: 5; tileColor: deckWin.isPrism ? "#6e1c47" : deckWin.tileBg
-                                        label: "krita"; sub: "paint"; onClicked: deckWin.launchByName("krita") }
+                                        logoApp: "krita"; label: "krita"; onClicked: deckWin.launchByName("krita") }
                                 MTile { col: 9; row: 3; step: 5; tileColor: deckWin.isPrism ? "#4c2270" : deckWin.tileBg
-                                        label: "pulse"; sub: "music"; onClicked: deckWin.launchBuiltin("pulse") }
+                                        logoApp: "pulse"; label: "pulse"; onClicked: deckWin.launchBuiltin("pulse") }
                                 MTile { col: 8; row: 4; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#2c3f54" : deckWin.tileBg
                                         label: "search"; big: "super+space"; sub: "apps · files · math"
                                         onClicked: deckWin.openSearch() }
