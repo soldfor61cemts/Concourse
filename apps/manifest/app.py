@@ -181,23 +181,14 @@ class ManifestWindow(QMainWindow):
     def open_dialog(self) -> None:
         if not self._confirm_discard_if_dirty():
             return
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Open file",
-            str(Path.home()),
-            options=QFileDialog.Option.DontUseNativeDialog,
-        )
+        from concourse_ui.dialog import ask_open_file
+        path = ask_open_file(self, str(Path(self.current_file).parent), "open file", theme.accent)
         if path:
-            sound.play("press")
             self.load_file(path)
 
     def save_as_dialog(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save file as",
-            self.current_file,
-            options=QFileDialog.Option.DontUseNativeDialog,
-        )
+        from concourse_ui.dialog import ask_save_file
+        path = ask_save_file(self, self.current_file, "save as", theme.accent)
         if path:
             self.current_file = path
             self.save_file()

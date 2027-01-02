@@ -505,15 +505,17 @@ class ControlWindow(QMainWindow):
                 wp_grid.setColumnStretch(c, 1)
 
         def _browse_image() -> None:
+            from concourse_ui.dialog import ask_open_file
             start = str(Path.home() / "Pictures") if (Path.home() / "Pictures").is_dir() else str(Path.home())
-            chosen, _ = QFileDialog.getOpenFileName(w, "Select Wallpaper", start, "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+            chosen = ask_open_file(w, start, "select wallpaper", theme.accent, (".png", ".jpg", ".jpeg", ".webp", ".bmp"))
             if chosen:
                 _select_wp(chosen)
                 _scan_wallpapers(Path(chosen).parent)
 
         def _browse_folder() -> None:
+            from concourse_ui.dialog import ask_open_folder
             start = str(Path.home() / "Pictures") if (Path.home() / "Pictures").is_dir() else str(Path.home())
-            chosen = QFileDialog.getExistingDirectory(w, "Select Wallpaper Folder", start)
+            chosen = ask_open_folder(w, start, "select wallpaper folder", theme.accent)
             if chosen:
                 _scan_wallpapers(Path(chosen))
 
@@ -1021,14 +1023,26 @@ class ControlWindow(QMainWindow):
             res = ask_confirm(self, "log out?", "any unsaved work will be closed.", theme.accent)
             status.setText(f"confirm result: {res}")
 
+        def _test_save_as():
+            from concourse_ui.dialog import ask_save_file
+            res = ask_save_file(self, str(Path.home() / "Documents" / "report.pdf"), "save as", theme.accent)
+            status.setText(f"save as result: {res or 'cancelled'}")
+
+        def _test_open_file():
+            from concourse_ui.dialog import ask_open_file
+            res = ask_open_file(self, str(Path.home() / "Downloads"), "open file", theme.accent)
+            status.setText(f"open file result: {res or 'cancelled'}")
+
         for i, (lbl, fn) in enumerate([
             ("test: save changes", _test_save),
             ("test: open with", _test_open_with),
             ("test: confirm", _test_confirm),
+            ("test: save as", _test_save_as),
+            ("test: open file", _test_open_file),
         ]):
             pb = MetroButton(lbl)
             pb.clicked.connect(lambda _=False, f=fn: f())
-            pgrid.addWidget(pb, 0, i)
+            pgrid.addWidget(pb, i // 3, i % 3)
         l.addLayout(pgrid)
         l.addStretch(1)
         return w
