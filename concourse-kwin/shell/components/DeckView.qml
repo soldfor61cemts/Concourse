@@ -379,7 +379,26 @@ PanelWindow {
 
     // ── Timers & Animations ───────────────────────────────────────────────────
     Timer { interval: 60000; repeat: true; running: deckWin.visible; onTriggered: deckWin.refreshLiveData() }
-    Timer { interval: 1000; repeat: true; running: deckWin.visible && deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying; onTriggered: { if (deckWin.activePlayer) deckWin.mprisPosSec = deckWin.activePlayer.position || 0; } }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: deckWin.visible && deckWin.activePlayer !== null
+        onTriggered: {
+            if (!deckWin.activePlayer) return;
+            deckWin.mprisPosSec = deckWin.activePlayer.position || 0;
+            const t = deckWin.cleanTrackTitle(deckWin.activePlayer.trackTitle || "");
+            const a = deckWin.cleanTrackArtist(deckWin.activePlayer.trackArtist || "");
+            const key = t + "|" + a;
+            if (t.length > 0 && key !== deckWin._lastTrackKey) {
+                if (deckWin._lastTrackKey.length > 0) {
+                    const prev = deckWin._lastTrackKey.split("|");
+                    const hist = [{ title: prev[0], artist: prev[1] || "" }].concat(deckWin._musicHistory.filter(x => x.title !== prev[0])).slice(0, 5);
+                    deckWin._musicHistory = hist;
+                }
+                deckWin._lastTrackKey = key;
+            }
+        }
+    }
     Timer { interval: 80; repeat: true; running: deckWin.open && !Theme.reduceMotion && !deckWin.isPrism; onTriggered: deckWin.driftPhase += 0.03 }
     Timer { interval: Motion.liveFlipIntervalMs; repeat: true; running: deckWin.open && !Theme.reduceMotion; onTriggered: { deckWin._flipTick = (deckWin._flipTick + 1) % 3; deckWin.flipLive = !deckWin.flipLive; } }
     Timer { id: headerCycleTimer; interval: 3600; repeat: true; running: deckWin.open && !Theme.reduceMotion; onTriggered: headerSwapAnim.restart() }
@@ -1039,8 +1058,8 @@ PanelWindow {
                                         onClicked: { if (deckWin.continueWin) deckWin.resumeWindow(String(deckWin.continueWin.id)); else deckWin.launchBuiltin("tunnel"); } }
                                 MTile { col: 0; row: 2; colSpan: 2; rowSpan: 1; step: 2; tileColor: deckWin.isPrism ? "#6e1c47" : deckWin.tileBg
                                         label: "now playing"
-                                        big: (deckWin.activePlayer && deckWin.activePlayer.trackTitle) ? deckWin.activePlayer.trackTitle : "nothing"
-                                        sub: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.activePlayer.trackArtist : "playing"
+                                        big: (deckWin.activePlayer && deckWin.activePlayer.trackTitle) ? deckWin.cleanTrackTitle(deckWin.activePlayer.trackTitle) : "nothing"
+                                        sub: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.cleanTrackArtist(deckWin.activePlayer.trackArtist) : "playing"
                                         onClicked: { if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying(); else deckWin.launchBuiltin("pulse"); } }
                                 MTile { col: 0; row: 3; step: 2; tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
                                         label: "clock"; big: deckWin.timeStr; sub: deckWin.weekdayStr
@@ -1191,10 +1210,11 @@ PanelWindow {
                         }
 
                         // ═════════════════════════════════════════════════════
-                        // SECTION 2: MUSIC (matching metro-motion2.html!)
+                        // SECTION 2: MUSIC (matching concourse-surfaces.html!)
                         // ═════════════════════════════════════════════════════
                         Column {
-                            spacing: 8
+                            spacing: 12
+                            width: Math.max(600, deckWin.u * 4 + 260)
                             Text {
                                 text: "music"
                                 color: Theme.fg
@@ -1202,30 +1222,149 @@ PanelWindow {
                                 font.pixelSize: deckWin.secTitleSize
                                 font.weight: Font.Light
                             }
-                            Item {
-                                width: 4 * (deckWin.u + deckWin.gap) - deckWin.gap
-                                height: 5 * (deckWin.u + deckWin.gap) - deckWin.gap
-
-                                MTile { col: 0; row: 0; colSpan: 2; rowSpan: 2; step: 3; accentFill: deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying
-                                        tileColor: deckWin.isPrism ? "#6e1c47" : deckWin.tileBg
-                                        label: deckWin.activePlayer ? (deckWin.activePlayer.isPlaying ? "playing" : "paused") : "pulse"
-                                        big: (deckWin.activePlayer && deckWin.activePlayer.trackTitle) ? deckWin.activePlayer.trackTitle : "music"
-                                        sub: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.activePlayer.trackArtist : "nothing playing"
-                                        onClicked: { if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying(); else deckWin.launchBuiltin("pulse"); } }
-                                MTile { col: 2; row: 0; colSpan: 2; step: 4; tileColor: deckWin.isPrism ? "#4c2270" : deckWin.tileBg
-                                        label: "previous"; big: "← prev"; sub: "track"
-                                        onClicked: { if (deckWin.activePlayer && deckWin.activePlayer.canGoPrevious) deckWin.activePlayer.previous(); } }
-                                MTile { col: 2; row: 1; colSpan: 2; step: 4; tileColor: deckWin.isPrism ? "#17566e" : deckWin.tileBg
-                                        label: "next"; big: "next →"; sub: "track"
-                                        onClicked: { if (deckWin.activePlayer && deckWin.activePlayer.canGoNext) deckWin.activePlayer.next(); } }
-                                MTile { col: 0; row: 2; colSpan: 2; rowSpan: 2; step: 4; tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
-                                        label: "position"
-                                        big: deckWin.activePlayer ? deckWin.fmtDur(deckWin.mprisPosSec) : "00:00"
-                                        sub: (deckWin.activePlayer && deckWin.activePlayer.length > 0) ? ("/ " + deckWin.fmtDur(deckWin.activePlayer.length)) : "open pulse"
-                                        onClicked: deckWin.launchBuiltin("pulse") }
-                                MTile { col: 2; row: 2; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#1e5c2c" : deckWin.tileBg
-                                        label: "open player"; big: "pulse"; sub: "library & queue"
-                                        onClicked: deckWin.launchBuiltin("pulse") }
+                            Row {
+                                spacing: 26
+                                // Album art square
+                                Rectangle {
+                                    width: Math.min(260, deckWin.u * 2 + deckWin.gap)
+                                    height: width
+                                    color: Theme.accent
+                                    clip: true
+                                    Image {
+                                        anchors.fill: parent
+                                        source: (deckWin.activePlayer && deckWin.activePlayer.trackArtUrl) ? deckWin.activePlayer.trackArtUrl : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        visible: source.toString().length > 0 && status === Image.Ready
+                                    }
+                                    Text {
+                                        anchors.left: parent.left
+                                        anchors.bottom: parent.bottom
+                                        anchors.leftMargin: 16
+                                        anchors.bottomMargin: 12
+                                        visible: !deckWin.activePlayer || !deckWin.activePlayer.trackArtUrl || String(deckWin.activePlayer.trackArtUrl).length === 0
+                                        text: "♪"
+                                        color: (0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52 ? "#000000" : "#ffffff"
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 64
+                                        font.weight: Font.ExtraLight
+                                    }
+                                }
+                                // Track info + seekable bar + controls + recently played
+                                Column {
+                                    width: Math.max(360, deckWin.u * 2 + 120)
+                                    spacing: 6
+                                    Text {
+                                        width: parent.width
+                                        text: (deckWin.activePlayer && deckWin.activePlayer.trackTitle) ? deckWin.cleanTrackTitle(deckWin.activePlayer.trackTitle) : "nothing playing"
+                                        color: Theme.fg
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 32
+                                        font.weight: Font.ExtraLight
+                                        wrapMode: Text.WordWrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        text: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.cleanTrackArtist(deckWin.activePlayer.trackArtist) : "open pulse to play music"
+                                        color: deckWin.dimFg
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 13
+                                        elide: Text.ElideRight
+                                    }
+                                    // Seekable progress bar
+                                    Item {
+                                        width: parent.width
+                                        height: 22
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width
+                                            height: 4
+                                            color: "#333333"
+                                            Rectangle {
+                                                readonly property real len: (deckWin.activePlayer && deckWin.activePlayer.length > 0) ? deckWin.activePlayer.length : 0
+                                                width: len > 0 ? parent.width * Math.max(0, Math.min(1, deckWin.mprisPosSec / len)) : 0
+                                                height: parent.height
+                                                color: Theme.accent
+                                            }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: (ev) => {
+                                                if (!deckWin.activePlayer || !deckWin.activePlayer.canSeek || !(deckWin.activePlayer.length > 0)) return;
+                                                const frac = Math.max(0, Math.min(1, ev.x / width));
+                                                const target = frac * deckWin.activePlayer.length;
+                                                deckWin.activePlayer.position = target;
+                                                deckWin.mprisPosSec = target;
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        text: deckWin.activePlayer
+                                            ? (deckWin.fmtDur(deckWin.mprisPosSec) + (deckWin.activePlayer.length > 0 ? (" / " + deckWin.fmtDur(deckWin.activePlayer.length)) : ""))
+                                            : "00:00 / 00:00"
+                                        color: deckWin.dimFg
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 12
+                                    }
+                                    // Transport buttons
+                                    Row {
+                                        topPadding: 10
+                                        spacing: 6
+                                        Repeater {
+                                            model: [
+                                                { id: "prev", label: "previous", primary: false },
+                                                { id: "pp",   label: (deckWin.activePlayer && deckWin.activePlayer.isPlaying) ? "pause" : "play", primary: true },
+                                                { id: "next", label: "next", primary: false },
+                                                { id: "open", label: "pulse", primary: false }
+                                            ]
+                                            delegate: Rectangle {
+                                                width: 106; height: 38
+                                                color: modelData.primary ? Theme.accent : (mbMa.containsMouse ? "#383838" : "#262626")
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: modelData.label
+                                                    color: modelData.primary ? ((0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52 ? "#000000" : "#ffffff") : "#ffffff"
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 13
+                                                }
+                                                MouseArea {
+                                                    id: mbMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        if (modelData.id === "prev" && deckWin.activePlayer && deckWin.activePlayer.canGoPrevious) deckWin.activePlayer.previous();
+                                                        else if (modelData.id === "pp") {
+                                                            if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying();
+                                                            else deckWin.launchBuiltin("pulse");
+                                                        }
+                                                        else if (modelData.id === "next" && deckWin.activePlayer && deckWin.activePlayer.canGoNext) deckWin.activePlayer.next();
+                                                        else if (modelData.id === "open") deckWin.launchBuiltin("pulse");
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    // Recently played history
+                                    Column {
+                                        topPadding: 14
+                                        width: parent.width
+                                        spacing: 4
+                                        visible: deckWin._musicHistory.length > 0
+                                        Text { text: "recently played"; color: deckWin.dimFg; font.family: Theme.fontUi; font.pixelSize: 12 }
+                                        Repeater {
+                                            model: deckWin._musicHistory
+                                            delegate: RowLayout {
+                                                width: parent.width
+                                                Text { text: modelData.title; color: "#d0d0d0"; font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Light; elide: Text.ElideRight; Layout.fillWidth: true }
+                                                Text { text: modelData.artist; color: deckWin.dimFg; font.family: Theme.fontUi; font.pixelSize: 12; elide: Text.ElideRight }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
