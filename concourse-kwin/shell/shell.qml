@@ -981,7 +981,7 @@ ShellRoot {
                         color: "#ffffff"
                         font.family: Theme.fontDisplay
                         font.pixelSize: 14
-                        font.weight: Font.Medium
+                        font.weight: Font.Normal
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -1080,7 +1080,7 @@ ShellRoot {
                             color: compositor.activeWorkspace === modelData ? "#ffffff" : Theme.fgDim
                             font.family: Theme.fontMono
                             font.pixelSize: 12
-                            font.weight: compositor.activeWorkspace === modelData ? Font.DemiBold : Font.Normal
+                            font.weight: Font.Normal
                         }
                         MouseArea {
                             id: wsMa
@@ -1199,7 +1199,7 @@ ShellRoot {
                     color: Theme.fg
                     font.family: Theme.fontMono
                     font.pixelSize: 12
-                    font.weight: Font.Medium
+                    font.weight: Font.Normal
                 }
             }
         }
@@ -1569,7 +1569,7 @@ ShellRoot {
                         anchors.fill: parent; anchors.margins: 8; spacing: 2
                         RowLayout {
                             width: parent.width
-                            Text { text: modelData.title; color: Theme.fg; font.pixelSize: 12; font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideRight }
+                            Text { text: modelData.title; color: Theme.fg; font.pixelSize: 12; font.weight: Font.Normal; Layout.fillWidth: true; elide: Text.ElideRight }
                             Text { text: modelData.time; color: Theme.fgDim; font.family: Theme.fontMono; font.pixelSize: 12 }
                         }
                         Text { text: modelData.body; color: Theme.fgMuted; font.pixelSize: 12; elide: Text.ElideRight; width: parent.width }

@@ -206,8 +206,8 @@ class MetroFileDialog(QDialog):
         self.setStyleSheet(
             f"""
             QDialog {{ background: #161616; border: 1px solid #333333; }}
-            QLabel#fdTitle {{ color: #ffffff; font-family: "Open Sans"; font-size: 36px; font-weight: 200; background: transparent; }}
-            QLabel#fdPath {{ color: #999999; font-family: "Noto Sans Mono"; font-size: 12px; background: transparent; }}
+            QLabel#fdTitle {{ color: #ffffff; font-family: "Open Sans"; font-size: 36px; font-weight: 300; background: transparent; }}
+            QLabel#fdPath {{ color: #999999; font-family: "Noto Sans Mono"; font-size: 12px; font-weight: 400; background: transparent; }}
             QPushButton#placeBtn {{
                 background: transparent; color: #888888; border: none;
                 text-align: left; padding: 6px 4px; font-family: "Open Sans"; font-size: 18px; font-weight: 300;
@@ -216,14 +216,14 @@ class MetroFileDialog(QDialog):
             QPushButton#placeBtn[active="true"] {{ color: #ffffff; font-weight: 400; }}
             QListWidget {{
                 background: #121212; color: #e8e8e8; border: none;
-                font-family: "Open Sans"; font-size: 15px; outline: none;
+                font-family: "Open Sans"; font-size: 14px; font-weight: 400; outline: none;
             }}
-            QListWidget::item {{ padding: 9px 12px; border: none; }}
+            QListWidget::item {{ padding: 9px 12px; border: none; font-weight: 400; }}
             QListWidget::item:hover {{ background: #222222; }}
             QListWidget::item:selected {{ background: {accent}; color: {fg_on_acc}; }}
             QLineEdit {{
                 background: #0d0d0d; color: #f2f2f2; border: 1px solid #3a3a3a;
-                padding: 10px 12px; font-family: "Open Sans"; font-size: 14px;
+                padding: 10px 12px; font-family: "Open Sans"; font-size: 14px; font-weight: 400;
                 selection-background-color: {accent}; selection-color: {fg_on_acc};
             }}
             QLineEdit:focus {{
@@ -232,7 +232,7 @@ class MetroFileDialog(QDialog):
             }}
             QPushButton#actBtn {{
                 background: #2a2a2a; color: #ffffff; border: none;
-                padding: 10px 26px; min-width: 108px; font-family: "Open Sans"; font-size: 14px;
+                padding: 10px 26px; min-width: 108px; font-family: "Open Sans"; font-size: 14px; font-weight: 400;
             }}
             QPushButton#actBtn:hover {{ background: #3a3a3a; }}
             QPushButton#actBtn[primary="true"] {{ background: {accent}; color: {fg_on_acc}; }}
@@ -461,7 +461,11 @@ if __name__ == "__main__":
 
     req = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
     app = QApplication(sys.argv[:1])
+    app.setApplicationName("concourse-dialog")
+    app.setDesktopFileName("concourse-dialog")
     app.setStyle("Fusion")
+    from PyQt6.QtGui import QFont
+    app.setFont(QFont("Open Sans", 10, QFont.Weight.Normal))
     accent_hex = str(req.get("accent") or "#8cbf26")
     try:
         cfg_p = Path.home() / ".config" / "concourse" / "settings.json"

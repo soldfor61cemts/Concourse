@@ -88,11 +88,11 @@ cp.optionxform = str
 cp.read(src, encoding="utf-8")
 cp.setdefault("General", {})
 cp["General"]["ColorScheme"] = "ConcourseMetro"
-cp["General"]["font"] = "Open Sans,10,-1,5,400,0,0,0,0,0"
-cp["General"]["fixed"] = "Noto Sans Mono,10,-1,5,400,0,0,0,0,0"
-cp["General"]["menuFont"] = "Open Sans,10,-1,5,400,0,0,0,0,0"
-cp["General"]["toolBarFont"] = "Open Sans,10,-1,5,400,0,0,0,0,0"
-cp["General"]["smallestReadableFont"] = "Open Sans,8,-1,5,400,0,0,0,0,0"
+cp["General"]["font"] = "Open Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+cp["General"]["fixed"] = "Noto Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+cp["General"]["menuFont"] = "Open Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+cp["General"]["toolBarFont"] = "Open Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+cp["General"]["smallestReadableFont"] = "Open Sans,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 cp.setdefault("KDE", {})
 cp["KDE"]["widgetStyle"] = "Fusion"
 cp["KDE"]["SingleClick"] = "false"

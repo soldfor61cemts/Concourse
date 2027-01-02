@@ -274,7 +274,7 @@ class ControlWindow(QMainWindow):
 
     def _cap(self, text: str) -> QLabel:
         l = QLabel(text)
-        l.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px; font-weight: 600; letter-spacing: 0.9px;")
+        l.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px; font-weight: 400; letter-spacing: 0.9px;")
         return l
 
     def _build_appearance(self) -> QWidget:
