@@ -112,6 +112,11 @@ PanelWindow {
     property var _clickedTile: null
     property var _lastTileRect: null
     property color _lastTileColor: Theme.accent
+    property var _hoveredTile: null
+    property real _hovCx: -9999
+    property real _hovCy: -9999
+    property real _hovW: 0
+    property real _hovH: 0
     property int revealStep: 0
     property int _pushRight: 0
     property int _pushLeft: 0
@@ -356,6 +361,9 @@ PanelWindow {
         _animatingOut = false;
         turnOutActive = false;
         _clickedTile = null;
+        _hoveredTile = null;
+        _hovCx = -9999;
+        _hovCy = -9999;
         _pushRight = 0;
         _pushLeft = 0;
         headerPhase = 0;
@@ -430,6 +438,16 @@ PanelWindow {
             return pt ? pt.y : mt.y;
         }
         readonly property bool isClicked: deckWin._clickedTile === mt
+        readonly property bool isHovSelf: deckWin._hoveredTile === mt || mt.hasKbFocus
+        readonly property var _pushInfo: Motion.calcHoverPush(
+            mt.screenX + mt.width / 2, mt.screenY + mt.height / 2, mt.width, mt.height,
+            deckWin._hovCx, deckWin._hovCy, deckWin._hovW, deckWin._hovH,
+            isHovSelf
+        )
+        property real hovTx: _pushInfo.tx
+        property real hovTy: _pushInfo.ty
+        property real hovScale: _pushInfo.scale
+        z: isHovSelf ? 8 : (mt.isClicked ? 10 : 0)
         signal clicked()
         signal rightClicked()
 
@@ -447,6 +465,9 @@ PanelWindow {
         Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
         Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
         Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+        Behavior on hovTx { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.hoverPushMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+        Behavior on hovTy { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.hoverPushMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+        Behavior on hovScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.hoverPushMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
 
         SequentialAnimation {
             id: mtTurnOutAnim
@@ -496,7 +517,8 @@ PanelWindow {
         }
 
         transform: [
-            Scale { origin.x: mt.width / 2; origin.y: mt.height / 2; xScale: mt.pressScale; yScale: mt.pressScale },
+            Translate { x: mt.hovTx; y: mt.hovTy },
+            Scale { origin.x: mt.width / 2; origin.y: mt.height / 2; xScale: mt.pressScale * mt.hovScale; yScale: mt.pressScale * mt.hovScale },
             Rotation { origin.x: mt.width / 2; origin.y: mt.height / 2; axis { x: 0; y: 1; z: 0 } angle: mt.tiltY },
             Rotation { origin.x: mt.width / 2; origin.y: mt.height / 2; axis { x: 1; y: 0; z: 0 } angle: mt.tiltX },
             Rotation {
@@ -642,9 +664,25 @@ PanelWindow {
 
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
             property real _px: 0; property real _py: 0; property bool _dragged: false
+            onEntered: {
+                if (Theme.reduceMotion) return;
+                deckWin._hoveredTile = mt;
+                deckWin._hovCx = mt.screenX + mt.width / 2;
+                deckWin._hovCy = mt.screenY + mt.height / 2;
+                deckWin._hovW = mt.width;
+                deckWin._hovH = mt.height;
+            }
+            onExited: {
+                if (deckWin._hoveredTile === mt) {
+                    deckWin._hoveredTile = null;
+                    deckWin._hovCx = -9999;
+                    deckWin._hovCy = -9999;
+                }
+            }
             onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, mt.width, mt.height); mt.tiltX = t.rx; mt.tiltY = t.ry; mt.pressScale = t.scale; }
             onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; mt.tiltX = 0; mt.tiltY = 0; mt.pressScale = 1.0; } }
             onReleased: { mt.tiltX = 0; mt.tiltY = 0; mt.pressScale = 1.0; }

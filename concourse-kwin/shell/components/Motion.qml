@@ -36,6 +36,40 @@ QtObject {
     readonly property int liveFlipIntervalMs: 2600
     readonly property int liveFlipDurationMs: 620
 
+    // Magnetic hover push (concourse-surfaces.html)
+    readonly property int hoverPushMs: 180
+    readonly property real hoverGrowPx: 12.0
+    readonly property real hoverPushRadius: 320.0
+    readonly property real hoverPushMaxPx: 9.0
+    readonly property real hoverShrinkMax: 0.04
+
+    function calcHoverPush(cx, cy, w, h, hcx, hcy, hw, hh, isSelf) {
+        if (Theme.reduceMotion || hcx < -900) {
+            return { tx: 0, ty: 0, scale: 1.0, z: 0 };
+        }
+        if (isSelf) {
+            return {
+                tx: 0,
+                ty: 0,
+                scale: 1.0 + hoverGrowPx / Math.max(1, Math.max(w, h)),
+                z: 4
+            };
+        }
+        const dx = cx - hcx;
+        const dy = cy - hcy;
+        const d = Math.hypot(dx, dy);
+        if (d <= 0.1 || d >= hoverPushRadius) {
+            return { tx: 0, ty: 0, scale: 1.0, z: 0 };
+        }
+        const k = Math.max(0, 1.0 - d / hoverPushRadius);
+        return {
+            tx: (dx / d) * hoverPushMaxPx * k,
+            ty: (dy / d) * hoverPushMaxPx * k,
+            scale: 1.0 - hoverShrinkMax * k,
+            z: 0
+        };
+    }
+
     function tiltMaxDeg(width) {
         return width > 200 ? 11.0 : 17.0;
     }
