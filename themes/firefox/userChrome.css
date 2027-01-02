@@ -154,9 +154,14 @@ menuitem[_moz-menuactive="true"] {
   }
 
   #controls-bottom {
-    background: rgba(12, 12, 12, 0.88) !important;
+    background: transparent !important;
+    border: none !important;
     border-radius: 0 !important;
-    border-top: 2px solid var(--concourse-accent) !important;
+  }
+
+  #controls:hover #controls-bottom,
+  #controls:focus-within #controls-bottom {
+    background: rgba(12, 12, 12, 0.86) !important;
   }
 
   #controls button,

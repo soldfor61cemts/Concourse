@@ -189,11 +189,57 @@ if (typeof registerShortcut === "function") {
     registerShortcut("ConcoursePlane3", "Concourse: Plane 03", "Meta+3", function() { switchPlane(3); });
 }
 
-// Auto-fade Picture-in-Picture windows when the cursor reaches them so PiP never blocks UI underneath
+// Auto-dodge PiP away from terminal bottom prompt when typing in Tunnel/terminals,
+// and auto-fade PiP on mouse cursor proximity so it never blocks UI underneath.
+var _pipSavedPos = {};
+
 function isPipWindow(w) {
     if (!w) return false;
     var t = (w.caption || "").toLowerCase();
     return t.indexOf("picture-in-picture") !== -1 || t.indexOf("picture in picture") !== -1;
+}
+
+function isTerminalWindow(w) {
+    if (!w) return false;
+    var rc = (w.resourceClass || "").toString().toLowerCase();
+    var cap = (w.caption || "").toString().toLowerCase();
+    return rc.indexOf("tunnel") !== -1 || cap.indexOf("tunnel") !== -1 ||
+           rc.indexOf("kitty") !== -1 || rc.indexOf("alacritty") !== -1 ||
+           rc.indexOf("konsole") !== -1 || rc.indexOf("wezterm") !== -1 ||
+           rc.indexOf("gnome-terminal") !== -1;
+}
+
+function dodgePipForActive(active) {
+    var wins = workspace.windowList ? workspace.windowList() : [];
+    var termActive = isTerminalWindow(active);
+    var area = workspace.clientArea ? workspace.clientArea(KWin.PlacementArea, active || workspace.activeScreen, workspace.currentDesktop) : null;
+    for (var i = 0; i < wins.length; i++) {
+        var w = wins[i];
+        if (!isPipWindow(w) || w.move || w.resize) continue;
+        var id = String(w.internalId);
+        var g = w.frameGeometry;
+        var screenH = area ? area.height : 1080;
+        var screenY = area ? area.y : 0;
+        if (termActive) {
+            // Only move up if PiP is currently sitting in the lower half overlapping the prompt area
+            if (g.y + g.height / 2 > screenY + screenH * 0.55) {
+                if (!_pipSavedPos[id]) {
+                    _pipSavedPos[id] = { x: g.x, y: g.y };
+                }
+                w.frameGeometry = { x: g.x, y: screenY + 48, width: g.width, height: g.height };
+            }
+        } else if (_pipSavedPos[id]) {
+            var prev = _pipSavedPos[id];
+            delete _pipSavedPos[id];
+            w.frameGeometry = { x: prev.x, y: prev.y, width: g.width, height: g.height };
+        }
+    }
+}
+
+if (typeof workspace.windowActivated !== "undefined") {
+    workspace.windowActivated.connect(function(w) {
+        if (w && !isPipWindow(w)) dodgePipForActive(w);
+    });
 }
 
 if (typeof workspace.cursorPosChanged !== "undefined") {
@@ -207,7 +253,7 @@ if (typeof workspace.cursorPosChanged !== "undefined") {
             var pad = 16;
             var inside = (pos.x >= g.x - pad && pos.x <= g.x + g.width + pad &&
                           pos.y >= g.y - pad && pos.y <= g.y + g.height + pad);
-            var target = (inside && !w.move && !w.resize) ? 0.30 : 1.0;
+            var target = (inside && !w.move && !w.resize) ? 0.25 : 1.0;
             if (Math.abs((w.opacity || 1.0) - target) > 0.01) {
                 w.opacity = target;
             }
@@ -219,5 +265,8 @@ if (typeof workspace.cursorPosChanged !== "undefined") {
 var existing = workspace.windowList ? workspace.windowList() : [];
 for (var j = 0; j < existing.length; j++) {
     attachWindow(existing[j]);
+}
+if (workspace.activeWindow && !isPipWindow(workspace.activeWindow)) {
+    dodgePipForActive(workspace.activeWindow);
 }
 pushState();
