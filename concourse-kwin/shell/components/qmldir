@@ -2,6 +2,7 @@ singleton Theme 1.0 Theme.qml
 singleton SoundEngine 1.0 SoundEngine.qml
 singleton Motion 1.0 Motion.qml
 MetroDialog 1.0 MetroDialog.qml
+ShellDialogHost 1.0 ShellDialogHost.qml
 LauncherCover 1.0 LauncherCover.qml
 AppHeader 1.0 AppHeader.qml
 LiveTile 1.0 LiveTile.qml

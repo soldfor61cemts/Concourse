@@ -1,0 +1,526 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import "."
+
+/*
+ * ShellDialogHost.qml — Native Wayland layer-shell global dialog host for Concourse DE.
+ * Serves BOTH 1st-party Concourse apps and 3rd-party apps (via concourse-file-portal.py)
+ * over Quickshell IPC: metro.openDialog(reqId, payloadJson).
+ *
+ * Modes:
+ *   - "prompt" / "confirm" / "save_changes" / "open_with"
+ *   - "open" / "save" / "folder" (real Metro file picker, dark #0d0d0d input, zero white box)
+ *
+ * Writes atomic JSON response to /tmp/concourse-dialog-<reqId>.json:
+ *   {"status":"ok","value":"..."} or {"status":"cancel"}
+ */
+PanelWindow {
+    id: win
+
+    property bool active: false
+    property string reqId: ""
+    property string mode: "prompt"   // prompt | open | save | folder
+    property string title: ""
+    property string body: ""
+    property var buttons: []         // [{ id, label, primary }]
+    property var exts: []            // [".png", ".jpg"] optional filter
+
+    // File picker state
+    property string currentDir: ""
+    property string fileNameInput: ""
+    property string selectedPath: ""
+    property var entries: []         // [{ name, path, isDir }]
+    property var places: []          // [{ label, path }]
+    property bool loadingDir: false
+
+    readonly property bool isFileMode: mode === "open" || mode === "save" || mode === "folder"
+    readonly property bool darkOnAccent: (0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52
+    readonly property string homeDir: Quickshell.env("HOME") || "/home"
+
+    function _writeResponse(req, obj) {
+        if (!req || req.length === 0) return;
+        const safeReq = String(req).replace(/[^a-zA-Z0-9_-]/g, "");
+        if (!safeReq) return;
+        const outPath = "/tmp/concourse-dialog-" + safeReq + ".json";
+        const tmpPath = outPath + ".tmp";
+        const payload = JSON.stringify(obj);
+        Quickshell.execDetached([
+            "python3", "-c",
+            "import os,sys; tmp,dst,data=sys.argv[1],sys.argv[2],sys.argv[3]; " +
+            "fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600); " +
+            "os.write(fd,data.encode('utf-8')); os.close(fd); os.replace(tmp,dst)",
+            tmpPath, outPath, payload
+        ]);
+    }
+
+    function openRequest(id, payloadJson) {
+        // Cleanly cancel any previous waiting caller so nothing hangs
+        if (active && reqId.length > 0 && reqId !== id) {
+            _writeResponse(reqId, { status: "cancel" });
+        }
+        let req = {};
+        try {
+            req = JSON.parse(payloadJson || "{}");
+        } catch (e) {
+            _writeResponse(id, { status: "error", error: "invalid_json" });
+            return;
+        }
+        reqId = String(id || "");
+        mode = String(req.mode || "prompt");
+        title = String(req.title || (mode === "save" ? "save as" : (mode === "folder" ? "select folder" : (mode === "open" ? "open file" : ""))));
+        body = String(req.body || "");
+        exts = Array.isArray(req.exts) ? req.exts.map(e => String(e).toLowerCase()) : [];
+
+        if (isFileMode) {
+            const startRaw = String(req.start_path || homeDir);
+            fileNameInput = String(req.initial_name || "");
+            selectedPath = "";
+            places = [
+                { label: "home", path: homeDir },
+                { label: "documents", path: homeDir + "/Documents" },
+                { label: "downloads", path: homeDir + "/Downloads" },
+                { label: "pictures", path: homeDir + "/Pictures" },
+                { label: "desktop", path: homeDir + "/Desktop" },
+                { label: "videos", path: homeDir + "/Videos" }
+            ];
+            active = true;
+            _loadDir(startRaw);
+            fileNameField.forceActiveFocus();
+        } else {
+            const btns = Array.isArray(req.buttons) && req.buttons.length > 0
+                ? req.buttons
+                : [{ id: "ok", label: "ok", primary: true }, { id: "cancel", label: "cancel", primary: false }];
+            buttons = btns;
+            active = true;
+            kbScope.forceActiveFocus();
+        }
+    }
+
+    function _finishOk(val) {
+        const id = reqId;
+        active = false;
+        reqId = "";
+        _writeResponse(id, { status: "ok", value: String(val) });
+    }
+
+    function _finishCancel() {
+        const id = reqId;
+        active = false;
+        reqId = "";
+        _writeResponse(id, { status: "cancel" });
+    }
+
+    function _loadDir(pathStr) {
+        loadingDir = true;
+        if (listProc.running) listProc.running = false;
+        listProc.targetPath = String(pathStr || homeDir);
+        listProc.targetMode = mode;
+        listProc.targetExts = JSON.stringify(exts);
+        listProc.running = true;
+    }
+
+    function _parentOf(p) {
+        const clean = String(p || "/").replace(/\/+$/, "");
+        if (!clean || clean === "") return "/";
+        const idx = clean.lastIndexOf("/");
+        if (idx <= 0) return "/";
+        return clean.slice(0, idx);
+    }
+
+    function _confirmFile() {
+        if (mode === "folder") {
+            _finishOk(currentDir || homeDir);
+            return;
+        }
+        const raw = String(fileNameInput || "").trim();
+        if (!raw) return;
+        const target = raw.startsWith("/") ? raw : ((currentDir.replace(/\/+$/, "") || "") + "/" + raw);
+        // Check if target matches a known directory entry in current listing
+        for (let i = 0; i < entries.length; i++) {
+            if (entries[i].isDir && (entries[i].path === target || entries[i].name === raw)) {
+                _loadDir(entries[i].path);
+                fileNameInput = "";
+                return;
+            }
+        }
+        _finishOk(target);
+    }
+
+    Process {
+        id: listProc
+        property string targetPath: ""
+        property string targetMode: "open"
+        property string targetExts: "[]"
+        command: [
+            "python3", "-c",
+            "import json,os,sys\n" +
+            "raw,mode,exts_j=sys.argv[1],sys.argv[2],sys.argv[3]\n" +
+            "exts=tuple(json.loads(exts_j))\n" +
+            "p=os.path.expanduser(raw) if raw else os.path.expanduser('~')\n" +
+            "init_name=''\n" +
+            "if os.path.isfile(p):\n" +
+            "  init_name=os.path.basename(p); d=os.path.dirname(p)\n" +
+            "elif os.path.isdir(p):\n" +
+            "  d=p\n" +
+            "else:\n" +
+            "  par=os.path.dirname(p)\n" +
+            "  if os.path.isdir(par):\n" +
+            "    d=par; init_name=os.path.basename(p) if mode=='save' else ''\n" +
+            "  else:\n" +
+            "    d=os.path.expanduser('~')\n" +
+            "items=[]\n" +
+            "try:\n" +
+            "  names=os.listdir(d)\n" +
+            "except Exception:\n" +
+            "  names=[]\n" +
+            "for n in names:\n" +
+            "  if n.startswith('.'): continue\n" +
+            "  fp=os.path.join(d,n)\n" +
+            "  isdir=os.path.isdir(fp)\n" +
+            "  if mode=='folder' and not isdir: continue\n" +
+            "  if exts and not isdir and not n.lower().endswith(exts): continue\n" +
+            "  items.append({'name':n,'path':fp,'isDir':isdir})\n" +
+            "items.sort(key=lambda x:(not x['isDir'],x['name'].lower()))\n" +
+            "print(json.dumps({'dir':d,'initName':init_name,'items':items}))\n",
+            listProc.targetPath,
+            listProc.targetMode,
+            listProc.targetExts
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                win.loadingDir = false;
+                try {
+                    const o = JSON.parse((chunk || "").trim());
+                    win.currentDir = o.dir || win.homeDir;
+                    if (o.initName && win.fileNameInput.length === 0) {
+                        win.fileNameInput = o.initName;
+                    }
+                    win.entries = Array.isArray(o.items) ? o.items : [];
+                } catch (e) {
+                    win.entries = [];
+                }
+            }
+        }
+    }
+
+    // Wayland layer-shell Overlay: ALWAYS centered, immune to KWin auto-maximize/tiling!
+    visible: active
+    anchors { top: true; bottom: true; left: true; right: true }
+    color: "transparent"
+    WlrLayershell.namespace: "concourse-dialog"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.keyboardFocus: active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    FocusScope {
+        id: kbScope
+        anchors.fill: parent
+        focus: win.active
+        Keys.onEscapePressed: win._finishCancel()
+        Keys.onReturnPressed: {
+            if (win.isFileMode) {
+                win._confirmFile();
+            } else {
+                const prim = (win.buttons || []).find(b => b.primary) || (win.buttons || [])[0];
+                if (prim) win._finishOk(prim.id);
+            }
+        }
+
+        // Scrim backdrop
+        Rectangle {
+            anchors.fill: parent
+            color: "#99000000"
+            MouseArea { anchors.fill: parent; onClicked: win._finishCancel() }
+        }
+
+        // ── 1) Compact Prompt Card (confirm / save changes / open with) ───────
+        Rectangle {
+            id: promptCard
+            visible: !win.isFileMode
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 80, Math.max(520, promptBtnRow.implicitWidth + 64))
+            height: promptCol.implicitHeight + 56
+            color: Theme.isDark ? "#161616" : Theme.bgElev
+            border.width: 1
+            border.color: Theme.isDark ? "#333333" : Theme.border
+
+            MouseArea { anchors.fill: parent } // swallow backdrop clicks
+
+            ColumnLayout {
+                id: promptCol
+                anchors.fill: parent
+                anchors.margins: 28
+                spacing: 12
+
+                Text {
+                    text: win.title
+                    color: Theme.fg
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 36
+                    font.weight: Font.Light
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                }
+                Text {
+                    visible: win.body.length > 0
+                    text: win.body
+                    color: Theme.isDark ? "#cccccc" : Theme.fgMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: 14
+                    font.weight: Font.Normal
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+                Item { Layout.preferredHeight: 10 }
+                RowLayout {
+                    id: promptBtnRow
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Item { Layout.fillWidth: true }
+                    Repeater {
+                        model: win.buttons
+                        delegate: Rectangle {
+                            width: Math.max(92, pBtnLbl.implicitWidth + 40)
+                            height: 38
+                            color: modelData.primary
+                                   ? Theme.accent
+                                   : (pBtnMa.containsMouse ? "#383838" : "#2a2a2a")
+                            border.width: pBtnMa.containsMouse && !modelData.primary ? 1 : 0
+                            border.color: Theme.accent
+                            Text {
+                                id: pBtnLbl
+                                anchors.centerIn: parent
+                                text: String(modelData.label || modelData.id || "").toLowerCase()
+                                color: modelData.primary ? (win.darkOnAccent ? "#000000" : "#ffffff") : "#ffffff"
+                                font.family: Theme.fontUi
+                                font.pixelSize: 14
+                                font.weight: Font.Normal
+                            }
+                            MouseArea {
+                                id: pBtnMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win._finishOk(modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── 2) Metro File Picker Card (open / save as / folder) ───────────────
+        Rectangle {
+            id: fileCard
+            visible: win.isFileMode
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 80, 920)
+            height: Math.min(parent.height - 80, 580)
+            color: Theme.isDark ? "#161616" : Theme.bgElev
+            border.width: 1
+            border.color: Theme.isDark ? "#333333" : Theme.border
+
+            MouseArea { anchors.fill: parent } // swallow backdrop clicks
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 26
+                spacing: 12
+
+                Text {
+                    text: win.title
+                    color: Theme.fg
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 34
+                    font.weight: Font.Light
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                }
+                Text {
+                    text: win.currentDir
+                    color: "#9a9a9a"
+                    font.family: Theme.fontMono
+                    font.pixelSize: 12
+                    font.weight: Font.Normal
+                    Layout.fillWidth: true
+                    elide: Text.ElideMiddle
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 18
+
+                    // Places sidebar
+                    Column {
+                        Layout.preferredWidth: 160
+                        Layout.alignment: Qt.AlignTop
+                        spacing: 2
+                        Repeater {
+                            model: win.places
+                            delegate: Rectangle {
+                                readonly property bool isCur: win.currentDir === modelData.path
+                                width: 160; height: 34
+                                color: plMa.containsMouse ? "#242424" : "transparent"
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 4
+                                    text: modelData.label
+                                    color: isCur ? Theme.accentText : (plMa.containsMouse ? "#ffffff" : "#9a9a9a")
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: 18
+                                    font.weight: Font.Light
+                                }
+                                MouseArea {
+                                    id: plMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win._loadDir(modelData.path)
+                                }
+                            }
+                        }
+                    }
+
+                    // Directory listing
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        color: "#111111"
+                        clip: true
+
+                        ListView {
+                            id: fileList
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            model: win.entries
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            delegate: Rectangle {
+                                readonly property bool isSel: win.selectedPath === modelData.path
+                                width: fileList.width
+                                height: 36
+                                color: isSel ? Theme.accent : (fMa.containsMouse ? "#222222" : "transparent")
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 8
+                                    Text {
+                                        text: modelData.isDir ? "▸" : " "
+                                        color: isSel ? (win.darkOnAccent ? "#000000" : "#ffffff") : "#888888"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 12
+                                    }
+                                    Text {
+                                        text: modelData.name
+                                        color: isSel ? (win.darkOnAccent ? "#000000" : "#ffffff") : "#e8e8e8"
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 14
+                                        font.weight: Font.Normal
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+                                MouseArea {
+                                    id: fMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        win.selectedPath = modelData.path;
+                                        if (!modelData.isDir) {
+                                            win.fileNameInput = modelData.name;
+                                        }
+                                    }
+                                    onDoubleClicked: {
+                                        if (modelData.isDir) {
+                                            win.selectedPath = "";
+                                            win._loadDir(modelData.path);
+                                        } else {
+                                            win.fileNameInput = modelData.name;
+                                            win._confirmFile();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: !win.loadingDir && win.entries.length === 0
+                            text: "empty folder"
+                            color: "#777777"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 13
+                        }
+                    }
+                }
+
+                // Dark Metro filename input (no bright white box!)
+                Rectangle {
+                    visible: win.mode !== "folder"
+                    Layout.fillWidth: true
+                    height: 40
+                    color: "#0d0d0d"
+                    border.width: fileNameField.activeFocus ? 2 : 1
+                    border.color: fileNameField.activeFocus ? Theme.accent : "#3a3a3a"
+                    TextInput {
+                        id: fileNameField
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: "#f2f2f2"
+                        selectionColor: Theme.accent
+                        selectedTextColor: win.darkOnAccent ? "#000000" : "#ffffff"
+                        font.family: Theme.fontUi
+                        font.pixelSize: 14
+                        font.weight: Font.Normal
+                        text: win.fileNameInput
+                        onTextChanged: win.fileNameInput = text
+                        Keys.onEscapePressed: win._finishCancel()
+                        Keys.onReturnPressed: win._confirmFile()
+                    }
+                }
+
+                // Bottom action row
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Rectangle {
+                        width: 90; height: 38
+                        color: upMa.containsMouse ? "#383838" : "#2a2a2a"
+                        Text { anchors.centerIn: parent; text: "↑ up"; color: "#ffffff"; font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Normal }
+                        MouseArea { id: upMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win._loadDir(win._parentOf(win.currentDir)) }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        width: 112; height: 38
+                        color: Theme.accent
+                        Text {
+                            anchors.centerIn: parent
+                            text: win.mode === "save" ? "save" : (win.mode === "folder" ? "select" : "open")
+                            color: win.darkOnAccent ? "#000000" : "#ffffff"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 14
+                            font.weight: Font.Normal
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win._confirmFile() }
+                    }
+                    Rectangle {
+                        width: 112; height: 38
+                        color: cxlMa.containsMouse ? "#383838" : "#2a2a2a"
+                        Text { anchors.centerIn: parent; text: "cancel"; color: "#ffffff"; font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Normal }
+                        MouseArea { id: cxlMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win._finishCancel() }
+                    }
+                }
+            }
+        }
+    }
+}

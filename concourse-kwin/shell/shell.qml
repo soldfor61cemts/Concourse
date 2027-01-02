@@ -833,6 +833,9 @@ ShellRoot {
         function pushNotification(title: string, body: string): void {
             shellRoot.pushNotif(title, body);
         }
+        function openDialog(reqId: string, payloadJson: string): void {
+            shellDialogHost.openRequest(reqId, payloadJson);
+        }
         function toggleRail(): void {
             SoundEngine.play("toggle");
             shellRoot.railOpen = !shellRoot.railOpen;
@@ -2167,6 +2170,11 @@ ShellRoot {
     LauncherCover {
         id: launcherCover
         compositor: compositor
+    }
+
+    // Native Wayland layer-shell global dialog host (serves 1st-party & 3rd-party apps via IPC)
+    ShellDialogHost {
+        id: shellDialogHost
     }
 
     // =========================================================

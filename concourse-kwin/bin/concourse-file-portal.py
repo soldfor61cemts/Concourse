@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """
 Concourse xdg-desktop-portal FileChooser backend.
-Exports org.freedesktop.impl.portal.FileChooser on org.freedesktop.impl.portal.desktop.concourse
-and displays Concourse's flat MetroFileDialog for third-party apps (Firefox, Steam, Discord, etc.).
-Falls back cleanly to org.freedesktop.impl.portal.desktop.kde if our dialog crashes.
+Thin D-Bus protocol shim: routes OpenFile / SaveFile requests straight to the native
+Quickshell layer-shell dialog host (ShellDialogHost.qml) over IPC so prompts are instant,
+immune to KWin auto-maximize rules, and share live Theme/Motion tokens with the shell.
+Falls back cleanly to org.freedesktop.impl.portal.desktop.kde if Quickshell is unavailable.
 """
 import json
 import os
 import subprocess
 import sys
 import threading
+import time
+import uuid
 from pathlib import Path
 
 import dbus
@@ -22,8 +25,7 @@ OBJ_PATH = "/org/freedesktop/portal/desktop"
 IFACE = "org.freedesktop.impl.portal.FileChooser"
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent.parent
-DIALOG_SCRIPT = REPO_ROOT / "apps" / "concourse_ui" / "dialog.py"
+SHELL_DIR = Path(os.environ.get("CONCOURSE_SHELL") or (SCRIPT_DIR.parent / "shell"))
 
 
 def _decode_ay(val) -> str:
@@ -39,53 +41,74 @@ def _decode_ay(val) -> str:
     return raw.rstrip(b"\x00").decode("utf-8", errors="ignore")
 
 
-def _build_start_path(mode: str, options: dict) -> str:
+def _build_start_path(mode: str, options: dict) -> tuple[str, str]:
     if mode == "save":
         cf = _decode_ay(options.get("current_file"))
         if cf:
-            return cf
+            p = Path(cf)
+            return str(p.parent), p.name
         folder = _decode_ay(options.get("current_folder")) or str(Path.home())
         name = str(options.get("current_name") or "")
-        return str(Path(folder) / name) if name else folder
-    folder = _decode_ay(options.get("current_folder"))
-    return folder if folder else str(Path.home())
+        return folder, name
+    folder = _decode_ay(options.get("current_folder")) or str(Path.home())
+    return folder, ""
 
 
-def _run_metro_dialog(mode: str, start_path: str, title: str) -> tuple[int, str | None]:
-    """Run MetroFileDialog in an isolated PyQt6 subprocess.
+def _call_shell_dialog(mode: str, start_path: str, initial_name: str, title: str, timeout: float = 300.0) -> tuple[int, str | None]:
+    """Send openDialog request to Quickshell ShellDialogHost over IPC and await atomic reply file.
     Returns:
       (0, path) on accept
       (1, None) on user cancel
-      (2, None) on crash/launch failure (triggers fallback)
+      (2, None) if shell IPC failed (triggers KDE fallback)
     """
+    req_id = uuid.uuid4().hex[:16]
+    resp_path = Path(f"/tmp/concourse-dialog-{req_id}.json")
+    if resp_path.exists():
+        resp_path.unlink(missing_ok=True)
+
     payload = json.dumps({
         "mode": mode,
         "start_path": start_path,
+        "initial_name": initial_name,
         "title": title,
     })
-    env = os.environ.copy()
-    env.setdefault("QT_QPA_PLATFORM", "wayland;xcb")
-    env["PYTHONPATH"] = str(REPO_ROOT / "apps") + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+
     try:
-        proc = subprocess.run(
-            [sys.executable, str(DIALOG_SCRIPT), payload],
+        res = subprocess.run(
+            ["quickshell", "-p", str(SHELL_DIR), "ipc", "call", "metro", "openDialog", req_id, payload],
             capture_output=True,
             text=True,
-            env=env,
-            timeout=300,
+            timeout=5,
         )
-        if proc.returncode == 0:
-            chosen = (proc.stdout or "").strip()
-            if chosen:
-                return (0, chosen)
-            return (1, None)
-        if proc.returncode == 1:
-            return (1, None)
-        sys.stderr.write(f"[concourse-file-portal] dialog crashed ({proc.returncode}): {proc.stderr}\n")
-        return (2, None)
+        if res.returncode != 0:
+            sys.stderr.write(f"[concourse-file-portal] shell IPC failed ({res.returncode}): {res.stderr}\n")
+            return (2, None)
     except Exception as exc:
-        sys.stderr.write(f"[concourse-file-portal] failed to run dialog: {exc}\n")
+        sys.stderr.write(f"[concourse-file-portal] shell IPC error: {exc}\n")
         return (2, None)
+
+    deadline = time.monotonic() + timeout
+    try:
+        while time.monotonic() < deadline:
+            if resp_path.is_file():
+                try:
+                    data = json.loads(resp_path.read_text(encoding="utf-8"))
+                except Exception:
+                    return (2, None)
+                status = str(data.get("status") or "cancel")
+                if status == "ok":
+                    val = str(data.get("value") or "").strip()
+                    return (0, val) if val else (1, None)
+                if status == "cancel":
+                    return (1, None)
+                return (2, None)
+            time.sleep(0.05)
+        return (1, None)
+    finally:
+        try:
+            resp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
 
 
 def _fallback_kde(method: str, handle, app_id, parent_window, title, options):
@@ -101,11 +124,11 @@ def _fallback_kde(method: str, handle, app_id, parent_window, title, options):
 
 class ConcourseFileChooser(dbus.service.Object):
     def _handle_async(self, method: str, mode: str, handle, app_id, parent_window, title, options, reply_cb, err_cb):
-        start_path = _build_start_path(mode, dict(options or {}))
+        start_path, initial_name = _build_start_path(mode, dict(options or {}))
         clean_title = str(title or ("save as" if mode == "save" else ("select folder" if mode == "folder" else "open"))).lower()
 
         def worker():
-            rc, path = _run_metro_dialog(mode, start_path, clean_title)
+            rc, path = _call_shell_dialog(mode, start_path, initial_name, clean_title)
             if rc == 0 and path:
                 uri = Path(path).resolve().as_uri() if mode != "save" else Path(path).as_uri()
                 res = dbus.Dictionary({"uris": dbus.Array([dbus.String(uri)], signature="s")}, signature="sv")

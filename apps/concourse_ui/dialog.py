@@ -136,13 +136,87 @@ class MetroDialog(QDialog):
         self.accept()
 
 
+def _call_shell_dialog(payload: dict, timeout: float = 300.0) -> tuple[bool, str | None]:
+    """Invoke the native Quickshell ShellDialogHost over IPC.
+    Returns (handled_by_shell, chosen_value_or_None).
+    If handled_by_shell is False, caller falls back to local PyQt6 MetroDialog.
+    """
+    import json
+    import os
+    import subprocess
+    import time
+    import uuid
+
+    shell_dir = os.environ.get("CONCOURSE_SHELL") or str(
+        Path(__file__).resolve().parent.parent.parent / "concourse-kwin" / "shell"
+    )
+    req_id = uuid.uuid4().hex[:16]
+    resp_path = Path(f"/tmp/concourse-dialog-{req_id}.json")
+    try:
+        res = subprocess.run(
+            ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "openDialog", req_id, json.dumps(payload)],
+            capture_output=True,
+            text=True,
+            timeout=4,
+        )
+        if res.returncode != 0:
+            return (False, None)
+    except Exception:
+        return (False, None)
+
+    deadline = time.monotonic() + timeout
+    try:
+        while time.monotonic() < deadline:
+            if resp_path.is_file():
+                try:
+                    data = json.loads(resp_path.read_text(encoding="utf-8"))
+                except Exception:
+                    return (False, None)
+                if data.get("status") == "ok":
+                    return (True, str(data.get("value") or ""))
+                if data.get("status") == "cancel":
+                    return (True, None)
+                return (False, None)
+            QApplication.processEvents()
+            time.sleep(0.03)
+        return (True, None)
+    finally:
+        try:
+            resp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
 def ask_confirm(parent: QWidget | None, title: str, body: str = "", accent: str = "#8cbf26") -> bool:
+    ok, val = _call_shell_dialog({
+        "mode": "prompt",
+        "title": title,
+        "body": body,
+        "buttons": [
+            {"id": "yes", "label": "confirm", "primary": True},
+            {"id": "no", "label": "cancel", "primary": False},
+        ],
+    })
+    if ok:
+        return val == "yes"
     d = MetroDialog(parent, title, body, [("yes", "confirm", True), ("no", "cancel", False)], accent)
     d.exec()
     return d.chosen == "yes"
 
 
 def ask_save_changes(parent: QWidget | None, filename: str, accent: str = "#8cbf26") -> str:
+    ok, val = _call_shell_dialog({
+        "mode": "prompt",
+        "title": "save changes?",
+        "body": f"{filename} has unsaved changes.",
+        "buttons": [
+            {"id": "save", "label": "save", "primary": True},
+            {"id": "discard", "label": "discard", "primary": False},
+            {"id": "cancel", "label": "cancel", "primary": False},
+        ],
+    })
+    if ok:
+        return val or "cancel"
     d = MetroDialog(
         parent,
         "save changes?",
@@ -161,6 +235,17 @@ def ask_open_with(
     accent: str = "#8cbf26",
 ) -> str | None:
     choices = apps or [("firefox", "firefox"), ("okular", "okular"), ("manifest", "manifest")]
+    ok, val = _call_shell_dialog({
+        "mode": "prompt",
+        "title": "open with",
+        "body": f"choose an app for {filename}",
+        "buttons": (
+            [{"id": k, "label": lbl, "primary": i == 0} for i, (k, lbl) in enumerate(choices)]
+            + [{"id": "cancel", "label": "cancel", "primary": False}]
+        ),
+    })
+    if ok:
+        return None if not val or val == "cancel" else val
     btns = [(k, lbl, i == 0) for i, (k, lbl) in enumerate(choices)]
     btns.append(("cancel", "cancel", False))
     d = MetroDialog(parent, "open with", f"choose an app for {filename}", btns, accent)
@@ -430,6 +515,14 @@ def ask_open_file(
     accent: str = "#8cbf26",
     exts: tuple[str, ...] | None = None,
 ) -> str | None:
+    ok, val = _call_shell_dialog({
+        "mode": "open",
+        "start_path": start_path,
+        "title": title,
+        "exts": list(exts) if exts else [],
+    })
+    if ok:
+        return val
     d = MetroFileDialog(parent, "open", start_path, title, accent, exts)
     return d.selected_path if d.exec() == QDialog.DialogCode.Accepted else None
 
@@ -440,6 +533,13 @@ def ask_save_file(
     title: str = "save as",
     accent: str = "#8cbf26",
 ) -> str | None:
+    ok, val = _call_shell_dialog({
+        "mode": "save",
+        "start_path": start_path,
+        "title": title,
+    })
+    if ok:
+        return val
     d = MetroFileDialog(parent, "save", start_path, title, accent)
     return d.selected_path if d.exec() == QDialog.DialogCode.Accepted else None
 
@@ -450,6 +550,13 @@ def ask_open_folder(
     title: str = "select folder",
     accent: str = "#8cbf26",
 ) -> str | None:
+    ok, val = _call_shell_dialog({
+        "mode": "folder",
+        "start_path": start_path,
+        "title": title,
+    })
+    if ok:
+        return val
     d = MetroFileDialog(parent, "folder", start_path, title, accent)
     return d.selected_path if d.exec() == QDialog.DialogCode.Accepted else None
 
