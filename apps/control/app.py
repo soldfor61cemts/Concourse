@@ -205,6 +205,7 @@ class ControlWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.nav_btns: list[tuple[str, QPushButton]] = []
         sections = [
+            ("00  home", self._build_home()),
             ("01  appearance", self._build_appearance()),
             ("02  sound", self._build_sound()),
             ("03  network", self._build_network()),
@@ -276,6 +277,118 @@ class ControlWindow(QMainWindow):
                 f"text-align: left; padding-left: 24px; font-size: 14px; font-weight: 400; }}"
                 f"QPushButton:hover {{ background: {theme.bg_hover}; color: {theme.fg}; }}"
             )
+        # Subtle Deck-inspired entrance fade on page switch (honors reduce_motion)
+        if not theme.reduce_motion:
+            from PyQt6.QtCore import QEasingCurve, QPropertyAnimation
+            from PyQt6.QtWidgets import QGraphicsOpacityEffect
+            cur_w = self.stack.currentWidget()
+            if cur_w is not None:
+                eff = cur_w.graphicsEffect()
+                if not isinstance(eff, QGraphicsOpacityEffect):
+                    eff = QGraphicsOpacityEffect(cur_w)
+                    cur_w.setGraphicsEffect(eff)
+                anim = QPropertyAnimation(eff, b"opacity", cur_w)
+                anim.setDuration(200)
+                anim.setStartValue(0.0)
+                anim.setEndValue(1.0)
+                anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+                anim.start()
+                self._page_anim = anim  # keep alive
+
+    def _build_home(self) -> QWidget:
+        w, l = self._page("quick settings")
+        status = QLabel("")
+        status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+
+        # Quick action tiles (Wi-Fi, Bluetooth, Dark/Light, Mute)
+        t_grid = QGridLayout()
+        t_grid.setSpacing(8)
+        def _quick_wifi() -> None:
+            subprocess.Popen(["sh", "-c", "s=$(nmcli radio wifi); [ \"$s\" = enabled ] && nmcli radio wifi off || nmcli radio wifi on"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            status.setText("toggled wi-fi")
+        def _quick_bt() -> None:
+            subprocess.Popen(["sh", "-c", "bluetoothctl show | grep -q 'Powered: yes' && bluetoothctl power off || bluetoothctl power on"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            status.setText("toggled bluetooth")
+        def _quick_mode() -> None:
+            theme.theme_mode = "light" if theme.is_dark else "dark"
+            theme.save()
+            status.setText(f"switched to {theme.theme_mode} mode")
+        def _quick_mute() -> None:
+            subprocess.Popen(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            status.setText("toggled output mute")
+        for i, (lbl, fn, prim) in enumerate([
+            ("toggle wi-fi", _quick_wifi, False),
+            ("toggle bluetooth", _quick_bt, False),
+            ("dark / light mode", _quick_mode, False),
+            ("mute / unmute audio", _quick_mute, True),
+        ]):
+            b = MetroButton(lbl, primary=prim)
+            b.setMinimumHeight(52)
+            b.clicked.connect(lambda _=False, f=fn: f())
+            t_grid.addWidget(b, i // 2, i % 2)
+        l.addLayout(t_grid)
+
+        l.addSpacing(8)
+        l.addWidget(self._cap("BRIGHTNESS"))
+        bri_row = QHBoxLayout()
+        bri_slider = QSlider(Qt.Orientation.Horizontal)
+        bri_slider.setRange(10, 100)
+        cur_bri = 80
+        if shutil.which("brightnessctl"):
+            try:
+                cur_bri = int(subprocess.check_output(["sh", "-c", "brightnessctl -m | cut -d, -f4 | tr -d %"], text=True, stderr=subprocess.DEVNULL, timeout=1.5).strip())
+            except Exception:
+                pass
+        bri_slider.setValue(max(10, min(100, cur_bri)))
+        bri_lbl = QLabel(f"{bri_slider.value()}%")
+        bri_lbl.setFixedWidth(48)
+        def _set_bri(v: int) -> None:
+            bri_lbl.setText(f"{v}%")
+            if shutil.which("brightnessctl"):
+                subprocess.Popen(["brightnessctl", "set", f"{v}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        bri_slider.valueChanged.connect(_set_bri)
+        bri_row.addWidget(bri_slider, 1)
+        bri_row.addWidget(bri_lbl)
+        l.addLayout(bri_row)
+
+        l.addSpacing(8)
+        l.addWidget(self._cap("ACCENT COLOR"))
+        sw_row = QHBoxLayout()
+        sw_row.setSpacing(6)
+        from concourse_ui.theme import ACCENTS
+        for name, hx in ACCENTS.items():
+            sw = QPushButton("")
+            sw.setFixedSize(36, 36)
+            sw.setCursor(Qt.CursorShape.PointingHandCursor)
+            sw.setToolTip(name)
+            sw.setStyleSheet(f"QPushButton {{ background: {hx}; border: {2 if name == theme.accent_name else 0}px solid #ffffff; }}")
+            sw.clicked.connect(lambda _=False, n=name: (setattr(theme, "accent_name", n), theme.save(), status.setText(f"accent: {n}")))
+            sw_row.addWidget(sw)
+        sw_row.addStretch(1)
+        l.addLayout(sw_row)
+
+        l.addSpacing(10)
+        l.addWidget(self._cap("JUMP TO"))
+        j_grid = QGridLayout()
+        j_grid.setSpacing(8)
+        for i, (lbl, target) in enumerate([
+            ("appearance", "appearance"),
+            ("sound & mixer", "sound"),
+            ("network", "network"),
+            ("bluetooth", "bluetooth"),
+            ("display", "display"),
+            ("date & time", "date & time"),
+            ("default apps", "default apps"),
+            ("power", "power"),
+        ]):
+            jb = MetroButton(lbl)
+            jb.setMinimumHeight(44)
+            jb.clicked.connect(lambda _=False, t=target: self.select_page(t))
+            j_grid.addWidget(jb, i // 4, i % 4)
+        l.addLayout(j_grid)
+        l.addWidget(status)
+        l.addStretch(1)
+        return w
 
     def _page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
         w = QWidget()
@@ -687,6 +800,117 @@ class ControlWindow(QMainWindow):
             b.clicked.connect(lambda _=False, c=cue: sound.play(c))
             g.addWidget(b, i // 4, i % 4)
         l.addLayout(g)
+
+        l.addSpacing(14)
+        l.addWidget(self._cap("DEVICES & PER-APP AUDIO MIXER (PIPEWIRE / PULSE)"))
+        dev_status = QLabel("")
+        dev_status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+        dev_box = QVBoxLayout()
+        dev_box.setSpacing(6)
+        btn_rf = MetroButton("refresh audio devices & apps")
+        l.addWidget(btn_rf)
+        l.addLayout(dev_box)
+        l.addWidget(dev_status)
+
+        def _clear_dev_box() -> None:
+            while dev_box.count():
+                it = dev_box.takeAt(0)
+                cw = it.widget()
+                if cw is not None:
+                    cw.hide(); cw.setParent(None); cw.deleteLater()
+
+        def _refresh_audio() -> None:
+            _clear_dev_box()
+            if not shutil.which("pactl"):
+                dev_status.setText("pactl not installed (install pipewire-pulse for per-app routing)")
+                return
+            try:
+                sinks_out = subprocess.check_output(["pactl", "list", "short", "sinks"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+                sinks = [ln.split("\t")[1] for ln in sinks_out.splitlines() if len(ln.split("\t")) >= 2]
+            except Exception:
+                sinks = []
+            try:
+                def_sink = subprocess.check_output(["pactl", "get-default-sink"], text=True, stderr=subprocess.DEVNULL, timeout=2).strip()
+            except Exception:
+                def_sink = ""
+            try:
+                srcs_out = subprocess.check_output(["pactl", "list", "short", "sources"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+                sources = [ln.split("\t")[1] for ln in srcs_out.splitlines() if len(ln.split("\t")) >= 2 and ".monitor" not in ln]
+            except Exception:
+                sources = []
+            try:
+                def_src = subprocess.check_output(["pactl", "get-default-source"], text=True, stderr=subprocess.DEVNULL, timeout=2).strip()
+            except Exception:
+                def_src = ""
+
+            if sinks:
+                s_lbl = QLabel("default output device")
+                s_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+                dev_box.addWidget(s_lbl)
+                for sk in sinks:
+                    b = MetroButton(sk, primary=(sk == def_sink))
+                    b.clicked.connect(lambda _=False, s=sk: (subprocess.run(["pactl", "set-default-sink", s], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), dev_status.setText(f"output → {s}"), _refresh_audio()))
+                    dev_box.addWidget(b)
+            if sources:
+                m_lbl = QLabel("default input device (microphone)")
+                m_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+                dev_box.addWidget(m_lbl)
+                for sc in sources:
+                    b = MetroButton(sc, primary=(sc == def_src))
+                    b.clicked.connect(lambda _=False, s=sc: (subprocess.run(["pactl", "set-default-source", s], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), dev_status.setText(f"input → {s}"), _refresh_audio()))
+                    dev_box.addWidget(b)
+
+            # Per-app playback streams (sink-inputs)
+            try:
+                si_out = subprocess.check_output(["pactl", "list", "sink-inputs"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+            except Exception:
+                si_out = ""
+            streams = []
+            cur_id = ""
+            cur_name = ""
+            cur_vol = 100
+            for ln in si_out.splitlines():
+                s = ln.strip()
+                if s.startswith("Sink Input #"):
+                    if cur_id:
+                        streams.append((cur_id, cur_name or f"stream #{cur_id}", cur_vol))
+                    cur_id = s.split("#", 1)[1].strip()
+                    cur_name = ""
+                    cur_vol = 100
+                elif s.startswith("application.name ="):
+                    cur_name = s.split("=", 1)[1].strip().strip('"')
+                elif s.startswith("Volume:") and "%" in s:
+                    import re
+                    m = re.search(r"(\d+)%", s)
+                    if m:
+                        cur_vol = int(m.group(1))
+            if cur_id:
+                streams.append((cur_id, cur_name or f"stream #{cur_id}", cur_vol))
+
+            if streams:
+                al = QLabel("running apps (per-app volume & mute)")
+                al.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+                dev_box.addWidget(al)
+                for sid, sname, svol in streams:
+                    card = QWidget()
+                    card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+                    card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.border};")
+                    cl = QHBoxLayout(card)
+                    cl.setContentsMargins(14, 10, 14, 10)
+                    cl.addWidget(QLabel(sname.lower()))
+                    sl = QSlider(Qt.Orientation.Horizontal)
+                    sl.setRange(0, 100)
+                    sl.setValue(max(0, min(100, svol)))
+                    sl.valueChanged.connect(lambda v, i=sid: subprocess.Popen(["pactl", "set-sink-input-volume", i, f"{v}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                    cl.addWidget(sl, 1)
+                    bm = MetroButton("mute")
+                    bm.clicked.connect(lambda _=False, i=sid: subprocess.Popen(["pactl", "set-sink-input-mute", i, "toggle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                    cl.addWidget(bm)
+                    dev_box.addWidget(card)
+            dev_status.setText(f"{len(sinks)} output(s)  ·  {len(sources)} input(s)  ·  {len(streams)} active app stream(s)")
+
+        btn_rf.clicked.connect(_refresh_audio)
+        QTimer.singleShot(80, _refresh_audio)
         l.addStretch(1)
         return w
 
@@ -813,6 +1037,43 @@ class ControlWindow(QMainWindow):
             fr.addWidget(b)
         fr.addStretch(1)
         l.addLayout(fr)
+        l.addWidget(self._cap("BRIGHTNESS"))
+        d_bri_row = QHBoxLayout()
+        d_bri = QSlider(Qt.Orientation.Horizontal)
+        d_bri.setRange(10, 100)
+        d_bri_val = 80
+        if shutil.which("brightnessctl"):
+            try:
+                d_bri_val = int(subprocess.check_output(["sh", "-c", "brightnessctl -m | cut -d, -f4 | tr -d %"], text=True, stderr=subprocess.DEVNULL, timeout=1.5).strip())
+            except Exception:
+                pass
+        d_bri.setValue(max(10, min(100, d_bri_val)))
+        d_bri_lbl = QLabel(f"{d_bri.value()}%")
+        d_bri_lbl.setFixedWidth(48)
+        d_bri.valueChanged.connect(lambda v: (d_bri_lbl.setText(f"{v}%"), subprocess.Popen(["brightnessctl", "set", f"{v}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if shutil.which("brightnessctl") else None))
+        d_bri_row.addWidget(d_bri, 1)
+        d_bri_row.addWidget(d_bri_lbl)
+        l.addLayout(d_bri_row)
+
+        l.addWidget(self._cap("DETECTED MONITORS (WAYLAND / X11)"))
+        mon_lbl = QLabel("detecting…")
+        mon_lbl.setStyleSheet(f"color: {theme.fg_muted}; font-family: 'Noto Sans Mono'; font-size: 12px;")
+        mon_lbl.setWordWrap(True)
+        try:
+            if shutil.which("kscreen-doctor"):
+                mo = subprocess.check_output(["kscreen-doctor", "-o"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+                lines = [ln.strip() for ln in mo.splitlines() if any(k in ln for k in ("Output:", "enabled", "Geometry:", "Scale:"))][:12]
+                mon_lbl.setText("\n".join(lines) or "no monitors reported")
+            elif shutil.which("xrandr"):
+                xo = subprocess.check_output(["xrandr", "--query"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+                lines = [ln.strip() for ln in xo.splitlines() if " connected" in ln]
+                mon_lbl.setText("\n".join(lines) or "no monitors reported")
+            else:
+                mon_lbl.setText("kscreen-doctor / xrandr not installed")
+        except Exception as exc:
+            mon_lbl.setText(f"detection failed: {exc}")
+        l.addWidget(mon_lbl)
+
         status = QLabel("")
         status.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px;")
         btn_apply = MetroButton("apply", primary=True)
@@ -1125,14 +1386,13 @@ class ControlWindow(QMainWindow):
             status.setText(f"pairing & connecting {name.lower()}…")
             def _worker():
                 try:
-                    subprocess.run(["bluetoothctl", "pair", mac], capture_output=True, text=True, timeout=20)
-                    subprocess.run(["bluetoothctl", "trust", mac], capture_output=True, text=True, timeout=5)
-                    subprocess.run(["bluetoothctl", "connect", mac], capture_output=True, text=True, timeout=15)
+                    script = f"agent NoInputNoOutput\ndefault-agent\npair {mac}\ntrust {mac}\nconnect {mac}\nquit\n"
+                    subprocess.run(["bluetoothctl"], input=script, capture_output=True, text=True, timeout=25)
                 except Exception:
                     pass
             import threading
-            threading.Thread(target=lambda: (_worker(),), daemon=True).start()
-            QTimer.singleShot(4500, _refresh)
+            threading.Thread(target=_worker, daemon=True).start()
+            QTimer.singleShot(5000, _refresh)
 
         def _forget_device(mac: str, name: str) -> None:
             from concourse_ui.dialog import ask_confirm
