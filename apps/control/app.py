@@ -197,9 +197,9 @@ class ControlWindow(QMainWindow):
 
         self.rail = QWidget()
         self.rail.setObjectName("controlRail")
-        self.rail.setFixedWidth(214)
+        self.rail.setFixedWidth(236)
         rl = QVBoxLayout(self.rail)
-        rl.setContentsMargins(0, 20, 0, 20)
+        rl.setContentsMargins(0, 22, 0, 22)
         rl.setSpacing(2)
 
         self.stack = QStackedWidget()
@@ -216,6 +216,10 @@ class ControlWindow(QMainWindow):
             ("09  date & time", self._build_datetime()),
             ("10  default apps", self._build_default_apps()),
             ("11  input", self._build_input()),
+            ("12  power", self._build_power()),
+            ("13  startup", self._build_startup()),
+            ("14  shortcuts", self._build_shortcuts()),
+            ("15  about", self._build_about()),
         ]
         for idx, (label, widget) in enumerate(sections):
             b = QPushButton(label)
@@ -252,26 +256,34 @@ class ControlWindow(QMainWindow):
         if q and first_visible != -1:
             self._select_tab(first_visible)
 
+    def select_page(self, query: str) -> None:
+        q = str(query or "").strip().lower()
+        if not q:
+            return
+        for i, (label, _btn) in enumerate(self.nav_btns):
+            if q in label.lower():
+                self._select_tab(i)
+                return
+
     def _select_tab(self, idx: int) -> None:
-        sound.play("tick")
         self.stack.setCurrentIndex(idx)
         for i, (_lbl, b) in enumerate(self.nav_btns):
             on = (i == idx)
             b.setStyleSheet(
                 f"QPushButton {{ background: {theme.bg_hover if on else 'transparent'}; "
-                f"color: {theme.accent_text if on else theme.fg_muted}; border: none; "
+                f"color: {theme.fg if on else theme.fg_muted}; border: none; "
                 f"border-left: 3px solid {theme.accent if on else 'transparent'}; "
-                f"text-align: left; padding-left: 22px; font-size: 14px; font-weight: {600 if on else 400}; }}"
-                f"QPushButton:hover {{ color: {theme.fg}; }}"
+                f"text-align: left; padding-left: 24px; font-size: 14px; font-weight: 400; }}"
+                f"QPushButton:hover {{ background: {theme.bg_hover}; color: {theme.fg}; }}"
             )
 
     def _page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(36, 28, 36, 36)
-        l.setSpacing(15)
+        l.setContentsMargins(46, 32, 46, 40)
+        l.setSpacing(14)
         hdr = QLabel(title)
-        hdr.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 200; letter-spacing: -0.8px;")
+        hdr.setStyleSheet(f"color: {theme.fg}; font-family: 'Open Sans'; font-size: 38px; font-weight: 300; letter-spacing: -0.8px;")
         l.addWidget(hdr)
         return w, l
 
@@ -1546,6 +1558,307 @@ class ControlWindow(QMainWindow):
         l.addStretch(1)
         return w
 
+    def _build_power(self) -> QWidget:
+        w, l = self._page("power & battery")
+        status = QLabel("")
+        status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+
+        # Live battery health / capacity readout
+        bat_dirs = sorted(Path("/sys/class/power_supply").glob("BAT*")) if Path("/sys/class/power_supply").is_dir() else []
+        if bat_dirs:
+            bd = bat_dirs[0]
+            def _rf(name: str) -> str:
+                fp = bd / name
+                return fp.read_text(encoding="utf-8", errors="ignore").strip() if fp.is_file() else ""
+            cap = _rf("capacity")
+            st = _rf("status").lower()
+            cycles = _rf("cycle_count") or "—"
+            ef = _rf("energy_full") or _rf("charge_full")
+            ed = _rf("energy_full_design") or _rf("charge_full_design")
+            health = "—"
+            if ef.isdigit() and ed.isdigit() and int(ed) > 0:
+                health = f"{round(int(ef) / int(ed) * 100)}%"
+            card = QWidget()
+            card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            card.setStyleSheet(f"background: {theme.bg_elev}; border-left: 3px solid {theme.accent};")
+            cl = QVBoxLayout(card)
+            cl.setContentsMargins(20, 16, 20, 16)
+            big = QLabel(f"{cap}%  ·  {st}" if cap else "battery present")
+            big.setStyleSheet(f"color: {theme.fg}; font-size: 26px; font-weight: 300; border: none;")
+            sub = QLabel(f"health {health}   ·   cycles {cycles}")
+            sub.setStyleSheet(f"color: {theme.fg_muted}; font-family: 'Noto Sans Mono'; font-size: 12px; border: none;")
+            cl.addWidget(big)
+            cl.addWidget(sub)
+            l.addWidget(card)
+        else:
+            nb = QLabel("desktop / AC power (no battery detected)")
+            nb.setStyleSheet(f"color: {theme.fg_muted}; font-size: 13px;")
+            l.addWidget(nb)
+
+        l.addSpacing(8)
+        l.addWidget(self._cap("POWER PROFILE"))
+        prof_row = QHBoxLayout()
+        cur_prof = ""
+        if shutil.which("powerprofilesctl"):
+            try:
+                cur_prof = subprocess.check_output(["powerprofilesctl", "get"], text=True, stderr=subprocess.DEVNULL, timeout=2).strip()
+            except Exception:
+                pass
+        def _set_prof(p: str) -> None:
+            if shutil.which("powerprofilesctl"):
+                res = subprocess.run(["powerprofilesctl", "set", p], capture_output=True, text=True, timeout=5)
+                status.setText(f"power profile set to {p}" if res.returncode == 0 else (res.stderr.strip() or "failed"))
+            else:
+                status.setText("powerprofilesctl not installed")
+        for p_id, p_lbl in (("power-saver", "power saver"), ("balanced", "balanced"), ("performance", "performance")):
+            b = MetroButton(p_lbl, primary=(p_id == cur_prof))
+            b.clicked.connect(lambda _=False, p=p_id: _set_prof(p))
+            prof_row.addWidget(b)
+        prof_row.addStretch(1)
+        l.addLayout(prof_row)
+
+        l.addSpacing(8)
+        l.addWidget(self._cap("AUTO-LOCK & AUTO-SLEEP"))
+        lock_row = QHBoxLayout()
+        lock_row.addWidget(QLabel("lock screen after:"))
+        for val in ("5m", "15m", "30m", "never"):
+            b = MetroButton(val, primary=(theme.lock_timeout == val))
+            b.clicked.connect(lambda _=False, v=val: (setattr(theme, "lock_timeout", v), theme.save(), status.setText(f"lock timeout: {v}")))
+            lock_row.addWidget(b)
+        lock_row.addStretch(1)
+        l.addLayout(lock_row)
+
+        sleep_row = QHBoxLayout()
+        sleep_row.addWidget(QLabel("suspend after:     "))
+        for val in ("15m", "30m", "60m", "never"):
+            b = MetroButton(val, primary=(theme.sleep_timeout == val))
+            b.clicked.connect(lambda _=False, v=val: (setattr(theme, "sleep_timeout", v), theme.save(), status.setText(f"sleep timeout: {v}")))
+            sleep_row.addWidget(b)
+        sleep_row.addStretch(1)
+        l.addLayout(sleep_row)
+
+        l.addWidget(status)
+        l.addStretch(1)
+        return w
+
+    def _build_startup(self) -> QWidget:
+        import configparser
+        w, l = self._page("startup apps")
+        auto_dir = Path.home() / ".config" / "autostart"
+        status = QLabel("manages ~/.config/autostart/*.desktop")
+        status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+
+        rows_box = QVBoxLayout()
+        rows_box.setSpacing(6)
+        l.addLayout(rows_box)
+        l.addWidget(status)
+        l.addStretch(1)
+
+        def _clear() -> None:
+            while rows_box.count():
+                it = rows_box.takeAt(0)
+                cw = it.widget()
+                if cw is not None:
+                    cw.hide(); cw.setParent(None); cw.deleteLater()
+
+        def _toggle(fp: Path, enable: bool) -> None:
+            try:
+                cp = configparser.ConfigParser(interpolation=None)
+                cp.optionxform = str
+                cp.read(fp, encoding="utf-8")
+                cp.setdefault("Desktop Entry", {})
+                cp["Desktop Entry"]["Hidden"] = "false" if enable else "true"
+                with fp.open("w", encoding="utf-8") as fh:
+                    cp.write(fh, space_around_delimiters=False)
+                status.setText(f"{'enabled' if enable else 'disabled'} {fp.name}")
+            except Exception as exc:
+                status.setText(f"failed: {exc}")
+
+        def _remove(fp: Path) -> None:
+            from concourse_ui.dialog import ask_confirm
+            if ask_confirm(self, "remove startup entry?", f"delete {fp.name} from autostart?", theme.accent):
+                try:
+                    fp.unlink(missing_ok=True)
+                    status.setText(f"removed {fp.name}")
+                    _refresh()
+                except Exception as exc:
+                    status.setText(f"failed: {exc}")
+
+        def _refresh() -> None:
+            _clear()
+            auto_dir.mkdir(parents=True, exist_ok=True)
+            files = sorted(auto_dir.glob("*.desktop"))
+            if not files:
+                emp = QLabel("no custom autostart entries")
+                emp.setStyleSheet(f"color: {theme.fg_dim}; font-size: 13px;")
+                rows_box.addWidget(emp)
+                return
+            for fp in files:
+                cp = configparser.ConfigParser(interpolation=None)
+                cp.optionxform = str
+                try:
+                    cp.read(fp, encoding="utf-8")
+                    sec = cp["Desktop Entry"] if "Desktop Entry" in cp else {}
+                    name = sec.get("Name", fp.stem)
+                    cmd = sec.get("Exec", "")
+                    hidden = sec.get("Hidden", "false").lower() == "true"
+                except Exception:
+                    name, cmd, hidden = fp.stem, "", False
+                card = QWidget()
+                card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+                card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.border};")
+                cl = QHBoxLayout(card)
+                cl.setContentsMargins(16, 10, 16, 10)
+                lbl = QLabel(f"{name.lower()}\n{cmd[:64]}")
+                lbl.setStyleSheet(f"color: {theme.fg}; font-size: 13px; border: none;")
+                cl.addWidget(lbl, 1)
+                tog = MetroToggle(not hidden)
+                tog.toggled.connect(lambda v, p=fp: _toggle(p, v))
+                cl.addWidget(tog)
+                rm = MetroButton("remove")
+                rm.clicked.connect(lambda _=False, p=fp: _remove(p))
+                cl.addWidget(rm)
+                rows_box.addWidget(card)
+
+        QTimer.singleShot(40, _refresh)
+        return w
+
+    def _build_shortcuts(self) -> QWidget:
+        w, l = self._page("shortcuts")
+        filt = QLineEdit()
+        filt.setPlaceholderText("filter shortcuts…")
+        l.addWidget(filt)
+
+        rows_box = QVBoxLayout()
+        rows_box.setSpacing(4)
+        l.addLayout(rows_box)
+
+        b_row = QHBoxLayout()
+        b_cs = MetroButton("open cheat sheet (super+/)", primary=True)
+        b_cs.clicked.connect(lambda: subprocess.Popen(["quickshell", "-p", active_shell_dir(), "ipc", "call", "metro", "toggleCheatSheet"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        b_row.addWidget(b_cs)
+        b_row.addStretch(1)
+        l.addLayout(b_row)
+        l.addStretch(1)
+
+        items = [
+            ("super (tap)", "open search (double tap → deck)"),
+            ("super + space", "global search"),
+            ("super + d", "show desktop"),
+            ("super + tab", "panorama task switcher"),
+            ("alt + tab", "quick window switcher"),
+            ("super + q", "close active window"),
+            ("super + /", "shortcut cheat sheet"),
+            ("super + v", "clipboard history"),
+            ("super + b", "toggle taskbar"),
+            ("super + a", "quick settings"),
+            ("super + shift + p", "toggle PiP top / bottom corner"),
+            ("print", "full screenshot"),
+            ("super + shift + s", "region screenshot"),
+            ("super + return", "open tunnel"),
+            ("super + e", "open index (files)"),
+            ("super + i", "open control (settings)"),
+            ("super + n", "open manifest (notes)"),
+            ("super + p", "open pulse (music)"),
+            ("super + g", "open lens (photos)"),
+            ("super + c", "open chronos (time)"),
+            ("super + 1 / 2 / 3", "switch workspace plane"),
+        ]
+        cards: list[tuple[str, QWidget]] = []
+        for keys, desc in items:
+            card = QWidget()
+            card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.border};")
+            cl = QHBoxLayout(card)
+            cl.setContentsMargins(16, 9, 16, 9)
+            dl = QLabel(desc)
+            dl.setStyleSheet(f"color: {theme.fg}; font-size: 13px; border: none;")
+            kl = QLabel(keys)
+            kl.setStyleSheet(f"color: {theme.accent_text}; font-family: 'Noto Sans Mono'; font-size: 12px; border: none;")
+            cl.addWidget(dl, 1)
+            cl.addWidget(kl)
+            rows_box.addWidget(card)
+            cards.append((f"{keys} {desc}".lower(), card))
+
+        def _filter(txt: str) -> None:
+            q = txt.strip().lower()
+            for hay, c in cards:
+                c.setVisible(not q or q in hay)
+        filt.textChanged.connect(_filter)
+        return w
+
+    def _build_about(self) -> QWidget:
+        w, l = self._page("about concourse")
+        os_name = "Linux"
+        try:
+            for ln in Path("/etc/os-release").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if ln.startswith("PRETTY_NAME="):
+                    os_name = ln.split("=", 1)[1].strip().strip('"')
+                    break
+        except Exception:
+            pass
+        cpu_name = platform.processor() or "—"
+        try:
+            for ln in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if ln.startswith("model name"):
+                    cpu_name = ln.split(":", 1)[1].strip()
+                    break
+        except Exception:
+            pass
+        ram_str = "—"
+        try:
+            for ln in Path("/proc/meminfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if ln.startswith("MemTotal:"):
+                    kb = int(ln.split()[1])
+                    ram_str = f"{kb / (1024 * 1024):.1f} GB"
+                    break
+        except Exception:
+            pass
+        git_rev = "—"
+        try:
+            git_rev = subprocess.check_output(
+                ["git", "-C", str(Path(__file__).resolve().parents[2]), "rev-parse", "--short", "HEAD"],
+                text=True, stderr=subprocess.DEVNULL, timeout=2,
+            ).strip()
+        except Exception:
+            pass
+
+        rows = [
+            ("desktop", "Concourse DE (KWin 6 + Quickshell)"),
+            ("revision", git_rev),
+            ("host", socket.gethostname()),
+            ("user", getpass.getuser()),
+            ("os", os_name),
+            ("kernel", platform.release()),
+            ("cpu", cpu_name),
+            ("memory", ram_str),
+            ("session", os.environ.get("XDG_SESSION_TYPE", "wayland")),
+            ("accent", theme.accent_name),
+            ("deck layout", theme.deck_layout),
+        ]
+        for k, v in rows:
+            card = QWidget()
+            card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.border};")
+            cl = QHBoxLayout(card)
+            cl.setContentsMargins(16, 9, 16, 9)
+            kl = QLabel(k)
+            kl.setFixedWidth(130)
+            kl.setStyleSheet(f"color: {theme.fg_muted}; font-family: 'Noto Sans Mono'; font-size: 12px; border: none;")
+            vl = QLabel(v)
+            vl.setStyleSheet(f"color: {theme.fg}; font-family: 'Noto Sans Mono'; font-size: 12px; border: none;")
+            cl.addWidget(kl)
+            cl.addWidget(vl, 1)
+            l.addWidget(card)
+
+        summary = "\n".join(f"{k}: {v}" for k, v in rows)
+        b_cp = MetroButton("copy system info", primary=True)
+        b_cp.clicked.connect(lambda: QApplication.clipboard().setText(summary))
+        l.addSpacing(8)
+        l.addWidget(b_cp)
+        l.addStretch(1)
+        return w
+
     def closeEvent(self, event) -> None:  # noqa: N802
         save_window_size("control", self.width(), self.height())
         super().closeEvent(event)
@@ -1553,7 +1866,7 @@ class ControlWindow(QMainWindow):
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
         compact = self.width() < 740
-        self.rail.setFixedWidth(138 if compact else 214)
+        self.rail.setFixedWidth(148 if compact else 236)
 
     def apply_theme(self) -> None:
         self.setStyleSheet(theme.base_qss())
@@ -1561,9 +1874,45 @@ class ControlWindow(QMainWindow):
 
 
 def main() -> int:
+    from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+
     app = QApplication(sys.argv)
     app.setDesktopFileName("concourse-control")
+    req_page = sys.argv[1].strip() if len(sys.argv) > 1 else ""
+
+    # Single-instance guard: never allow two Control windows fighting over settings!
+    sock_name = "concourse-control-single"
+    probe = QLocalSocket()
+    probe.connectToServer(sock_name)
+    if probe.waitForConnected(200):
+        probe.write(req_page.encode("utf-8"))
+        probe.flush()
+        probe.waitForBytesWritten(200)
+        probe.disconnectFromServer()
+        return 0
+
+    QLocalServer.removeServer(sock_name)
+    server = QLocalServer()
+    server.listen(sock_name)
+
     win = ControlWindow()
+    if req_page:
+        win.select_page(req_page)
+
+    def _on_conn() -> None:
+        conn = server.nextPendingConnection()
+        if conn is None:
+            return
+        conn.waitForReadyRead(150)
+        page = bytes(conn.readAll()).decode("utf-8", errors="ignore").strip()
+        conn.close()
+        if page:
+            win.select_page(page)
+        win.show()
+        win.raise_()
+        win.activateWindow()
+
+    server.newConnection.connect(_on_conn)
     win.show()
     return app.exec()
 
