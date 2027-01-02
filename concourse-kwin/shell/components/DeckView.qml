@@ -51,20 +51,20 @@ PanelWindow {
 
     readonly property bool isPrism: Theme.isPrism
     readonly property int animMs: Theme.reduceMotion ? 0 : 260
-    readonly property int gap: isPrism ? 6 : 5
-    readonly property int u: Math.max(64, Math.min(116, Math.round(height * 0.105)))
-    readonly property int heroSize: isPrism ? 64 : Math.max(72, Math.min(196, Math.round(height * 0.17)))
-    readonly property int secTitleSize: Math.max(28, Math.min(44, Math.round(height * 0.044)))
-    readonly property real secTopY: Math.max(152, Math.min(310, Math.round(height * 0.275)))
-    readonly property color tileBg: isPrism ? "#1c2a44" : (Theme.isDark ? "#1b1b1b" : Theme.bgElev)
-    readonly property color tileBorder: isPrism ? "#34ffffff" : "transparent"
-    readonly property color dimFg: isPrism ? "#d8e3f5" : (Theme.isDark ? "#999999" : "#666666")
+    readonly property int gap: isPrism ? 8 : 6
+    readonly property int heroSize: isPrism ? 52 : Math.max(58, Math.min(126, Math.round(height * 0.115)))
+    readonly property int secTitleSize: Math.max(24, Math.min(36, Math.round(height * 0.032)))
+    readonly property real secTopY: Math.max(118, Math.min(205, Math.round(height * 0.185)))
+    readonly property int u: Math.max(76, Math.min(144, Math.floor((height - secTopY - secTitleSize - 68 - 4 * gap) / 5)))
+    readonly property color tileBg: isPrism ? "#20304f" : (Theme.isDark ? "#242424" : Theme.bgElev)
+    readonly property color tileBorder: isPrism ? "#42ffffff" : (Theme.isDark ? "#383838" : Theme.border)
+    readonly property color dimFg: isPrism ? "#e2ebf8" : (Theme.isDark ? "#a8a8a8" : "#555555")
     readonly property color bgSquareColor: Theme.accentName === "violet"
-        ? "#130a24"
-        : Qt.rgba(Theme.accent.r * 0.20, Theme.accent.g * 0.20, Theme.accent.b * 0.20, 1.0)
+        ? "#0f091d"
+        : Qt.rgba(Theme.accent.r * 0.12, Theme.accent.g * 0.12, Theme.accent.b * 0.12, 1.0)
     readonly property color driftTextColor: Theme.accentName === "violet"
-        ? "#17122a"
-        : Qt.rgba(Theme.accent.r * 0.28, Theme.accent.g * 0.28, Theme.accent.b * 0.28, 1.0)
+        ? "#110d1f"
+        : Qt.rgba(Theme.accent.r * 0.16, Theme.accent.g * 0.16, Theme.accent.b * 0.16, 1.0)
 
     // ── Live OS data ──────────────────────────────────────────────────────────
     property string nextAlarmText: "—"
@@ -365,8 +365,8 @@ PanelWindow {
         height: rowSpan * deckWin.u + (rowSpan - 1) * deckWin.gap
         color: accentFill ? Theme.accent : tileColor
         clip: true
-        border.width: deckWin.isPrism ? 1 : 0
-        border.color: deckWin.tileBorder
+        border.width: 1
+        border.color: accentFill ? Qt.lighter(Theme.accent, 1.22) : deckWin.tileBorder
         opacity: deckWin.revealStep >= step ? 1.0 : 0.0
 
         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutCubic } }
@@ -410,8 +410,8 @@ PanelWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.leftMargin: 9; anchors.rightMargin: 9; anchors.topMargin: 8; anchors.bottomMargin: 8
-            spacing: 0
+            anchors.leftMargin: 13; anchors.rightMargin: 13; anchors.topMargin: 11; anchors.bottomMargin: 11
+            spacing: 2
             transform: Scale {
                 origin.x: mt.width / 2; origin.y: mt.height / 2
                 yScale: 1.0
@@ -423,9 +423,10 @@ PanelWindow {
             }
             Text {
                 text: mt.label
-                color: mt.accentFill ? "#e8ffffff" : "#aaaaaa"
+                color: mt.accentFill ? "#f5f5f5" : "#c8c8c8"
                 font.family: Theme.fontUi
-                font.pixelSize: 12
+                font.pixelSize: 13
+                font.weight: Font.Medium
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -435,16 +436,21 @@ PanelWindow {
                 text: mt.big
                 color: "#ffffff"
                 font.family: Theme.fontDisplay
-                font.pixelSize: (mt.colSpan >= 2 && mt.rowSpan >= 2) ? Math.round(deckWin.u * 0.56) : Math.round(deckWin.u * 0.30)
-                font.weight: Font.ExtraLight
+                font.pixelSize: (mt.colSpan >= 2 && mt.rowSpan >= 2)
+                    ? Math.round(deckWin.u * 0.42)
+                    : (mt.colSpan >= 2 ? Math.round(deckWin.u * 0.22) : Math.round(deckWin.u * 0.24))
+                font.weight: Font.Light
+                wrapMode: mt.colSpan >= 2 ? Text.WordWrap : Text.NoWrap
+                maximumLineCount: mt.colSpan >= 2 ? 2 : 1
                 elide: Text.ElideRight
+                lineHeight: 1.08
                 Layout.fillWidth: true
             }
             Item { Layout.fillHeight: true; visible: mt.big.length > 0 }
             Text {
                 visible: mt.sub.length > 0
                 text: mt.sub
-                color: mt.accentFill ? "#e8ffffff" : "#aaaaaa"
+                color: mt.accentFill ? "#f2f2f2" : "#bdbdbd"
                 font.family: Theme.fontUi
                 font.pixelSize: 12
                 elide: Text.ElideRight
@@ -526,8 +532,8 @@ PanelWindow {
             Rectangle {
                 anchors.fill: parent
                 color: deckWin.isPrism
-                       ? (Theme.wallpaperPath.length > 0 ? "#c2090e18" : "#0b101b")
-                       : (Theme.isDark ? (Theme.wallpaperPath.length > 0 ? "#d2000000" : "#000000") : "#f4f4f4")
+                       ? (Theme.wallpaperPath.length > 0 ? "#cf080c14" : "#0b101b")
+                       : (Theme.isDark ? (Theme.wallpaperPath.length > 0 ? "#e2000000" : "#000000") : "#f4f4f4")
             }
 
             // 1) Back layer: 14 faint large accent-tinted squares (0.18x parallax)
@@ -623,7 +629,7 @@ PanelWindow {
             Column {
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.topMargin: 28
+                anchors.topMargin: 22
                 anchors.rightMargin: 48
                 spacing: 2
                 z: 40
@@ -706,7 +712,7 @@ PanelWindow {
                         // SECTION 1: NOW (dense 5-row grid matching metro-motion2.html!)
                         // ═════════════════════════════════════════════════════
                         Column {
-                            spacing: 10
+                            spacing: 8
                             Text {
                                 text: "now"
                                 color: Theme.fg
@@ -805,7 +811,7 @@ PanelWindow {
                                         label: "steam"; sub: "games"; onClicked: deckWin.launchByName("steam") }
                                 MTile { col: 7; row: 2; step: 5; tileColor: deckWin.isPrism ? "#4c2270" : deckWin.tileBg
                                         label: "obs"; sub: "record"; onClicked: deckWin.launchByName("obs") }
-                                MTile { col: 6; row: 3; colSpan: 2; rowSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#2a2a2a" : "#252525"
+                                MTile { col: 6; row: 3; colSpan: 2; rowSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#2a3548" : "#2e2e2e"
                                         label: "all apps"; big: String(deckWin.appCount); sub: "browse installed →"
                                         onClicked: deckWin.goAllApps() }
 
@@ -833,7 +839,7 @@ PanelWindow {
                         // SECTION 2: MUSIC (matching metro-motion2.html!)
                         // ═════════════════════════════════════════════════════
                         Column {
-                            spacing: 10
+                            spacing: 8
                             Text {
                                 text: "music"
                                 color: Theme.fg
@@ -872,8 +878,8 @@ PanelWindow {
                         // SECTION 3: RECENT APPS (big ExtraLight list + all apps →)
                         // ═════════════════════════════════════════════════════
                         Column {
-                            spacing: 10
-                            width: 280
+                            spacing: 8
+                            width: 300
                             Text {
                                 text: "recent apps"
                                 color: Theme.fg
