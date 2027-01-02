@@ -133,7 +133,7 @@ PanelWindow {
         right: true
     }
     color: "transparent"
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
     WlrLayershell.keyboardFocus: (open && revealAllowed) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
