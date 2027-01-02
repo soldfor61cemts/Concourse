@@ -955,24 +955,39 @@ PanelWindow {
                 z: 10
                 transform: Translate { id: contentTx; y: 0 }
 
-                // Reliable viewport-wide wheel + touchpad scroll & pinch gesture handlers
+                // Coherent spatial gestures matching map: Search ↑ | Desktop ← Deck → All Apps
+                Timer { id: pullDecay; interval: 420; repeat: false; onTriggered: deckWheel._pullDownAcc = 0 }
                 WheelHandler {
+                    id: deckWheel
                     target: null
+                    property real _pullDownAcc: 0
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                     onWheel: (event) => {
                         const pdy = event.pixelDelta.y;
                         const pdx = event.pixelDelta.x;
                         const ady = event.angleDelta.y;
                         const adx = event.angleDelta.x;
-                        let d = 0;
                         const isTouchpad = (Math.abs(pdx) > 0 || Math.abs(pdy) > 0);
-                        if (isTouchpad) {
-                            d = Math.abs(pdx) > Math.abs(pdy) ? pdx : pdy;
-                        } else {
-                            d = Math.abs(adx) > Math.abs(ady) ? adx : ady;
-                        }
-                        if (Math.abs(d) < 1) return;
                         const maxX = Math.max(0, panFlick.contentWidth - panFlick.width);
+
+                        // On touchpad with vertical pull-down gesture (fingers down = Search sits above Deck)
+                        if (isTouchpad && Math.abs(pdy) > Math.abs(pdx) * 1.4 && pdy > 0) {
+                            _pullDownAcc += pdy;
+                            pullDecay.restart();
+                            if (_pullDownAcc >= 140) {
+                                _pullDownAcc = 0;
+                                deckWin.openSearch();
+                            }
+                            event.accepted = true;
+                            return;
+                        }
+                        _pullDownAcc = 0;
+
+                        const d = isTouchpad
+                            ? (Math.abs(pdx) > Math.abs(pdy) ? pdx : pdy)
+                            : (Math.abs(adx) > Math.abs(ady) ? adx : ady);
+                        if (Math.abs(d) < 1) return;
+
                         pushDecay.restart();
                         if (d < 0 && panFlick.contentX >= maxX - 4) {
                             deckWin._pushRight += 1;
