@@ -34,7 +34,7 @@ Item {
 
     Rectangle {
         anchors.centerIn: parent
-        width: Math.min(parent.width - 64, 540)
+        width: Math.min(parent.width - 64, Math.max(540, btnRow.implicitWidth + 56))
         height: col.implicitHeight + 52
         color: "#161616"
         border.width: 0
@@ -66,6 +66,7 @@ Item {
             }
 
             RowLayout {
+                id: btnRow
                 Layout.fillWidth: true
                 Layout.topMargin: 10
                 spacing: 8

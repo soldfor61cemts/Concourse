@@ -62,8 +62,8 @@ class MetroDialog(QDialog):
                 background: #2a2a2a;
                 color: #ffffff;
                 border: none;
-                padding: 10px 26px;
-                min-width: 104px;
+                padding: 10px 20px;
+                min-width: 84px;
                 font-family: "Open Sans";
                 font-size: 14px;
                 font-weight: 400;
@@ -108,9 +108,12 @@ class MetroDialog(QDialog):
             row.addWidget(btn)
         root.addLayout(row)
 
-        self.setFixedWidth(540)
         self.adjustSize()
-        self.setFixedSize(540, max(190, self.sizeHint().height()))
+        target_w = max(540, min(820, self.sizeHint().width() + 24))
+        self.setFixedWidth(target_w)
+        self.adjustSize()
+        target_h = max(190, self.sizeHint().height())
+        self.setFixedSize(target_w, target_h)
         self._center(parent)
 
     def _center(self, parent: QWidget | None) -> None:
@@ -421,3 +424,34 @@ def ask_open_folder(
 ) -> str | None:
     d = MetroFileDialog(parent, "folder", start_path, title, accent)
     return d.selected_path if d.exec() == QDialog.DialogCode.Accepted else None
+
+
+if __name__ == "__main__":
+    # CLI mode used by concourse-file-portal.py (prints chosen path or exits 1)
+    import json
+    import sys
+
+    req = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
+    app = QApplication(sys.argv[:1])
+    app.setStyle("Fusion")
+    accent_hex = str(req.get("accent") or "#8cbf26")
+    try:
+        cfg_p = Path.home() / ".config" / "concourse" / "settings.json"
+        if cfg_p.is_file():
+            cfg = json.loads(cfg_p.read_text(encoding="utf-8"))
+            acc_map = {
+                "lime": "#8cbf26", "emerald": "#008a00", "cyan": "#1ba1e2",
+                "teal": "#00aba9", "violet": "#6a00ff", "magenta": "#d80073",
+                "crimson": "#e51400", "amber": "#f0a30a", "cobalt": "#0050ef",
+            }
+            accent_hex = acc_map.get(str(cfg.get("accent_name", "lime")), accent_hex)
+    except Exception:
+        pass
+    mode = str(req.get("mode") or "open")
+    start = str(req.get("start_path") or str(Path.home()))
+    title = str(req.get("title") or ("save as" if mode == "save" else ("select folder" if mode == "folder" else "open")))
+    dlg = MetroFileDialog(None, mode, start, title, accent_hex)
+    if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_path:
+        print(dlg.selected_path, flush=True)
+        sys.exit(0)
+    sys.exit(1)
