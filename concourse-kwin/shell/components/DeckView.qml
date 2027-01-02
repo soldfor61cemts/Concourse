@@ -842,12 +842,23 @@ PanelWindow {
                         border.color: deckWin.kbIdx === 0 ? "#ffffff" : "#44ffffff"
                         clip: true
                         opacity: deckWin.revealStep >= 1 ? 1.0 : 0.0
-                        transform: Rotation {
+                        transform: [
+                            Scale { origin.x: tileContinue.width / 2; origin.y: tileContinue.height / 2; xScale: tileContinue.pressScale; yScale: tileContinue.pressScale },
+                            Rotation { origin.x: tileContinue.width / 2; origin.y: tileContinue.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileContinue.tiltY },
+                            Rotation { origin.x: tileContinue.width / 2; origin.y: tileContinue.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileContinue.tiltX },
+                            Rotation {
                             origin.x: tileContinue.width / 2; origin.y: tileContinue.height / 2
                             axis { x: 1; y: 0; z: 0 }
                             angle: deckWin.revealStep >= 1 ? 0 : 14
                             Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
                         }
+                        ]
+                        property real tiltX: 0
+                        property real tiltY: 0
+                        property real pressScale: 1.0
+                        Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
                         Image {
@@ -910,7 +921,12 @@ PanelWindow {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: deckWin.activateKb(0)
+                            property real _px: 0; property real _py: 0; property bool _dragged: false
+                            onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, tileContinue.width, tileContinue.height); tileContinue.tiltX = t.rx; tileContinue.tiltY = t.ry; tileContinue.pressScale = t.scale; }
+                            onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; tileContinue.tiltX = 0; tileContinue.tiltY = 0; tileContinue.pressScale = 1.0; } }
+                            onReleased: { tileContinue.tiltX = 0; tileContinue.tiltY = 0; tileContinue.pressScale = 1.0; }
+                            onCanceled: { tileContinue.tiltX = 0; tileContinue.tiltY = 0; tileContinue.pressScale = 1.0; }
+                            onClicked: if (!_dragged) deckWin.activateKb(0)
                         }
                     }
 
@@ -940,12 +956,23 @@ PanelWindow {
                             }
                         }
                         opacity: deckWin.revealStep >= 2 ? 1.0 : 0.0
-                        transform: Rotation {
+                        transform: [
+                            Scale { origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2; xScale: tileNowPlaying.pressScale; yScale: tileNowPlaying.pressScale },
+                            Rotation { origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileNowPlaying.tiltY },
+                            Rotation { origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileNowPlaying.tiltX },
+                            Rotation {
                             origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2
                             axis { x: 1; y: 0; z: 0 }
                             angle: deckWin.revealStep >= 2 ? 0 : 14
                             Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
                         }
+                        ]
+                        property real tiltX: 0
+                        property real tiltY: 0
+                        property real pressScale: 1.0
+                        Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
                         Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.isPrism ? Theme.cMagenta : Theme.accent; opacity: deckWin.activePlayer && deckWin.activePlayer.isPlaying ? 1.0 : (deckWin.isPrism ? 0.55 : 0.45) }
@@ -1053,7 +1080,12 @@ PanelWindow {
                             anchors.fill: parent
                             z: -1
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: deckWin.activateKb(1)
+                            property real _px: 0; property real _py: 0; property bool _dragged: false
+                            onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, tileNowPlaying.width, tileNowPlaying.height); tileNowPlaying.tiltX = t.rx; tileNowPlaying.tiltY = t.ry; tileNowPlaying.pressScale = t.scale; }
+                            onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; tileNowPlaying.tiltX = 0; tileNowPlaying.tiltY = 0; tileNowPlaying.pressScale = 1.0; } }
+                            onReleased: { tileNowPlaying.tiltX = 0; tileNowPlaying.tiltY = 0; tileNowPlaying.pressScale = 1.0; }
+                            onCanceled: { tileNowPlaying.tiltX = 0; tileNowPlaying.tiltY = 0; tileNowPlaying.pressScale = 1.0; }
+                            onClicked: if (!_dragged) deckWin.activateKb(1)
                         }
                     }
 
@@ -1178,12 +1210,23 @@ PanelWindow {
                             }
                         }
                         opacity: deckWin.revealStep >= 4 ? 1.0 : 0.0
-                        transform: Rotation {
+                        transform: [
+                            Scale { origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2; xScale: tileAlarm.pressScale; yScale: tileAlarm.pressScale },
+                            Rotation { origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileAlarm.tiltY },
+                            Rotation { origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileAlarm.tiltX },
+                            Rotation {
                             origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2
                             axis { x: 1; y: 0; z: 0 }
                             angle: deckWin.revealStep >= 4 ? 0 : 14
                             Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
                         }
+                        ]
+                        property real tiltX: 0
+                        property real tiltY: 0
+                        property real pressScale: 1.0
+                        Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
                         Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.isPrism ? (deckWin.nextAlarmText === "no alarms" ? Theme.cTeal : Theme.cAmber) : Theme.accent; opacity: deckWin.nextAlarmText === "no alarms" ? 0.5 : 1.0 }
@@ -1221,7 +1264,11 @@ PanelWindow {
                                 Layout.fillWidth: true
                             }
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(3) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; property real _px: 0; property real _py: 0; property bool _dragged: false
+                            onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, tileAlarm.width, tileAlarm.height); tileAlarm.tiltX = t.rx; tileAlarm.tiltY = t.ry; tileAlarm.pressScale = t.scale; }
+                            onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; tileAlarm.tiltX = 0; tileAlarm.tiltY = 0; tileAlarm.pressScale = 1.0; } }
+                            onReleased: { tileAlarm.tiltX = 0; tileAlarm.tiltY = 0; tileAlarm.pressScale = 1.0; }
+                            onCanceled: { tileAlarm.tiltX = 0; tileAlarm.tiltY = 0; tileAlarm.pressScale = 1.0; } onClicked: if (!_dragged) deckWin.activateKb(3) }
                     }
 
                     // ── 4: BATTERY (1x1) or STORAGE when no battery ───────────
@@ -1250,12 +1297,23 @@ PanelWindow {
                             }
                         }
                         opacity: deckWin.revealStep >= 5 ? 1.0 : 0.0
-                        transform: Rotation {
+                        transform: [
+                            Scale { origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2; xScale: tilePowerOrStorage.pressScale; yScale: tilePowerOrStorage.pressScale },
+                            Rotation { origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2; axis { x: 0; y: 1; z: 0 } angle: tilePowerOrStorage.tiltY },
+                            Rotation { origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2; axis { x: 1; y: 0; z: 0 } angle: tilePowerOrStorage.tiltX },
+                            Rotation {
                             origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2
                             axis { x: 1; y: 0; z: 0 }
                             angle: deckWin.revealStep >= 5 ? 0 : 14
                             Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
                         }
+                        ]
+                        property real tiltX: 0
+                        property real tiltY: 0
+                        property real pressScale: 1.0
+                        Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
                         Rectangle {
@@ -1315,7 +1373,11 @@ PanelWindow {
                                 font.pixelSize: 12
                             }
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(4) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; property real _px: 0; property real _py: 0; property bool _dragged: false
+                            onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, tilePowerOrStorage.width, tilePowerOrStorage.height); tilePowerOrStorage.tiltX = t.rx; tilePowerOrStorage.tiltY = t.ry; tilePowerOrStorage.pressScale = t.scale; }
+                            onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; tilePowerOrStorage.tiltX = 0; tilePowerOrStorage.tiltY = 0; tilePowerOrStorage.pressScale = 1.0; } }
+                            onReleased: { tilePowerOrStorage.tiltX = 0; tilePowerOrStorage.tiltY = 0; tilePowerOrStorage.pressScale = 1.0; }
+                            onCanceled: { tilePowerOrStorage.tiltX = 0; tilePowerOrStorage.tiltY = 0; tilePowerOrStorage.pressScale = 1.0; } onClicked: if (!_dragged) deckWin.activateKb(4) }
                     }
 
                     // ── 5: SYSTEM (1x1) — live CPU & RAM ──────────────────────
@@ -1344,12 +1406,23 @@ PanelWindow {
                             }
                         }
                         opacity: deckWin.revealStep >= 6 ? 1.0 : 0.0
-                        transform: Rotation {
+                        transform: [
+                            Scale { origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2; xScale: tileSystem.pressScale; yScale: tileSystem.pressScale },
+                            Rotation { origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileSystem.tiltY },
+                            Rotation { origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileSystem.tiltX },
+                            Rotation {
                             origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2
                             axis { x: 1; y: 0; z: 0 }
                             angle: deckWin.revealStep >= 6 ? 0 : 14
                             Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
                         }
+                        ]
+                        property real tiltX: 0
+                        property real tiltY: 0
+                        property real pressScale: 1.0
+                        Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
                         Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.isPrism ? Theme.cCyan : Theme.accent }
@@ -1388,7 +1461,11 @@ PanelWindow {
                                 Text { text: (deckWin.sysMon ? deckWin.sysMon.ramPercent : 0) + "%"; color: Theme.fg; font.family: Theme.fontMono; font.pixelSize: 12; Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
                             }
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(5) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; property real _px: 0; property real _py: 0; property bool _dragged: false
+                            onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, tileSystem.width, tileSystem.height); tileSystem.tiltX = t.rx; tileSystem.tiltY = t.ry; tileSystem.pressScale = t.scale; }
+                            onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; tileSystem.tiltX = 0; tileSystem.tiltY = 0; tileSystem.pressScale = 1.0; } }
+                            onReleased: { tileSystem.tiltX = 0; tileSystem.tiltY = 0; tileSystem.pressScale = 1.0; }
+                            onCanceled: { tileSystem.tiltX = 0; tileSystem.tiltY = 0; tileSystem.pressScale = 1.0; } onClicked: if (!_dragged) deckWin.activateKb(5) }
                     }
 
                     // ── 6: ALL APPS (1x1) ─────────────────────────────────────
@@ -1417,12 +1494,23 @@ PanelWindow {
                             }
                         }
                         opacity: deckWin.revealStep >= 7 ? 1.0 : 0.0
-                        transform: Rotation {
+                        transform: [
+                            Scale { origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2; xScale: tileAllApps.pressScale; yScale: tileAllApps.pressScale },
+                            Rotation { origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileAllApps.tiltY },
+                            Rotation { origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileAllApps.tiltX },
+                            Rotation {
                             origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2
                             axis { x: 1; y: 0; z: 0 }
                             angle: deckWin.revealStep >= 7 ? 0 : 14
                             Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
                         }
+                        ]
+                        property real tiltX: 0
+                        property real tiltY: 0
+                        property real pressScale: 1.0
+                        Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                        Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
                         Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: deckWin.isPrism ? Theme.cCobalt : Theme.accent }
@@ -1456,7 +1544,11 @@ PanelWindow {
                                 font.pixelSize: 12
                             }
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.activateKb(6) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; property real _px: 0; property real _py: 0; property bool _dragged: false
+                            onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, tileAllApps.width, tileAllApps.height); tileAllApps.tiltX = t.rx; tileAllApps.tiltY = t.ry; tileAllApps.pressScale = t.scale; }
+                            onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; tileAllApps.tiltX = 0; tileAllApps.tiltY = 0; tileAllApps.pressScale = 1.0; } }
+                            onReleased: { tileAllApps.tiltX = 0; tileAllApps.tiltY = 0; tileAllApps.pressScale = 1.0; }
+                            onCanceled: { tileAllApps.tiltX = 0; tileAllApps.tiltY = 0; tileAllApps.pressScale = 1.0; } onClicked: if (!_dragged) deckWin.activateKb(6) }
                     }
 
                     // ── 7+: CUSTOMIZABLE APP WIDGETS (place, reorder, resize, color, remove) ──
@@ -1471,6 +1563,18 @@ PanelWindow {
                         Repeater {
                             model: deckWin.pinnedTiles || []
                             delegate: Rectangle {
+                                id: pinWidgetTile
+                                property real tiltX: 0
+                                property real tiltY: 0
+                                property real pressScale: 1.0
+                                Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                                Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                                Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                                transform: [
+                                    Scale { origin.x: pinWidgetTile.width / 2; origin.y: pinWidgetTile.height / 2; xScale: pinWidgetTile.pressScale; yScale: pinWidgetTile.pressScale },
+                                    Rotation { origin.x: pinWidgetTile.width / 2; origin.y: pinWidgetTile.height / 2; axis { x: 0; y: 1; z: 0 } angle: pinWidgetTile.tiltY },
+                                    Rotation { origin.x: pinWidgetTile.width / 2; origin.y: pinWidgetTile.height / 2; axis { x: 1; y: 0; z: 0 } angle: pinWidgetTile.tiltX }
+                                ]
                                 readonly property bool isKb: deckWin.kbIdx === (7 + index)
                                 readonly property string wSize: modelData.size || "1x1"
                                 readonly property var runWin: deckWin._widgetRunningWin(modelData)
@@ -1603,7 +1707,13 @@ PanelWindow {
                                     anchors.fill: parent
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
+                                    property real _px: 0; property real _py: 0; property bool _dragged: false
+                                    onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, pinWidgetTile.width, pinWidgetTile.height); pinWidgetTile.tiltX = t.rx; pinWidgetTile.tiltY = t.ry; pinWidgetTile.pressScale = t.scale; }
+                                    onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; pinWidgetTile.tiltX = 0; pinWidgetTile.tiltY = 0; pinWidgetTile.pressScale = 1.0; } }
+                                    onReleased: { pinWidgetTile.tiltX = 0; pinWidgetTile.tiltY = 0; pinWidgetTile.pressScale = 1.0; }
+                                    onCanceled: { pinWidgetTile.tiltX = 0; pinWidgetTile.tiltY = 0; pinWidgetTile.pressScale = 1.0; }
                                     onClicked: (ev) => {
+                                        if (_dragged) return;
                                         if (ev.button === Qt.RightButton) {
                                             deckWin.widgetEditMode = !deckWin.widgetEditMode;
                                         } else if (!deckWin.widgetEditMode) {

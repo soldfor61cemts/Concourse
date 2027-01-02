@@ -1,5 +1,6 @@
 singleton Theme 1.0 Theme.qml
 singleton SoundEngine 1.0 SoundEngine.qml
+singleton Motion 1.0 Motion.qml
 AppHeader 1.0 AppHeader.qml
 LiveTile 1.0 LiveTile.qml
 CompositorAdapter 1.0 CompositorAdapter.qml

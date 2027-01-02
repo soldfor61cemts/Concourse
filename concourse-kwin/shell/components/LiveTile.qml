@@ -241,16 +241,33 @@ Item {
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             property bool _holdTriggered: false
+            property real _pressX: 0
+            property real _pressY: 0
+            property bool _dragCancelled: false
 
             onPressed: (ev) => {
                 _holdTriggered = false;
-                const px = (ev.x / Math.max(1, width)) - 0.5;
-                const py = (ev.y / Math.max(1, height)) - 0.5;
-                root.tiltY = px * 11;
-                root.tiltX = -py * 11;
-                root.pressScale = 0.965;
+                _dragCancelled = false;
+                _pressX = ev.x;
+                _pressY = ev.y;
+                const t = Motion.calcTilt(ev.x, ev.y, width, height);
+                root.tiltY = t.ry;
+                root.tiltX = t.rx;
+                root.pressScale = t.scale;
                 if (ev.button === Qt.LeftButton && root.resizable) {
                     holdResizeTimer.restart();
+                }
+            }
+
+            onPositionChanged: (ev) => {
+                if (pressed && !_dragCancelled) {
+                    if (Math.hypot(ev.x - _pressX, ev.y - _pressY) > Motion.dragCancelPx) {
+                        _dragCancelled = true;
+                        root.tiltX = 0;
+                        root.tiltY = 0;
+                        root.pressScale = 1.0;
+                        holdResizeTimer.stop();
+                    }
                 }
             }
             onReleased: {
