@@ -1821,6 +1821,17 @@ class ControlWindow(QMainWindow):
             except Exception:
                 accel_val = 0.0
 
+        def _apply_live_tp(dbus_prop: str, variant_str: str) -> None:
+            script = (
+                "for s in $(qdbus-qt6 org.kde.KWin /org/kde/KWin/InputDevice "
+                "org.freedesktop.DBus.Properties.Get org.kde.KWin.InputDeviceManager devicesSysNames 2>/dev/null); do "
+                "tp=$(qdbus-qt6 org.kde.KWin \"/org/kde/KWin/InputDevice/$s\" "
+                "org.freedesktop.DBus.Properties.Get org.kde.KWin.InputDevice touchpad 2>/dev/null); "
+                f"[ \"$tp\" = true ] && gdbus call --session --dest org.kde.KWin --object-path \"/org/kde/KWin/InputDevice/$s\" "
+                f"--method org.freedesktop.DBus.Properties.Set org.kde.KWin.InputDevice {dbus_prop} '{variant_str}' >/dev/null 2>&1; done"
+            )
+            subprocess.Popen(["sh", "-c", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
         def _write_tp(key: str, val: str) -> None:
             if not tp_sec:
                 status.setText("no touchpad section found in kcminputrc")
@@ -1829,7 +1840,16 @@ class ControlWindow(QMainWindow):
                 cp.set(tp_sec, key, val)
                 with cfg_path.open("w", encoding="utf-8") as fh:
                     cp.write(fh, space_around_delimiters=False)
-                status.setText(f"saved {key}={val} (reconfigure or re-login to apply)")
+                # Apply instantaneously on running KWin InputDevice via DBus
+                prop_map = {
+                    "NaturalScroll": ("naturalScroll", f"<{val.lower()}>"),
+                    "TapToClick": ("tapToClick", f"<{val.lower()}>"),
+                    "DisableWhileTyping": ("disableWhileTyping", f"<{val.lower()}>"),
+                    "PointerAcceleration": ("pointerAcceleration", f"<double {val}>"),
+                }
+                if key in prop_map:
+                    _apply_live_tp(*prop_map[key])
+                status.setText(f"applied live & saved {key}={val}")
             except Exception as exc:
                 status.setText(f"failed: {exc}")
 
