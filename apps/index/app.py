@@ -16,6 +16,7 @@ from __future__ import annotations
 import configparser
 import datetime
 import errno
+import json
 import os
 import shlex
 import shutil
@@ -1408,47 +1409,98 @@ class IndexWindow(QMainWindow):
     def _open_with_dialog(self, path: Path) -> None:
         mime = detect_mime_type(path)
         rec_apps, other_apps = discover_desktop_apps(mime)
-        pool = (rec_apps + other_apps)[:3]
+        all_apps = rec_apps + other_apps
+        ext_key = path.suffix.lower()
+        mru_path = Path.home() / ".config" / "concourse" / "open-with-mru.json"
+        container_mimes = {"application/zip", "application/octet-stream", "application/x-ole-storage", "application/gzip"}
 
-        def _save_default(app_entry: dict) -> None:
-            if not mime:
-                return
+        def _load_mru() -> dict:
+            try:
+                return json.loads(mru_path.read_text(encoding="utf-8")) if mru_path.is_file() else {}
+            except Exception:
+                return {}
+
+        def _save_mru(data: dict) -> None:
+            try:
+                mru_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = mru_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                tmp.chmod(0o600)
+                tmp.replace(mru_path)
+            except Exception:
+                pass
+
+        def _record_used(app_entry: dict, set_default: bool = False) -> None:
             desk_id = str(app_entry.get("desktop_id") or "")
-            if desk_id and not desk_id.endswith(".desktop"):
+            if not desk_id:
+                return
+            if not desk_id.endswith(".desktop"):
                 desk_id += ".desktop"
-            if desk_id and shutil.which("xdg-mime"):
+            data = _load_mru()
+            files_map = data.setdefault("files", {})
+            ext_map = data.setdefault("exts", {})
+            files_map[str(path.resolve())] = desk_id
+            if ext_key:
+                ext_map[ext_key] = desk_id
+            if set_default and ext_key:
+                ext_defs = data.setdefault("ext_defaults", {})
+                ext_defs[ext_key] = desk_id
+            _save_mru(data)
+            # Only write global xdg-mime default if not a shared container MIME (so .fcstd never hijacks .zip!)
+            if set_default and mime and mime not in container_mimes and shutil.which("xdg-mime"):
                 subprocess.run(
                     ["xdg-mime", "default", desk_id, mime],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
 
+        # Rank: 1) exact file MRU, 2) extension MRU, 3) MIME recommended, 4) rest
+        mru = _load_mru()
+        prioritized_ids = []
+        for k in (
+            mru.get("files", {}).get(str(path.resolve())),
+            mru.get("ext_defaults", {}).get(ext_key) if ext_key else None,
+            mru.get("exts", {}).get(ext_key) if ext_key else None,
+        ):
+            if k and k not in prioritized_ids:
+                prioritized_ids.append(k)
+
+        ranked: list[dict] = []
+        seen_d: set[str] = set()
+        for did in prioritized_ids:
+            hit = next((a for a in all_apps if a.get("desktop_id") == did), None)
+            if hit and did not in seen_d:
+                ranked.append(hit)
+                seen_d.add(did)
+        for a in all_apps:
+            did = str(a.get("desktop_id") or "")
+            if did and did not in seen_d:
+                ranked.append(a)
+                seen_d.add(did)
+
+        pool = ranked[:3]
         if pool:
             from concourse_ui.dialog import ask_open_with
             choices = [(str(i), str(a.get("name", "app")).lower()) for i, a in enumerate(pool)]
             choices.append(("__more__", "more apps…"))
             picked, remember = ask_open_with(self, path.name, choices, theme.accent, show_remember=True)
             if picked == "__more__":
-                # Open full searchable all-apps chooser with "always use" checkbox
                 dlg = OpenWithDialog(path, mime, self)
                 if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_app:
-                    if dlg.chk_default.isChecked():
-                        _save_default(dlg.selected_app)
+                    _record_used(dlg.selected_app, set_default=dlg.chk_default.isChecked())
                     launch_desktop_app(dlg.selected_app, path)
                 return
             if picked is not None and picked.isdigit():
                 idx = int(picked)
                 if 0 <= idx < len(pool):
                     app_entry = pool[idx]
-                    if remember:
-                        _save_default(app_entry)
+                    _record_used(app_entry, set_default=remember)
                     launch_desktop_app(app_entry, path)
             return
 
         dlg = OpenWithDialog(path, mime, self)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_app:
-            if dlg.chk_default.isChecked():
-                _save_default(dlg.selected_app)
+            _record_used(dlg.selected_app, set_default=dlg.chk_default.isChecked())
             launch_desktop_app(dlg.selected_app, path)
 
     def _show_empty_menu(self, global_pos) -> None:
@@ -1711,8 +1763,22 @@ class IndexWindow(QMainWindow):
             self.load_dir(path)
             return
         ext = path.suffix.lower()
-        # 1) Honor user's configured default handler via xdg-mime (universal freedesktop contract!)
         mime = detect_mime_type(path)
+        # 0) Check exact per-extension default first (solves .fcstd sniffing as application/zip!)
+        mru_path = Path.home() / ".config" / "concourse" / "open-with-mru.json"
+        ext_default = ""
+        if ext and mru_path.is_file():
+            try:
+                ext_default = str(json.loads(mru_path.read_text(encoding="utf-8")).get("ext_defaults", {}).get(ext) or "")
+            except Exception:
+                ext_default = ""
+        if ext_default:
+            rec_apps, other_apps = discover_desktop_apps(mime)
+            hit = next((a for a in (rec_apps + other_apps) if a.get("desktop_id") == ext_default), None)
+            if hit:
+                launch_desktop_app(hit, path)
+                return
+        # 1) Honor user's configured default handler via xdg-mime (universal freedesktop contract!)
         default_desk = ""
         if mime and shutil.which("xdg-mime"):
             try:
