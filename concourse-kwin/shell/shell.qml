@@ -2163,6 +2163,12 @@ ShellRoot {
         onClearNotifications: shellRoot.notifications = []
     }
 
+    // Flat Metro cover for noisy third-party splash/updater windows (Discord updater, Steam loading)
+    LauncherCover {
+        id: launcherCover
+        compositor: compositor
+    }
+
     // =========================================================
     // 11. REAL TILE-TO-APP LAUNCH SPLASH (parallel launch + smooth fade!)
     // =========================================================
