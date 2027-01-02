@@ -101,11 +101,12 @@ function isPromptOrDialog(w) {
     if (typeof w.resizeable !== "undefined" && !w.resizeable) return true;
     var rc = (w.resourceClass || "").toString().toLowerCase();
     var cap = (w.caption || "").toString().toLowerCase();
-    if (rc.indexOf("concourse-dialog") !== -1 || rc.indexOf("dialog.py") !== -1 || rc.indexOf("file-portal") !== -1 || rc === "quickshell") return true;
+    if (rc.indexOf("concourse-dialog") !== -1 || rc.indexOf("dialog.py") !== -1 || rc.indexOf("file-portal") !== -1 || rc.indexOf("xdg-desktop-portal") !== -1 || rc === "quickshell") return true;
     if (cap.indexOf("picture-in-picture") !== -1 || cap.indexOf("picture in picture") !== -1) return true;
     if (cap.indexOf("save as") === 0 || cap.indexOf("save changes") === 0 ||
         cap.indexOf("open file") === 0 || cap.indexOf("open with") === 0 ||
-        cap.indexOf("select folder") === 0 || cap.indexOf("opening ") === 0) return true;
+        cap.indexOf("select folder") === 0 || cap.indexOf("opening ") === 0 ||
+        cap.indexOf("screen sharing") !== -1) return true;
     return false;
 }
 
