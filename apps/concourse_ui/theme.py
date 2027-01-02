@@ -104,6 +104,19 @@ class Theme(QObject):
             )
         except Exception:
             pass
+        try:
+            import subprocess, sys
+            sync_script = Path(__file__).resolve().parent.parent.parent / "concourse-kwin" / "bin" / "sync-firefox-theme.py"
+            if sync_script.is_file():
+                subprocess.Popen(
+                    [sys.executable, str(sync_script)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                    close_fds=True,
+                )
+        except Exception:
+            pass
         self.changed.emit()
 
     @property

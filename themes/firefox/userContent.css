@@ -8,6 +8,12 @@
 @-moz-document url("about:newtab"), url("about:home") {
   :root {
     --concourse-accent: #8cbf26;
+    --concourse-accent-fg: #000000;
+    --concourse-bg: #0a0a0a;
+    --concourse-elev: #161616;
+    --concourse-border: #2c2c2c;
+    --concourse-fg: #f2f2f2;
+    --concourse-dim: #9a9a9a;
     --newtab-background-color: #0a0a0a !important;
     --newtab-background-color-secondary: #1b1b1b !important;
     --newtab-text-primary-color: #f2f2f2 !important;
@@ -21,7 +27,7 @@
   body,
   .outer-wrapper,
   .body-wrapper {
-    background-color: #0a0a0a !important;
+    background-color: var(--concourse-bg) !important;
     background-image: none !important;
     font-family: "Open Sans", "Segoe UI", system-ui, sans-serif !important;
   }
