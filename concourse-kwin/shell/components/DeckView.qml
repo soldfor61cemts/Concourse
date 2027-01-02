@@ -521,8 +521,11 @@ PanelWindow {
         height: rowSpan * deckWin.u + (rowSpan - 1) * deckWin.gap
         color: accentFill ? Theme.accent : tileColor
         clip: true
-        border.width: mt.hasKbFocus ? 2 : (deckWin.isPrism ? 1 : 0)
-        border.color: mt.hasKbFocus ? "#ffffff" : (deckWin.isPrism ? deckWin.tileBorder : "transparent")
+        readonly property bool isColoredTile: accentFill || (deckWin.isPrism && tileColor !== deckWin.tileBg)
+        border.width: (mt.hasKbFocus || mt.isHovSelf) ? 2 : (deckWin.isPrism ? 1 : 0)
+        border.color: mt.hasKbFocus
+            ? "#ffffff"
+            : (mt.isHovSelf ? (mt.isColoredTile ? "#ffffff" : Theme.accent) : (deckWin.isPrism ? deckWin.tileBorder : "transparent"))
         opacity: isClicked ? 1.0 : ((deckWin.turnOutActive || deckWin.revealStep < step) ? 0.0 : 1.0)
 
         Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : 280); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
@@ -1231,10 +1234,13 @@ PanelWindow {
                                 // Hero Album Cover + Playing State (accent when playing, neutral when paused!)
                                 Rectangle {
                                     id: musicHeroCard
+                                    readonly property bool isPlayingNow: deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying
                                     x: 0; y: 0
                                     width: 2 * deckWin.u + deckWin.gap
                                     height: 2 * deckWin.u + deckWin.gap
-                                    color: (deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying) ? Theme.accent : deckWin.tileBg
+                                    color: isPlayingNow ? Theme.accent : deckWin.tileBg
+                                    border.width: mHeroMa.containsMouse ? 2 : 0
+                                    border.color: isPlayingNow ? "#ffffff" : Theme.accent
                                     clip: true
                                     Image {
                                         anchors.fill: parent
@@ -1291,7 +1297,9 @@ PanelWindow {
                                         }
                                     }
                                     MouseArea {
+                                        id: mHeroMa
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying();
