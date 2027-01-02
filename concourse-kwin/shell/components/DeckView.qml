@@ -99,7 +99,7 @@ PanelWindow {
 
     Timer {
         id: ambientFlipTimer
-        interval: 2600
+        interval: Motion.liveFlipIntervalMs
         repeat: true
         running: deckWin.open && !Theme.reduceMotion
         onTriggered: {
@@ -1279,8 +1279,8 @@ PanelWindow {
                                 yScale: 1.0
                                 SequentialAnimation on yScale {
                                     running: deckWin.flipAlarm && !Theme.reduceMotion
-                                    NumberAnimation { to: 0.08; duration: 150; easing.type: Easing.InCubic }
-                                    NumberAnimation { to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                    NumberAnimation { to: 0.0; duration: 310; easing.type: Easing.InOutCubic }
+                                    NumberAnimation { to: 1.0; duration: 310; easing.type: Easing.InOutCubic }
                                 }
                             }
                             Text { text: "next alarm"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
@@ -1373,8 +1373,8 @@ PanelWindow {
                                 yScale: 1.0
                                 SequentialAnimation on yScale {
                                     running: deckWin.flipPower && !Theme.reduceMotion
-                                    NumberAnimation { to: 0.08; duration: 150; easing.type: Easing.InCubic }
-                                    NumberAnimation { to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                    NumberAnimation { to: 0.0; duration: 310; easing.type: Easing.InOutCubic }
+                                    NumberAnimation { to: 1.0; duration: 310; easing.type: Easing.InOutCubic }
                                 }
                             }
                             Text {
@@ -1475,8 +1475,8 @@ PanelWindow {
                                 yScale: 1.0
                                 SequentialAnimation on yScale {
                                     running: deckWin.flipSystem && !Theme.reduceMotion
-                                    NumberAnimation { to: 0.08; duration: 150; easing.type: Easing.InCubic }
-                                    NumberAnimation { to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                    NumberAnimation { to: 0.0; duration: 310; easing.type: Easing.InOutCubic }
+                                    NumberAnimation { to: 1.0; duration: 310; easing.type: Easing.InOutCubic }
                                 }
                             }
                             Text { text: "system"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
@@ -1563,8 +1563,8 @@ PanelWindow {
                                 yScale: 1.0
                                 SequentialAnimation on yScale {
                                     running: deckWin.flipApps && !Theme.reduceMotion
-                                    NumberAnimation { to: 0.08; duration: 150; easing.type: Easing.InCubic }
-                                    NumberAnimation { to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                                    NumberAnimation { to: 0.0; duration: 310; easing.type: Easing.InOutCubic }
+                                    NumberAnimation { to: 1.0; duration: 310; easing.type: Easing.InOutCubic }
                                 }
                             }
                             Text { text: "all apps"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
