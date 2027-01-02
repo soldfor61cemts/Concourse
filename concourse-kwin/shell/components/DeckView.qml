@@ -157,6 +157,11 @@ PanelWindow {
     property int revealStep: 0
     property bool _animatingOut: false
     property bool turnOutActive: false
+    readonly property color bgSquareColor: Theme.accentName === "violet"
+        ? "#130a24"
+        : Qt.rgba(Theme.accent.r * 0.22, Theme.accent.g * 0.22, Theme.accent.b * 0.22, 1.0)
+    // Time-based parallax source (scroll + horizontal transition offset)
+    readonly property real parallaxX: Theme.reduceMotion ? 0 : (deckScroll.contentY * 0.45 + Math.abs(tx.x))
     property int _overscrollRight: 0
     property int _overscrollLeft: 0
 
@@ -659,6 +664,29 @@ PanelWindow {
                        : (Theme.isDark ? (Theme.wallpaperPath.length > 0 ? "#c8000000" : "#000000") : (Theme.wallpaperPath.length > 0 ? "#ccf4f4f4" : Theme.bg))
             }
 
+            // Faint large accent-tinted squares (0.18x parallax, Minimal mode — matches metro-motion.html)
+            Item {
+                visible: !deckWin.isPrism && Theme.isDark
+                anchors.fill: parent
+                clip: true
+                transform: Translate {
+                    x: -deckWin.parallaxX * 0.18
+                    Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 180; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                }
+                Repeater {
+                    model: 14
+                    Rectangle {
+                        readonly property var tops: [0.08, 0.55, 0.28]
+                        readonly property var sizes: [180, 90, 260]
+                        x: index * 310 + (index % 3) * 70
+                        y: parent.height * tops[index % 3]
+                        width: sizes[index % 3]
+                        height: sizes[index % 3]
+                        color: deckWin.bgSquareColor
+                    }
+                }
+            }
+
             // Subtle architectural vertical hairlines in Prism theme
             Row {
                 visible: deckWin.isPrism
@@ -760,7 +788,7 @@ PanelWindow {
                             font.pixelSize: 64
                             font.weight: Font.ExtraLight
                             font.letterSpacing: -2
-                            transform: Translate { id: headerWordTx; y: 0 }
+                            transform: Translate { id: headerWordTx; x: -deckWin.parallaxX * 0.30; y: 0; Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 180; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } } }
                             Behavior on color { ColorAnimation { duration: 140 } }
                         }
 
