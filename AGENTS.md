@@ -11,6 +11,7 @@ Treat Concourse as a **real, shippable desktop environment**, not a prototype or
 
 2. **No brittle per-app hardcoding where a universal DE contract applies.**
    - Use standard freedesktop / Wayland / KWin mechanisms (`xdg-desktop-portal`, `org.freedesktop.Notifications`, `StatusNotifierItem`, MPRIS, KWin rules, global shortcuts) instead of fragile app-name lists.
+   - Route shared behaviors (such as file/URL opening and Open-With MRU via `concourse-kwin/bin/concourse-open.py`) through DE-wide services — never lock reusable features inside a single app.
    - Always include safe fallbacks (e.g., `concourse;kde;` in `concourse-portals.conf`) and clean error handling so a crashed helper never locks up the user's session.
 
 3. **Respect session isolation and existing work.**

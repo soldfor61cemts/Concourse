@@ -1325,14 +1325,16 @@ class TunnelWindow(Gtk.Window):
                     None,
                 ])
             elif kind == "file":
+                opener = str(METRO_ROOT / "concourse-kwin" / "bin" / "concourse-open.py")
                 items.extend([
-                    ("open file", lambda f=target: subprocess.Popen(["xdg-open", f], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
-                    ("show folder in index", lambda f=target: subprocess.Popen(["xdg-open", os.path.dirname(f)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
+                    ("open file", lambda f=target, o=opener: subprocess.Popen(["python3", o, f], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
+                    ("show folder in index", lambda f=target, o=opener: subprocess.Popen(["python3", o, os.path.dirname(f)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
                     None,
                 ])
             elif kind == "dir":
+                opener = str(METRO_ROOT / "concourse-kwin" / "bin" / "concourse-open.py")
                 items.extend([
-                    ("open folder in index", lambda d=target: subprocess.Popen(["xdg-open", d], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
+                    ("open folder in index", lambda d=target, o=opener: subprocess.Popen(["python3", o, d], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
                     None,
                 ])
             items.extend([

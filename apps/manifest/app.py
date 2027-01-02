@@ -173,7 +173,8 @@ class ManifestWindow(QMainWindow):
                 choices.insert(0, ("pulse", "pulse (media)"))
             picked, remember = ask_open_with(self, p.name, choices, theme.accent, show_remember=True)
             if picked == "xdg":
-                subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                opener = Path(__file__).resolve().parents[2] / "concourse-kwin" / "bin" / "concourse-open.py"
+                subprocess.Popen(["python3", str(opener), str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             elif picked == "index":
                 subprocess.Popen(["xdg-open", str(p.parent)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             elif picked in ("lens", "pulse"):

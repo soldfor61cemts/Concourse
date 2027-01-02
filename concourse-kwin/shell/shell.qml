@@ -1254,8 +1254,7 @@ ShellRoot {
             compositor.focusAndMaximize(winId);
         }
         onOpenRecentFile: (filePath) => {
-            SoundEngine.play("press");
-            Quickshell.execDetached(["xdg-open", filePath]);
+            Quickshell.execDetached(["python3", (Quickshell.env("CONCOURSE_SHELL") || Quickshell.shellDir) + "/../bin/concourse-open.py", filePath]);
             shellRoot.viewMode = "desktop";
         }
     }
@@ -1303,8 +1302,7 @@ ShellRoot {
             compositor.focusAndMaximize(winId);
         }
         onOpenRecentFile: (filePath) => {
-            SoundEngine.play("press");
-            Quickshell.execDetached(["xdg-open", filePath]);
+            Quickshell.execDetached(["python3", (Quickshell.env("CONCOURSE_SHELL") || Quickshell.shellDir) + "/../bin/concourse-open.py", filePath]);
             shellRoot.viewMode = "desktop";
         }
     }
