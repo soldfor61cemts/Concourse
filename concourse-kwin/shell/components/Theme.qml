@@ -12,7 +12,7 @@ QtObject {
     property bool soundsEnabled: true
     property bool glassMode: true          // Refined glossy/aero-meets-metro sheen
     property string deckStyle: "minimal"   // "minimal" | "prism" (jewel-toned glossy secondary theme)
-    property string deckLayout: "classic"  // "classic" (4-col grid) | "panorama" (5-row horizontal strip)
+    property string deckLayout: "panorama"  // "panorama" (default 5-row horizontal strip) | "classic" (4-col grid)
     readonly property bool isPrism: deckStyle === "prism"
     readonly property bool isPanoramaDeck: deckLayout === "panorama"
     property string wallpaperPath: ""      // Optional user wallpaper path for General Desktop

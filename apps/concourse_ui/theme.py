@@ -34,7 +34,7 @@ class Theme(QObject):
         self.accent_name: str = "emerald"
         self.glass_mode: bool = True
         self.deck_style: str = "minimal"  # "minimal" | "prism"
-        self.deck_layout: str = "classic"  # "classic" | "panorama"
+        self.deck_layout: str = "panorama"  # "panorama" (default) | "classic"
         self.dense: bool = False
         self.reduce_motion: bool = False
         self.sounds_enabled: bool = True

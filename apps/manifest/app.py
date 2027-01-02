@@ -162,12 +162,11 @@ class ManifestWindow(QMainWindow):
         """Return True if safe to proceed (clean, saved, or discarded); False on cancel or save failure."""
         if not self.dirty:
             return True
-        dlg = UnsavedChangesDialog(Path(self.current_file).name, self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return False
-        if dlg.choice == "save":
+        from concourse_ui.dialog import ask_save_changes
+        choice = ask_save_changes(self, Path(self.current_file).name, theme.accent)
+        if choice == "save":
             return self.save_file()
-        if dlg.choice == "discard":
+        if choice == "discard":
             return True
         return False
 
