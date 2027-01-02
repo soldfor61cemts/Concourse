@@ -366,6 +366,8 @@ ShellRoot {
                     if (typeof s.glass_mode === "boolean" && Theme.glassMode !== s.glass_mode) Theme.glassMode = s.glass_mode;
                     if (typeof s.deck_style === "string" && Theme.deckStyle !== s.deck_style) Theme.deckStyle = s.deck_style;
                     if (typeof s.deck_layout === "string" && Theme.deckLayout !== s.deck_layout) Theme.deckLayout = s.deck_layout;
+                    if (typeof s.clock_24h === "boolean" && Theme.clock24h !== s.clock_24h) Theme.clock24h = s.clock_24h;
+                    if (typeof s.clock_show_seconds === "boolean" && Theme.clockShowSeconds !== s.clock_show_seconds) Theme.clockShowSeconds = s.clock_show_seconds;
                     if (typeof s.dense === "boolean" && Theme.dense !== s.dense) Theme.dense = s.dense;
                     if (typeof s.reduce_motion === "boolean" && Theme.reduceMotion !== s.reduce_motion) Theme.reduceMotion = s.reduce_motion;
                     if (typeof s.sounds_enabled === "boolean" && Theme.soundsEnabled !== s.sounds_enabled) Theme.soundsEnabled = s.sounds_enabled;
@@ -597,7 +599,10 @@ ShellRoot {
         triggeredOnStart: true
         onTriggered: {
             const now = new Date();
-            shellRoot.timeStr = Qt.formatDateTime(now, "HH:mm");
+            const fmt = Theme.clock24h
+                ? (Theme.clockShowSeconds ? "HH:mm:ss" : "HH:mm")
+                : (Theme.clockShowSeconds ? "h:mm:ss ap" : "h:mm ap");
+            shellRoot.timeStr = Qt.formatDateTime(now, fmt);
             shellRoot.dateStr = Qt.formatDateTime(now, "dddd, MMMM d").toLowerCase();
             shellRoot.dayNum = Qt.formatDateTime(now, "d");
             shellRoot.weekdayStr = Qt.formatDateTime(now, "dddd").toLowerCase();

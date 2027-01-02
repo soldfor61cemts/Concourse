@@ -1339,10 +1339,14 @@ class ControlWindow(QMainWindow):
         btn_on = MetroButton("power on", primary=True)
         btn_off = MetroButton("power off")
         btn_scan = MetroButton("scan nearby (8s)")
+        btn_pair_mac = MetroButton("pair by mac…")
+        btn_disc = MetroButton("discoverable on")
         btn_refresh = MetroButton("refresh")
         top_row.addWidget(btn_on)
         top_row.addWidget(btn_off)
         top_row.addWidget(btn_scan)
+        top_row.addWidget(btn_pair_mac)
+        top_row.addWidget(btn_disc)
         top_row.addWidget(btn_refresh)
         top_row.addStretch(1)
         l.addLayout(top_row)
@@ -1503,6 +1507,13 @@ class ControlWindow(QMainWindow):
         btn_on.clicked.connect(lambda: _run_bt(["power", "on"], "turning bluetooth on…"))
         btn_off.clicked.connect(lambda: _run_bt(["power", "off"], "turning bluetooth off…"))
         btn_scan.clicked.connect(_scan_nearby)
+        def _pair_mac_prompt() -> None:
+            from concourse_ui.dialog import ask_input
+            mac = ask_input(self, "pair bluetooth device", "enter MAC address (e.g. AA:BB:CC:DD:EE:FF)", placeholder="XX:XX:XX:XX:XX:XX", ok_label="pair", accent=theme.accent)
+            if mac and mac.strip():
+                _pair_and_connect(mac.strip().upper(), mac.strip().upper())
+        btn_pair_mac.clicked.connect(_pair_mac_prompt)
+        btn_disc.clicked.connect(lambda: _run_bt(["discoverable", "on"], "device is now discoverable for 3 minutes"))
         btn_refresh.clicked.connect(_refresh)
         QTimer.singleShot(50, _refresh)
         return w
@@ -1522,6 +1533,24 @@ class ControlWindow(QMainWindow):
         status = QLabel("")
         status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
 
+        l.addWidget(self._cap("CLOCK FORMAT (GLOBAL — DECK, TASKBAR & CONTROL)"))
+        r_24 = QHBoxLayout()
+        r_24.addWidget(QLabel("24-hour clock format (off = 12-hour am/pm)"))
+        r_24.addStretch(1)
+        t_24 = MetroToggle(theme.clock_24h)
+        t_24.toggled.connect(lambda v: (setattr(theme, "clock_24h", v), theme.save(), _tick(), status.setText("clock set to 24-hour" if v else "clock set to 12-hour (am/pm)")))
+        r_24.addWidget(t_24)
+        l.addLayout(r_24)
+
+        r_sec = QHBoxLayout()
+        r_sec.addWidget(QLabel("show seconds in clock"))
+        r_sec.addStretch(1)
+        t_sec = MetroToggle(theme.clock_show_seconds)
+        t_sec.toggled.connect(lambda v: (setattr(theme, "clock_show_seconds", v), theme.save(), _tick(), status.setText("seconds shown" if v else "seconds hidden")))
+        r_sec.addWidget(t_sec)
+        l.addLayout(r_sec)
+
+        l.addSpacing(8)
         l.addWidget(self._cap("AUTOMATIC TIME (NTP)"))
         ntp_row = QHBoxLayout()
         ntp_lbl = QLabel("set date & time automatically")
@@ -1603,7 +1632,11 @@ class ControlWindow(QMainWindow):
 
         def _tick() -> None:
             now = datetime.datetime.now()
-            clock_lbl.setText(now.strftime("%H:%M:%S"))
+            if theme.clock_24h:
+                fmt = "%H:%M:%S" if theme.clock_show_seconds else "%H:%M"
+            else:
+                fmt = "%I:%M:%S %p" if theme.clock_show_seconds else "%I:%M %p"
+            clock_lbl.setText(now.strftime(fmt).lower())
             date_lbl.setText(now.strftime("%A, %B %d, %Y"))
         _tick()
         t = QTimer(w)
@@ -1780,6 +1813,13 @@ class ControlWindow(QMainWindow):
 
         nat_on = cp.get(tp_sec, "NaturalScroll", fallback="true").lower() == "true" if tp_sec else True
         tap_on = cp.get(tp_sec, "TapToClick", fallback="false").lower() == "true" if tp_sec else False
+        dwt_on = cp.get(tp_sec, "DisableWhileTyping", fallback="true").lower() == "true" if tp_sec else True
+        accel_val = 0.0
+        if tp_sec:
+            try:
+                accel_val = float(cp.get(tp_sec, "PointerAcceleration", fallback="0.0"))
+            except Exception:
+                accel_val = 0.0
 
         def _write_tp(key: str, val: str) -> None:
             if not tp_sec:
@@ -1809,6 +1849,53 @@ class ControlWindow(QMainWindow):
         t_tap.toggled.connect(lambda v: _write_tp("TapToClick", "true" if v else "false"))
         r2.addWidget(t_tap)
         l.addLayout(r2)
+
+        r3 = QHBoxLayout()
+        r3.addWidget(QLabel("disable touchpad while typing"))
+        r3.addStretch(1)
+        t_dwt = MetroToggle(dwt_on)
+        t_dwt.toggled.connect(lambda v: _write_tp("DisableWhileTyping", "true" if v else "false"))
+        r3.addWidget(t_dwt)
+        l.addLayout(r3)
+
+        r4 = QHBoxLayout()
+        r4.addWidget(QLabel("pointer speed"))
+        p_sl = QSlider(Qt.Orientation.Horizontal)
+        p_sl.setRange(-10, 10)
+        p_sl.setValue(max(-10, min(10, round(accel_val * 10))))
+        p_lbl = QLabel(f"{p_sl.value() / 10:.1f}")
+        p_lbl.setFixedWidth(40)
+        p_sl.valueChanged.connect(lambda v: p_lbl.setText(f"{v / 10:.1f}"))
+        p_sl.sliderReleased.connect(lambda: _write_tp("PointerAcceleration", f"{p_sl.value() / 10:.2f}"))
+        r4.addWidget(p_sl, 1)
+        r4.addWidget(p_lbl)
+        l.addLayout(r4)
+
+        l.addSpacing(8)
+        l.addWidget(self._cap("KEYBOARD REPEAT"))
+        kb_sec = "Keyboard"
+        kb_delay = cp.get(kb_sec, "RepeatDelay", fallback="600")
+        kb_rate = cp.get(kb_sec, "RepeatRate", fallback="25")
+        kr = QHBoxLayout()
+        kr.addWidget(QLabel("repeat rate (chars/sec):"))
+        for r_v in ("20", "25", "35", "50"):
+            rb = MetroButton(r_v, primary=(kb_rate == r_v))
+            def _set_kb(v: str) -> None:
+                try:
+                    cp.setdefault(kb_sec, {})
+                    cp.set(kb_sec, "RepeatRate", v)
+                    with cfg_path.open("w", encoding="utf-8") as fh:
+                        cp.write(fh, space_around_delimiters=False)
+                    status.setText(f"keyboard RepeatRate={v}")
+                except Exception as exc:
+                    status.setText(f"failed: {exc}")
+            rb.clicked.connect(lambda _=False, v=r_v: _set_kb(v))
+            kr.addWidget(rb)
+        kr.addStretch(1)
+        l.addLayout(kr)
+        kd_note = QLabel(f"current repeat delay: {kb_delay} ms")
+        kd_note.setStyleSheet(f"color: {theme.fg_dim}; font-size: 12px;")
+        l.addWidget(kd_note)
 
         l.addSpacing(8)
         b_re = MetroButton("reconfigure kwin", primary=True)
@@ -1896,6 +1983,25 @@ class ControlWindow(QMainWindow):
             sleep_row.addWidget(b)
         sleep_row.addStretch(1)
         l.addLayout(sleep_row)
+
+        l.addSpacing(10)
+        l.addWidget(self._cap("POWER ACTIONS"))
+        pa_row = QHBoxLayout()
+        b_lock = MetroButton("lock now")
+        b_lock.clicked.connect(lambda: subprocess.Popen(["loginctl", "lock-session"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        b_slp = MetroButton("sleep now")
+        b_slp.clicked.connect(lambda: subprocess.Popen(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        b_rst = MetroButton("restart…")
+        def _confirm_reboot() -> None:
+            from concourse_ui.dialog import ask_confirm
+            if ask_confirm(self, "restart computer?", "close apps and restart now?", theme.accent):
+                subprocess.Popen(["systemctl", "reboot"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        b_rst.clicked.connect(_confirm_reboot)
+        pa_row.addWidget(b_lock)
+        pa_row.addWidget(b_slp)
+        pa_row.addWidget(b_rst)
+        pa_row.addStretch(1)
+        l.addLayout(pa_row)
 
         l.addWidget(status)
         l.addStretch(1)

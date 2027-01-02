@@ -35,6 +35,8 @@ class Theme(QObject):
         self.glass_mode: bool = True
         self.deck_style: str = "minimal"  # "minimal" | "prism"
         self.deck_layout: str = "panorama"  # "panorama" (default) | "classic"
+        self.clock_24h: bool = True
+        self.clock_show_seconds: bool = False
         self.dense: bool = False
         self.reduce_motion: bool = False
         self.sounds_enabled: bool = True
@@ -62,7 +64,8 @@ class Theme(QObject):
             if CONFIG_PATH.exists():
                 data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
                 for key in (
-                    "theme_mode", "accent_name", "glass_mode", "deck_style", "deck_layout", "dense",
+                    "theme_mode", "accent_name", "glass_mode", "deck_style", "deck_layout",
+                    "clock_24h", "clock_show_seconds", "dense",
                     "reduce_motion", "sounds_enabled", "wallpaper_path",
                     "bar_mode", "bar_visibility", "lock_timeout",
                     "sleep_timeout", "splash_duration_ms", "last_manifest_file",
@@ -84,6 +87,8 @@ class Theme(QObject):
                         "glass_mode": self.glass_mode,
                         "deck_style": self.deck_style,
                         "deck_layout": self.deck_layout,
+                        "clock_24h": self.clock_24h,
+                        "clock_show_seconds": self.clock_show_seconds,
                         "dense": self.dense,
                         "reduce_motion": self.reduce_motion,
                         "sounds_enabled": self.sounds_enabled,
