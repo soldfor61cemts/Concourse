@@ -1,7 +1,8 @@
 /* =========================================================
    Concourse Metro — Firefox userChrome.css
-   Flat black chrome, square 0px tabs, dark menus,
-   restyled download ("Opening file") prompt & PiP controls.
+   Auto-synced with Concourse accent & dark/light theme via sync-firefox-theme.py.
+   Flat 0px Metro chrome with clear accent active tab, accented search bar,
+   safe icon/control visibility, dark menus, download prompt & transparent PiP.
    ========================================================= */
 
 :root {
@@ -22,9 +23,11 @@
   --border-radius-medium: 0px !important;
   --tab-border-radius: 0px !important;
   --toolbarbutton-border-radius: 0px !important;
+  --focus-outline-color: var(--concourse-accent) !important;
+  --urlbar-box-focus-bgcolor: var(--concourse-elev) !important;
 }
 
-/* Flat square tabs & toolbar */
+/* Flat square toolbar surfaces */
 #navigator-toolbox,
 #TabsToolbar,
 #nav-bar,
@@ -34,17 +37,45 @@
   border: none !important;
 }
 
+#navigator-toolbox {
+  border-bottom: 1px solid var(--concourse-border) !important;
+}
+
+/* Tabs: inactive subtle, hovered accented border, active FULL accent fill */
 .tab-background {
   border-radius: 0 !important;
   box-shadow: none !important;
   margin-block: 0 !important;
+  border: 1px solid transparent !important;
+  transition: background-color 120ms ease, border-color 120ms ease !important;
+}
+
+.tabbrowser-tab:hover .tab-background:not([selected="true"]) {
+  background: var(--concourse-elev) !important;
+  border-color: var(--concourse-accent) !important;
 }
 
 .tab-background[selected="true"] {
-  background: var(--concourse-elev) !important;
-  border-top: 2px solid var(--concourse-accent) !important;
+  background: var(--concourse-accent) !important;
+  border-color: var(--concourse-accent) !important;
 }
 
+.tabbrowser-tab[selected="true"] {
+  color: var(--concourse-accent-fg) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-label,
+.tabbrowser-tab[selected="true"] .tab-close-button,
+.tabbrowser-tab[selected="true"] .tab-icon-overlay {
+  color: var(--concourse-accent-fg) !important;
+  fill: var(--concourse-accent-fg) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-close-button:hover {
+  background: rgba(0, 0, 0, 0.22) !important;
+}
+
+/* URL bar / Search bar with clear accent highlight & readable dropdown */
 #urlbar-background,
 #urlbar[open] > #urlbar-background,
 #searchbar,
@@ -52,11 +83,54 @@
   border-radius: 0 !important;
   background: var(--concourse-elev) !important;
   border: 1px solid var(--concourse-border) !important;
+  border-bottom: 2px solid var(--concourse-accent) !important;
   box-shadow: none !important;
 }
 
-#urlbar[focused="true"] > #urlbar-background {
-  border-color: var(--concourse-accent) !important;
+#urlbar[focused="true"] > #urlbar-background,
+#searchbar:focus-within {
+  border: 2px solid var(--concourse-accent) !important;
+}
+
+.urlbarView {
+  background: var(--concourse-elev) !important;
+  color: var(--concourse-fg) !important;
+  border-radius: 0 !important;
+}
+
+.urlbarView-row[selected] > .urlbarView-row-inner,
+.urlbarView-row:hover > .urlbarView-row-inner {
+  background: var(--concourse-accent) !important;
+  color: var(--concourse-accent-fg) !important;
+  border-radius: 0 !important;
+}
+
+/* Keep toolbar buttons, bookmarks, findbar, and extensions crisp & visible */
+toolbarbutton.toolbarbutton-1 > .toolbarbutton-icon,
+toolbarbutton.toolbarbutton-1 > .toolbarbutton-badge-stack {
+  border-radius: 0 !important;
+}
+
+toolbarbutton.toolbarbutton-1:hover > .toolbarbutton-icon,
+toolbarbutton.toolbarbutton-1:hover > .toolbarbutton-badge-stack {
+  background-color: var(--concourse-elev) !important;
+  outline: 1px solid var(--concourse-accent) !important;
+}
+
+#PersonalToolbar .bookmark-item {
+  border-radius: 0 !important;
+  color: var(--concourse-fg) !important;
+}
+
+#PersonalToolbar .bookmark-item:hover {
+  background: var(--concourse-elev) !important;
+  outline: 1px solid var(--concourse-accent) !important;
+}
+
+findbar {
+  background: var(--concourse-elev) !important;
+  color: var(--concourse-fg) !important;
+  border-top: 2px solid var(--concourse-accent) !important;
 }
 
 /* Flat menus & popups */
@@ -136,7 +210,7 @@ menuitem[_moz-menuactive="true"] {
   button[dlgtype="accept"] {
     background: var(--concourse-accent) !important;
     color: var(--concourse-accent-fg) !important;
-    font-weight: 500 !important;
+    font-weight: 400 !important;
   }
 
   button[dlgtype="accept"]:hover {

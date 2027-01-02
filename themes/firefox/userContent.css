@@ -1,26 +1,25 @@
 /* =========================================================
    Concourse Metro — Firefox userContent.css
-   Drop into <profile>/chrome/userContent.css
-   Styles about:newtab and about:home into flat Metro tiles
-   (Fixed: forces dark background over wallpaper & uses Concourse accent)
+   Auto-synced with Concourse accent & dark/light theme via sync-firefox-theme.py.
+   Styles about:newtab and about:home into flat Metro tiles with accent highlights.
    ========================================================= */
 
 @-moz-document url("about:newtab"), url("about:home") {
   :root {
     --concourse-accent: #8cbf26;
     --concourse-accent-fg: #000000;
-    --concourse-bg: #0a0a0a;
+    --concourse-bg: #0c0c0c;
     --concourse-elev: #161616;
-    --concourse-border: #2c2c2c;
+    --concourse-border: #333333;
     --concourse-fg: #f2f2f2;
     --concourse-dim: #9a9a9a;
-    --newtab-background-color: #0a0a0a !important;
-    --newtab-background-color-secondary: #1b1b1b !important;
+    --newtab-background-color: #0c0c0c !important;
+    --newtab-background-color-secondary: #161616 !important;
     --newtab-text-primary-color: #f2f2f2 !important;
     --newtab-text-secondary-color: #9a9a9a !important;
     --newtab-primary-action-background: var(--concourse-accent) !important;
-    --newtab-border-color: #2c2c2c !important;
-    --newtab-wallpaper-color: #0a0a0a !important;
+    --newtab-border-color: #333333 !important;
+    --newtab-wallpaper-color: #0c0c0c !important;
   }
 
   html,
@@ -29,13 +28,8 @@
   .body-wrapper {
     background-color: var(--concourse-bg) !important;
     background-image: none !important;
+    color: var(--concourse-fg) !important;
     font-family: "Open Sans", "Segoe UI", system-ui, sans-serif !important;
-  }
-
-  /* Hide wallpaper attribution & floating corner pill glow */
-  .wallpaper-attribution,
-  .personalize-button .icon {
-    opacity: 0.45 !important;
   }
 
   /* Kill all rounding across New Tab */
@@ -53,17 +47,18 @@
     box-shadow: none !important;
   }
 
-  /* Boxed flat search bar on New Tab */
+  /* Boxed flat search bar with Concourse accent underline & focus ring */
   .search-wrapper .search-handoff-button,
   .search-wrapper input {
-    background-color: #161616 !important;
-    border: 1px solid #333333 !important;
-    color: #f2f2f2 !important;
+    background-color: var(--concourse-elev) !important;
+    border: 1px solid var(--concourse-border) !important;
+    border-bottom: 2px solid var(--concourse-accent) !important;
+    color: var(--concourse-fg) !important;
   }
 
   .search-wrapper .search-handoff-button:hover,
   .search-wrapper input:focus {
-    border-color: var(--concourse-accent) !important;
+    border: 2px solid var(--concourse-accent) !important;
   }
 
   /* Flat Metro Shortcut Tiles */
@@ -75,8 +70,8 @@
   .top-site-outer .tile {
     width: 108px !important;
     height: 108px !important;
-    background-color: #1e1e1e !important;
-    border: 1px solid #2e2e2e !important;
+    background-color: var(--concourse-elev) !important;
+    border: 1px solid var(--concourse-border) !important;
     transition: border-color 0.12s ease, transform 0.14s cubic-bezier(0.1, 0.9, 0.2, 1) !important;
   }
 
@@ -90,17 +85,18 @@
   }
 
   .top-site-outer .title {
-    color: #d8d8d8 !important;
+    color: var(--concourse-fg) !important;
     text-transform: lowercase !important;
     font-size: 12px !important;
     font-weight: 400 !important;
     padding-top: 6px !important;
   }
 
+  /* Keep customize button visible & flat */
   .personalize-button {
-    background-color: #1e1e1e !important;
-    border: 1px solid #333333 !important;
-    color: #f2f2f2 !important;
+    background-color: var(--concourse-elev) !important;
+    border: 1px solid var(--concourse-border) !important;
+    color: var(--concourse-fg) !important;
   }
 
   .personalize-button:hover {
