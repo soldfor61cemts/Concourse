@@ -841,8 +841,54 @@ class TunnelWindow(Gtk.Window):
         except OSError:
             return None
 
+    def _shell_prompt(self, title: str, body: str, buttons: list[dict]) -> tuple[bool, str | None]:
+        """Invoke native Quickshell ShellDialogHost over IPC (no Qt import needed in GTK app)."""
+        import json, time, uuid
+        shell_dir = os.environ.get("CONCOURSE_SHELL") or str(METRO_ROOT / "concourse-kwin" / "shell")
+        req_id = uuid.uuid4().hex[:16]
+        resp_path = Path(f"/tmp/concourse-dialog-{req_id}.json")
+        payload = json.dumps({"mode": "prompt", "title": title, "body": body, "buttons": buttons})
+        try:
+            res = subprocess.run(
+                ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "openDialog", req_id, payload],
+                capture_output=True, text=True, timeout=4,
+            )
+            if res.returncode != 0:
+                return (False, None)
+        except Exception:
+            return (False, None)
+        deadline = time.monotonic() + 120.0
+        try:
+            while time.monotonic() < deadline:
+                if resp_path.is_file():
+                    data = json.loads(resp_path.read_text(encoding="utf-8"))
+                    if data.get("status") == "ok":
+                        return (True, str(data.get("value") or ""))
+                    return (True, None)
+                while Gtk.events_pending():
+                    Gtk.main_iteration_do(False)
+                time.sleep(0.03)
+            return (True, None)
+        finally:
+            try:
+                resp_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+
     def _confirm_close_jobs(self, jobs: list[str], target_label: str = "tunnel") -> bool:
-        play_sound(self.theme, "toggle")
+        listed = ", ".join(jobs[:4])
+        if len(jobs) > 4:
+            listed += f" (+{len(jobs) - 4} more)"
+        ok, val = self._shell_prompt(
+            f"close {target_label}?",
+            f"still running: {listed}",
+            [
+                {"id": "close", "label": "close anyway", "primary": True},
+                {"id": "cancel", "label": "cancel", "primary": False},
+            ],
+        )
+        if ok:
+            return val == "close"
         dlg = Gtk.Dialog(transient_for=self, modal=True)
         dlg.set_decorated(False)
         dlg.set_default_size(390, -1)
@@ -1101,7 +1147,13 @@ class TunnelWindow(Gtk.Window):
         self._sync_tab_strip()
 
     def show_about(self) -> None:
-        play_sound(self.theme, "toggle")
+        ok, _ = self._shell_prompt(
+            "tunnel",
+            "version 0.2.0 · vte 2.91 — metro terminal emulator with truecolor, tabs, clipboard, and push drawer options.",
+            [{"id": "ok", "label": "ok", "primary": True}],
+        )
+        if ok:
+            return
         dlg = Gtk.Dialog(transient_for=self, modal=True)
         dlg.set_decorated(False)
         dlg.set_default_size(360, -1)

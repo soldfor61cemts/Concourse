@@ -330,8 +330,8 @@ PanelWindow {
             id: promptCard
             visible: !win.isFileMode && !win.isInputMode
             anchors.centerIn: parent
-            width: Math.min(parent.width - 80, Math.max(520, promptBtnRow.implicitWidth + 64))
-            height: promptCol.implicitHeight + 56
+            width: Math.min(parent.width - 64, Math.max(520, promptBtnRow.implicitWidth + 88))
+            height: Math.min(parent.height - 64, promptCol.implicitHeight + 56)
             color: Theme.isDark ? "#161616" : Theme.bgElev
             border.width: 1
             border.color: Theme.isDark ? "#333333" : Theme.border
@@ -351,6 +351,8 @@ PanelWindow {
                     font.pixelSize: 36
                     font.weight: Font.Light
                     Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
                     elide: Text.ElideRight
                 }
                 Text {
@@ -364,15 +366,16 @@ PanelWindow {
                     Layout.fillWidth: true
                 }
                 // Optional "always open with" checkbox
-                Row {
+                RowLayout {
                     visible: win.showRemember
+                    Layout.fillWidth: true
                     spacing: 10
                     Rectangle {
                         width: 18; height: 18
                         color: win.rememberChecked ? Theme.accent : "#0d0d0d"
                         border.width: 1
                         border.color: win.rememberChecked ? Theme.accent : "#555555"
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.alignment: Qt.AlignVCenter
                         Text {
                             anchors.centerIn: parent
                             visible: win.rememberChecked
@@ -383,12 +386,13 @@ PanelWindow {
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.rememberChecked = !win.rememberChecked }
                     }
                     Text {
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.fillWidth: true
                         text: "always open files of this type with this app"
                         color: "#cfcfcf"
                         font.family: Theme.fontUi
                         font.pixelSize: 13
                         font.weight: Font.Normal
+                        wrapMode: Text.WordWrap
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.rememberChecked = !win.rememberChecked }
                     }
                 }

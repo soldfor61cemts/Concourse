@@ -50,8 +50,10 @@ Item {
                 color: "#ffffff"
                 font.family: Theme.fontDisplay
                 font.pixelSize: 40
-                font.weight: Font.ExtraLight
+                font.weight: Font.Light
                 Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
                 elide: Text.ElideRight
             }
 
