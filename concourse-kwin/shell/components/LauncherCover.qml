@@ -4,9 +4,11 @@ import Quickshell.Wayland
 import "."
 
 /*
- * LauncherCover.qml — Flat Metro cover over noisy third-party splash/updater windows
- * (Discord updater, Steam loading). Never covers logins or error dialogs.
- * Always offers "show original window" and auto-reveals after 30s.
+ * LauncherCover.qml — Automatic flat Metro cover over third-party splash/updater/init windows
+ * (Discord, Steam, Krita, FreeCAD, KiCad, Blender, GIMP, OBS, games, and generic splash windows).
+ * Never covers login, sign-in, guard/2FA, password, or error dialogs.
+ * Closes automatically when the main window appears, offers "show original window",
+ * and auto-reveals after 30s.
  */
 PanelWindow {
     id: cover
@@ -17,42 +19,98 @@ PanelWindow {
     property color _activeColor: Theme.accent
     property string _stageText: "starting"
 
+    readonly property var _brands: ({
+        discord: { name: "discord", color: "#5865f2", stage: "checking for updates" },
+        steam:   { name: "steam",   color: "#1b2838", stage: "starting steam" },
+        krita:   { name: "krita",   color: "#1f4e79", stage: "loading krita" },
+        freecad: { name: "freecad", color: "#2b4d6f", stage: "loading freecad" },
+        kicad:   { name: "kicad",   color: "#273f8f", stage: "loading kicad" },
+        blender: { name: "blender", color: "#8c4a08", stage: "loading blender" },
+        gimp:    { name: "gimp",    color: "#3f3a2e", stage: "loading gimp" },
+        obs:     { name: "obs",     color: "#232226", stage: "starting obs" },
+        godot:   { name: "godot",   color: "#2e5e85", stage: "starting godot" },
+        unity:   { name: "unity",   color: "#1e1e1e", stage: "starting unity" }
+    })
+
+    function _isSafeToIgnore(ttl) {
+        return ttl.includes("login") ||
+               ttl.includes("sign in") ||
+               ttl.includes("guard") ||
+               ttl.includes("2fa") ||
+               ttl.includes("authenticator") ||
+               ttl.includes("password") ||
+               ttl.includes("error") ||
+               ttl.includes("failed") ||
+               ttl.includes("crash") ||
+               ttl.includes("permission");
+    }
+
+    function _isSplashTitle(ttl) {
+        return ttl.includes("updater") ||
+               ttl.includes("updating") ||
+               ttl.includes("checking for updates") ||
+               ttl.includes("verifying") ||
+               ttl.includes("initializing") ||
+               ttl.includes("preparing") ||
+               ttl.includes("loading") ||
+               ttl.includes("splash") ||
+               ttl.includes("connecting steam") ||
+               ttl.includes("starting ");
+    }
+
     readonly property var _splashMatch: {
         const wins = (compositor && compositor.openWindows) ? compositor.openWindows : [];
-        let discordSplash = null;
-        let discordMain = false;
-        let steamSplash = null;
-        let steamMain = false;
+        const byApp = {};
 
         for (let i = 0; i < wins.length; i++) {
             const w = wins[i];
             if (!w) continue;
-            const cls = String(w.appId || "").toLowerCase();
-            const ttl = String(w.title || "").toLowerCase();
-            // Never cover login, auth, or error dialogs
-            if (ttl.includes("login") || ttl.includes("sign in") || ttl.includes("error") || ttl.includes("password")) {
-                continue;
+            const rawCls = String(w.appId || "").toLowerCase();
+            const shortCls = rawCls.split(".").pop().replace(/[^a-z0-9_-]/g, "");
+            const ttl = String(w.title || "").toLowerCase().trim();
+            if (!shortCls || _isSafeToIgnore(ttl)) continue;
+
+            if (!byApp[shortCls]) {
+                byApp[shortCls] = { cls: rawCls, key: shortCls, splash: null, hasMain: false, stage: "" };
             }
-            if (cls.includes("discord")) {
-                if (ttl.includes("updater") || ttl === "discord updater" || ttl.includes("checking for updates")) {
-                    discordSplash = w;
-                } else if (ttl.length > 0 && ttl !== "discord updater") {
-                    discordMain = true;
-                }
+
+            let isSplash = _isSplashTitle(ttl);
+            if (!isSplash && shortCls.includes("steam") && (ttl === "steam" && (w.title || "").length <= 6 && !byApp[shortCls].hasMain)) {
+                // Keep watching: treat tiny/init Steam window as splash only if no library/store/friends window exists
+                // (Actually distinguish via explicit splash words first to avoid covering main Steam window)
+                isSplash = false;
             }
-            if (cls.includes("steam")) {
-                if (ttl.includes("updating steam") || ttl.includes("loading") || ttl.includes("verifying installation")) {
-                    steamSplash = w;
-                } else if (ttl === "steam" || ttl.includes("library") || ttl.includes("store")) {
-                    steamMain = true;
-                }
+            if (!isSplash && (shortCls.includes("krita") || shortCls.includes("gimp") || shortCls.includes("freecad")) && ttl === "splash screen") {
+                isSplash = true;
+            }
+
+            if (isSplash) {
+                byApp[shortCls].splash = w;
+                byApp[shortCls].stage = ttl || "starting";
+            } else if (ttl.length > 0) {
+                byApp[shortCls].hasMain = true;
             }
         }
-        if (discordSplash && !discordMain) {
-            return { key: "discord", name: "discord", color: "#5865f2", stage: "checking for updates" };
-        }
-        if (steamSplash && !steamMain) {
-            return { key: "steam", name: "steam", color: "#1b2838", stage: "starting steam" };
+
+        const keys = Object.keys(byApp);
+        for (let j = 0; j < keys.length; j++) {
+            const info = byApp[keys[j]];
+            if (!info.splash || info.hasMain) continue;
+
+            let brand = null;
+            const bKeys = Object.keys(_brands);
+            for (let k = 0; k < bKeys.length; k++) {
+                if (info.cls.includes(bKeys[k]) || info.key.includes(bKeys[k])) {
+                    brand = _brands[bKeys[k]];
+                    break;
+                }
+            }
+            return {
+                key: info.key,
+                name: brand ? brand.name : info.key,
+                color: brand ? brand.color : Theme.accent,
+                stage: info.stage.length > 0 && info.stage.length < 48 ? info.stage : (brand ? brand.stage : "starting")
+            };
         }
         return null;
     }
@@ -66,6 +124,8 @@ PanelWindow {
                 _stageText = _splashMatch.stage;
                 dismissedByUser = false;
                 autoRevealTimer.restart();
+            } else if (_splashMatch.stage !== _stageText) {
+                _stageText = _splashMatch.stage;
             }
         } else {
             _activeKey = "";
@@ -92,6 +152,8 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: cover._activeColor
+        opacity: cover.visible ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
 
         Column {
             anchors.centerIn: parent
