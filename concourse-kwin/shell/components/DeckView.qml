@@ -134,9 +134,13 @@ PanelWindow {
 
     readonly property var continueWin: {
         const wins = (compositor && compositor.openWindows) ? compositor.openWindows : [];
-        if (wins.length === 0) return null;
-        const vis = wins.filter(w => !w.minimized);
-        const pool = vis.length > 0 ? vis : wins;
+        const nonPip = wins.filter(w => {
+            const t = String((w && w.title) || "").toLowerCase();
+            return !t.includes("picture-in-picture") && !t.includes("picture in picture");
+        });
+        if (nonPip.length === 0) return null;
+        const vis = nonPip.filter(w => !w.minimized);
+        const pool = vis.length > 0 ? vis : nonPip;
         return pool.find(w => w.focused) || pool[0];
     }
     readonly property string continuePreviewUrl: {

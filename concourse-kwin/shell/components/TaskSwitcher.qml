@@ -68,7 +68,12 @@ PanelWindow {
             raw.push({ id: "builtin:" + name, isBuiltin: true, builtinName: name, title: name, appId: "concourse", plane: compositor ? compositor.activeWorkspace : 1, focused: false, minimized: false });
         }
         const wins = compositor ? compositor.openWindows : [];
-        for (let j = 0; j < wins.length; j++) raw.push(wins[j]);
+        for (let j = 0; j < wins.length; j++) {
+            const w = wins[j];
+            const t = String((w && w.title) || "").toLowerCase();
+            if (t.includes("picture-in-picture") || t.includes("picture in picture")) continue;
+            raw.push(w);
+        }
 
         if (customOrder.length > 0) {
             const ordered = [];
