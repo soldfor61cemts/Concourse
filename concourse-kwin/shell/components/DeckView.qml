@@ -131,6 +131,14 @@ PanelWindow {
     property string btTitle: "bluetooth off"
     property string btSub: "no device"
     property string uptimeText: "—"
+    property string latestShotPath: ""
+    property string latestShotName: ""
+    property string latestShotTime: ""
+    property var recentAppNames: []
+    property real driftPhase: 0.0
+    readonly property color driftTextColor: Theme.accentName === "violet"
+        ? "#17122a"
+        : Qt.rgba(Theme.accent.r * 0.28, Theme.accent.g * 0.28, Theme.accent.b * 0.28, 1.0)
     property string kernelText: ""
 
     // Rotating header word: unique word every Deck open -> cycles "word" -> "search" -> dateStr
@@ -226,6 +234,8 @@ PanelWindow {
         if (!netProc.running) netProc.running = true;
         if (!btProc.running) btProc.running = true;
         if (!uptimeProc.running) uptimeProc.running = true;
+        if (!latestShotProc.running) latestShotProc.running = true;
+        if (!recentAppsProc.running) recentAppsProc.running = true;
         syncBattery();
         if (activePlayer && activePlayer.position !== undefined) {
             mprisPosSec = activePlayer.position;
@@ -451,6 +461,56 @@ PanelWindow {
                 } catch (e) {}
             }
         }
+    }
+
+    Process {
+        id: latestShotProc
+        command: [
+            "python3", "-c",
+            "import json,os,glob,datetime; " +
+            "d=os.path.expanduser('~/Pictures/Screenshots'); " +
+            "fs=[f for f in glob.glob(os.path.join(d,'*')) if f.lower().endswith(('.png','.jpg','.jpeg','.webp'))]; " +
+            "fs.sort(key=lambda x: os.path.getmtime(x), reverse=True); " +
+            "print(json.dumps({} if not fs else {'path':fs[0],'name':os.path.basename(fs[0]),'time':datetime.datetime.fromtimestamp(os.path.getmtime(fs[0])).strftime('%H:%M')}))"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const o = JSON.parse(chunk.trim());
+                    deckWin.latestShotPath = o.path || "";
+                    deckWin.latestShotName = o.name || "";
+                    deckWin.latestShotTime = o.time || "";
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: recentAppsProc
+        command: [
+            "python3", "-c",
+            "import json,os; p=os.path.expanduser('~/.config/concourse/search-history.json'); " +
+            "d=json.load(open(p)) if os.path.isfile(p) else {}; " +
+            "items=sorted([(v,k) for k,v in d.items() if isinstance(v,(int,float))], reverse=True); " +
+            "print(json.dumps([k for _,k in items[:6]]))"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (chunk) => {
+                try {
+                    const arr = JSON.parse(chunk.trim());
+                    if (Array.isArray(arr)) deckWin.recentAppNames = arr;
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        interval: 80
+        repeat: true
+        running: deckWin.open && !Theme.reduceMotion && !deckWin.isPrism
+        onTriggered: deckWin.driftPhase += 0.03
     }
 
     Timer {
@@ -686,6 +746,40 @@ PanelWindow {
                         height: sizes[index % 3]
                         color: deckWin.bgSquareColor
                     }
+                }
+            }
+
+            // Barely-visible drifting live typography (#drift layer from metro-motion.html, real live data!)
+            Column {
+                visible: !deckWin.isPrism && Theme.isDark
+                anchors.left: parent.left
+                anchors.leftMargin: 32
+                y: Math.round(parent.height * 0.34)
+                spacing: -8
+                opacity: 0.92
+                Text {
+                    text: (deckWin.activePlayer && deckWin.activePlayer.trackArtist ? deckWin.activePlayer.trackArtist : "CONCOURSE").toUpperCase()
+                    color: deckWin.driftTextColor
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Math.max(60, Math.round(deckWin.height * 0.14))
+                    font.weight: Font.Bold
+                    transform: Translate { x: -deckWin.parallaxX * 0.45 + (Theme.reduceMotion ? 0 : Math.sin(deckWin.driftPhase) * 32) }
+                }
+                Text {
+                    text: (deckWin.activePlayer && deckWin.activePlayer.trackTitle ? deckWin.activePlayer.trackTitle : deckWin.weekdayStr).toLowerCase()
+                    color: deckWin.driftTextColor
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Math.max(60, Math.round(deckWin.height * 0.14))
+                    font.weight: Font.Bold
+                    transform: Translate { x: -deckWin.parallaxX * 0.65 + (Theme.reduceMotion ? 0 : Math.sin(deckWin.driftPhase + 2.1) * 38) }
+                }
+                Text {
+                    text: (deckWin.continueWin ? (deckWin.continueWin.appId || "ACTIVE").split(".").pop() : "DESKTOP").toUpperCase()
+                    color: deckWin.driftTextColor
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Math.max(60, Math.round(deckWin.height * 0.14))
+                    font.weight: Font.Bold
+                    transform: Translate { x: -deckWin.parallaxX * 0.85 + (Theme.reduceMotion ? 0 : Math.sin(deckWin.driftPhase + 4.2) * 28) }
                 }
             }
 
@@ -1771,7 +1865,7 @@ PanelWindow {
                         id: extraWidgetsHost
                         y: gridHost.height + deckWin.gap * 2
                         width: deckScroll.width
-                        height: 392
+                        height: 586
                         readonly property real colW: (width - deckWin.gap * 3) / 4
                         readonly property real rH: 184
 
@@ -1971,6 +2065,97 @@ PanelWindow {
                                 Text { text: deckWin.kernelText; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: deckWin.launchBuiltin("control") }
+                        }
+
+                        // Latest Screenshot (2x1) — actual thumbnail preview, clickable!
+                        Rectangle {
+                            x: 0; y: (extraWidgetsHost.rH + deckWin.gap) * 2
+                            width: extraWidgetsHost.colW * 2 + deckWin.gap
+                            height: extraWidgetsHost.rH
+                            color: deckWin.isPrism ? "#242442" : deckWin.tileBg
+                            clip: true
+                            border.width: 1; border.color: deckWin.tileBorder
+                            Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.accent }
+                            Image {
+                                anchors.fill: parent
+                                source: deckWin.latestShotPath.length > 0 ? ("file://" + deckWin.latestShotPath) : ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                visible: status === Image.Ready && deckWin.latestShotPath.length > 0
+                                opacity: 0.55
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: deckWin.latestShotPath.length > 0
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: "#22000000" }
+                                    GradientStop { position: 1.0; color: "#cc000000" }
+                                }
+                            }
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 22; spacing: 4
+                                Text { text: "latest screenshot"; color: deckWin.latestShotPath.length > 0 ? "#e6ffffff" : deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                Item { Layout.fillHeight: true }
+                                Text {
+                                    text: deckWin.latestShotName.length > 0 ? (deckWin.latestShotTime + "  ·  " + deckWin.latestShotName) : "no screenshots yet"
+                                    color: deckWin.latestShotPath.length > 0 ? "#ffffff" : deckWin.dimFg
+                                    font.family: Theme.fontDisplay; font.pixelSize: 20; font.weight: Font.Light
+                                    elide: Text.ElideRight; Layout.fillWidth: true
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (deckWin.latestShotPath.length > 0) deckWin.openRecentFile(deckWin.latestShotPath);
+                                    else deckWin.launchBuiltin("index");
+                                }
+                            }
+                        }
+
+                        // Recent Apps (2x1) — clean ExtraLight typography list inspired by metro-motion.html!
+                        Rectangle {
+                            x: (extraWidgetsHost.colW + deckWin.gap) * 2; y: (extraWidgetsHost.rH + deckWin.gap) * 2
+                            width: extraWidgetsHost.colW * 2 + deckWin.gap
+                            height: extraWidgetsHost.rH
+                            color: deckWin.isPrism ? "#1c2a44" : deckWin.tileBg
+                            clip: true
+                            border.width: 1; border.color: deckWin.tileBorder
+                            Rectangle { visible: !deckWin.isPrism; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 3; color: Theme.accent }
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 22; spacing: 6
+                                Text { text: "recent apps"; color: deckWin.dimFg; font.family: Theme.fontMono; font.pixelSize: 12 }
+                                Text {
+                                    visible: deckWin.recentAppNames.length === 0
+                                    text: "no recent apps"
+                                    color: deckWin.dimFg; font.family: Theme.fontDisplay; font.pixelSize: 20; font.weight: Font.Light
+                                }
+                                Grid {
+                                    visible: deckWin.recentAppNames.length > 0
+                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                    columns: 2; columnSpacing: 24; rowSpacing: 2
+                                    Repeater {
+                                        model: deckWin.recentAppNames
+                                        delegate: Text {
+                                            width: (parent.width - 24) / 2
+                                            text: String(modelData).toLowerCase()
+                                            color: raMa.containsMouse ? Theme.accentText : Theme.fg
+                                            font.family: Theme.fontDisplay
+                                            font.pixelSize: 20
+                                            font.weight: Font.ExtraLight
+                                            elide: Text.ElideRight
+                                            MouseArea {
+                                                id: raMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const nm = String(modelData).toLowerCase();
+                                                    const builtins = ["tunnel", "index", "manifest", "lens", "pulse", "chronos", "control"];
+                                                    if (builtins.indexOf(nm) !== -1) deckWin.launchBuiltin(nm);
+                                                    else deckWin.launchPinned({ name: nm, appId: nm });
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
