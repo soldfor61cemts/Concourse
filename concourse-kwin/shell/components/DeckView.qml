@@ -156,6 +156,7 @@ PanelWindow {
     property int kbIdx: -1
     property int revealStep: 0
     property bool _animatingOut: false
+    property bool turnOutActive: false
     property int _overscrollRight: 0
     property int _overscrollLeft: 0
 
@@ -524,6 +525,7 @@ PanelWindow {
         headerWordText.opacity = 1.0;
         headerWordTx.y = 0;
         deckScroll.contentY = 0;
+        turnOutActive = false;
         revealStep = Theme.reduceMotion ? 8 : 0;
         if (fromSearch) {
             tx.x = 0;
@@ -551,6 +553,7 @@ PanelWindow {
             return;
         }
         _animatingOut = true;
+        turnOutActive = true;
         exitX.to = (prevView === "apps") ? -(Math.round(width * 0.38) || 360) : (Math.round(width * 0.38) || 360);
         exitY.to = 0;
         exitAnim.restart();
@@ -847,10 +850,10 @@ PanelWindow {
                             Rotation { origin.x: tileContinue.width / 2; origin.y: tileContinue.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileContinue.tiltY },
                             Rotation { origin.x: tileContinue.width / 2; origin.y: tileContinue.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileContinue.tiltX },
                             Rotation {
-                            origin.x: tileContinue.width / 2; origin.y: tileContinue.height / 2
-                            axis { x: 1; y: 0; z: 0 }
-                            angle: deckWin.revealStep >= 1 ? 0 : 14
-                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                            origin.x: -tileContinue.x - 36; origin.y: tileContinue.height / 2
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutDeg : (deckWin.revealStep >= 1 ? 0 : Motion.turnInDeg))
+                            Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : Motion.turnInMs); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
                         }
                         ]
                         property real tiltX: 0
@@ -961,10 +964,10 @@ PanelWindow {
                             Rotation { origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileNowPlaying.tiltY },
                             Rotation { origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileNowPlaying.tiltX },
                             Rotation {
-                            origin.x: tileNowPlaying.width / 2; origin.y: tileNowPlaying.height / 2
-                            axis { x: 1; y: 0; z: 0 }
-                            angle: deckWin.revealStep >= 2 ? 0 : 14
-                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                            origin.x: -tileNowPlaying.x - 36; origin.y: tileNowPlaying.height / 2
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutDeg : (deckWin.revealStep >= 2 ? 0 : Motion.turnInDeg))
+                            Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : Motion.turnInMs); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
                         }
                         ]
                         property real tiltX: 0
@@ -1116,6 +1119,12 @@ PanelWindow {
                             }
                         }
                         opacity: deckWin.revealStep >= 3 ? 1.0 : 0.0
+                        transform: Rotation {
+                            origin.x: -tileRecent.x - 36; origin.y: tileRecent.height / 2
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutDeg : (deckWin.revealStep >= 3 ? 0 : Motion.turnInDeg))
+                            Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : Motion.turnInMs); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
+                        }
                         Behavior on opacity { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutCubic } }
 
                         ColumnLayout {
@@ -1215,10 +1224,10 @@ PanelWindow {
                             Rotation { origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileAlarm.tiltY },
                             Rotation { origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileAlarm.tiltX },
                             Rotation {
-                            origin.x: tileAlarm.width / 2; origin.y: tileAlarm.height / 2
-                            axis { x: 1; y: 0; z: 0 }
-                            angle: deckWin.revealStep >= 4 ? 0 : 14
-                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                            origin.x: -tileAlarm.x - 36; origin.y: tileAlarm.height / 2
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutDeg : (deckWin.revealStep >= 4 ? 0 : Motion.turnInDeg))
+                            Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : Motion.turnInMs); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
                         }
                         ]
                         property real tiltX: 0
@@ -1302,10 +1311,10 @@ PanelWindow {
                             Rotation { origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2; axis { x: 0; y: 1; z: 0 } angle: tilePowerOrStorage.tiltY },
                             Rotation { origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2; axis { x: 1; y: 0; z: 0 } angle: tilePowerOrStorage.tiltX },
                             Rotation {
-                            origin.x: tilePowerOrStorage.width / 2; origin.y: tilePowerOrStorage.height / 2
-                            axis { x: 1; y: 0; z: 0 }
-                            angle: deckWin.revealStep >= 5 ? 0 : 14
-                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                            origin.x: -tilePowerOrStorage.x - 36; origin.y: tilePowerOrStorage.height / 2
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutDeg : (deckWin.revealStep >= 5 ? 0 : Motion.turnInDeg))
+                            Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : Motion.turnInMs); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
                         }
                         ]
                         property real tiltX: 0
@@ -1411,10 +1420,10 @@ PanelWindow {
                             Rotation { origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileSystem.tiltY },
                             Rotation { origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileSystem.tiltX },
                             Rotation {
-                            origin.x: tileSystem.width / 2; origin.y: tileSystem.height / 2
-                            axis { x: 1; y: 0; z: 0 }
-                            angle: deckWin.revealStep >= 6 ? 0 : 14
-                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                            origin.x: -tileSystem.x - 36; origin.y: tileSystem.height / 2
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutDeg : (deckWin.revealStep >= 6 ? 0 : Motion.turnInDeg))
+                            Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : Motion.turnInMs); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
                         }
                         ]
                         property real tiltX: 0
@@ -1499,10 +1508,10 @@ PanelWindow {
                             Rotation { origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2; axis { x: 0; y: 1; z: 0 } angle: tileAllApps.tiltY },
                             Rotation { origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2; axis { x: 1; y: 0; z: 0 } angle: tileAllApps.tiltX },
                             Rotation {
-                            origin.x: tileAllApps.width / 2; origin.y: tileAllApps.height / 2
-                            axis { x: 1; y: 0; z: 0 }
-                            angle: deckWin.revealStep >= 7 ? 0 : 14
-                            Behavior on angle { NumberAnimation { duration: deckWin.animMs; easing.type: Easing.OutExpo } }
+                            origin.x: -tileAllApps.x - 36; origin.y: tileAllApps.height / 2
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutDeg : (deckWin.revealStep >= 7 ? 0 : Motion.turnInDeg))
+                            Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : Motion.turnInMs); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
                         }
                         ]
                         property real tiltX: 0

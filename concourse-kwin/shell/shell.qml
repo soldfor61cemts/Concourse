@@ -72,7 +72,7 @@ ShellRoot {
 
     Timer {
         id: splashExpandTimer
-        interval: 16
+        interval: Theme.reduceMotion ? 0 : Motion.appGrowDelayMs
         repeat: false
         onTriggered: shellRoot.splashExpanded = true
     }
@@ -2123,10 +2123,10 @@ ShellRoot {
             color: shellRoot.splashColor
             opacity: shellRoot.splashActive ? 1.0 : 0.0
             scale: shellRoot.splashActive ? 1.0 : 1.04
-            Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
-            Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
-            Behavior on width { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
-            Behavior on height { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
+            Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.appGrowMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.appGrowCurve } }
+            Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.appGrowMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.appGrowCurve } }
+            Behavior on width { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.appGrowMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.appGrowCurve } }
+            Behavior on height { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.appGrowMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.appGrowCurve } }
             Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
 
