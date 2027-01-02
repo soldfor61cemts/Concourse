@@ -1408,7 +1408,7 @@ class IndexWindow(QMainWindow):
     def _open_with_dialog(self, path: Path) -> None:
         mime = detect_mime_type(path)
         rec_apps, other_apps = discover_desktop_apps(mime)
-        pool = (rec_apps + other_apps)[:4]
+        pool = (rec_apps + other_apps)[:3]
 
         def _save_default(app_entry: dict) -> None:
             if not mime:

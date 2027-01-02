@@ -1015,8 +1015,8 @@ class ControlWindow(QMainWindow):
 
         def _test_open_with():
             from concourse_ui.dialog import ask_open_with
-            res = ask_open_with(self, "report.pdf", [("firefox", "firefox"), ("okular", "okular"), ("manifest", "manifest")], theme.accent)
-            status.setText(f"open with result: {res or 'cancelled'}")
+            res = ask_open_with(self, "report.pdf", [("firefox", "firefox"), ("okular", "okular"), ("manifest", "manifest"), ("more", "more apps…")], theme.accent, show_remember=True)
+            status.setText(f"open with result: {res}")
 
         def _test_confirm():
             from concourse_ui.dialog import ask_confirm
