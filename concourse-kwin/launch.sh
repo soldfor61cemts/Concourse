@@ -73,7 +73,7 @@ CLIP_PID=\$!
 # Wayland ScreenCast / Screenshot portal (enables Discord/browser/OBS screensharing!)
 # Concourse FileChooser portal handles Open/Save As dialogs in Metro style with KDE fallback.
 env XDG_CONFIG_HOME="$KWIN_CFG_HOME" QT_QPA_PLATFORM=wayland XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE \
-  QT_QUICK_CONTROLS_STYLE=Universal QT_QUICK_CONTROLS_UNIVERSAL_THEME=Dark \
+  QT_QUICK_CONTROLS_STYLE=org.kde.desktop QT_QUICK_CONTROLS_CONF="$KWIN_CFG_HOME/qtquickcontrols2.conf" \
   /usr/libexec/xdg-desktop-portal-kde >/tmp/concourse-portal-kde.log 2>&1 &
 PORTAL_KDE_PID=\$!
 python3 "$SCRIPT_DIR/bin/concourse-file-portal.py" >/tmp/concourse-file-portal.log 2>&1 &
