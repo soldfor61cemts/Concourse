@@ -955,6 +955,48 @@ PanelWindow {
                 z: 10
                 transform: Translate { id: contentTx; y: 0 }
 
+                // Reliable viewport-wide wheel + touchpad scroll handler -> horizontal panorama scroll
+                WheelHandler {
+                    target: null
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: (event) => {
+                        const pdy = event.pixelDelta.y;
+                        const pdx = event.pixelDelta.x;
+                        const ady = event.angleDelta.y;
+                        const adx = event.angleDelta.x;
+                        let d = 0;
+                        if (Math.abs(pdx) > 0 || Math.abs(pdy) > 0) {
+                            d = Math.abs(pdx) > Math.abs(pdy) ? pdx : pdy;
+                        } else {
+                            d = Math.abs(adx) > Math.abs(ady) ? adx : ady;
+                        }
+                        if (Math.abs(d) < 1) return;
+                        const maxX = Math.max(0, panFlick.contentWidth - panFlick.width);
+                        pushDecay.restart();
+                        if (d < 0 && panFlick.contentX >= maxX - 4) {
+                            deckWin._pushRight += 1;
+                            deckWin._pushLeft = 0;
+                            if (deckWin._pushRight >= 4) {
+                                deckWin._pushRight = 0;
+                                deckWin.goAllApps();
+                            }
+                        } else if (d > 0 && panFlick.contentX <= 4) {
+                            deckWin._pushLeft += 1;
+                            deckWin._pushRight = 0;
+                            if (deckWin._pushLeft >= 4) {
+                                deckWin._pushLeft = 0;
+                                deckWin.goDesktop();
+                            }
+                        } else {
+                            deckWin._pushRight = 0;
+                            deckWin._pushLeft = 0;
+                            const mult = (Math.abs(pdx) > 0 || Math.abs(pdy) > 0) ? 1.15 : 1.35;
+                            panFlick.contentX = Math.max(0, Math.min(maxX, panFlick.contentX - d * mult));
+                        }
+                        event.accepted = true;
+                    }
+                }
+
                 Flickable {
                     id: panFlick
                     anchors.fill: parent
@@ -963,43 +1005,6 @@ PanelWindow {
                     flickableDirection: Flickable.HorizontalFlick
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-
-                    // Smooth wheel -> horizontal scroll; 3 overscroll ticks at right edge -> All Apps, left edge -> Desktop
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.NoButton
-                        z: 50
-                        onWheel: (wheel) => {
-                            const dy = wheel.angleDelta.y;
-                            const dx = wheel.angleDelta.x;
-                            const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-                            const maxX = Math.max(0, panFlick.contentWidth - panFlick.width);
-                            if (Math.abs(d) < 12) return;
-                            pushDecay.restart();
-                            if (d < 0 && panFlick.contentX >= maxX - 4) {
-                                deckWin._pushRight += 1;
-                                deckWin._pushLeft = 0;
-                                if (deckWin._pushRight >= 3) {
-                                    deckWin._pushRight = 0;
-                                    SoundEngine.play("plane");
-                                    deckWin.goAllApps();
-                                }
-                            } else if (d > 0 && panFlick.contentX <= 4) {
-                                deckWin._pushLeft += 1;
-                                deckWin._pushRight = 0;
-                                if (deckWin._pushLeft >= 3) {
-                                    deckWin._pushLeft = 0;
-                                    SoundEngine.play("plane");
-                                    deckWin.goDesktop();
-                                }
-                            } else {
-                                deckWin._pushRight = 0;
-                                deckWin._pushLeft = 0;
-                                panFlick.contentX = Math.max(0, Math.min(maxX, panFlick.contentX - d * 1.35));
-                            }
-                            wheel.accepted = true;
-                        }
-                    }
 
                     Row {
                         id: stripRow
