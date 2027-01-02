@@ -22,11 +22,17 @@ PanelWindow {
 
     property bool active: false
     property string reqId: ""
-    property string mode: "prompt"   // prompt | open | save | folder
+    property string mode: "prompt"   // prompt | input | open | save | folder
     property string title: ""
     property string body: ""
     property var buttons: []         // [{ id, label, primary }]
     property var exts: []            // [".png", ".jpg"] optional filter
+
+    // Input prompt state (rename, new item, wifi password)
+    property string inputValue: ""
+    property string inputPlaceholder: ""
+    property bool inputSecret: false
+    property string inputOkLabel: "ok"
 
     // File picker state
     property string currentDir: ""
@@ -37,6 +43,7 @@ PanelWindow {
     property bool loadingDir: false
 
     readonly property bool isFileMode: mode === "open" || mode === "save" || mode === "folder"
+    readonly property bool isInputMode: mode === "input"
     readonly property bool darkOnAccent: (0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52
     readonly property string homeDir: Quickshell.env("HOME") || "/home"
 
@@ -89,6 +96,14 @@ PanelWindow {
             active = true;
             _loadDir(startRaw);
             fileNameField.forceActiveFocus();
+        } else if (isInputMode) {
+            inputValue = String(req.initial_value || "");
+            inputPlaceholder = String(req.placeholder || "");
+            inputSecret = Boolean(req.secret);
+            inputOkLabel = String(req.ok_label || "ok");
+            active = true;
+            inputField.forceActiveFocus();
+            inputField.selectAll();
         } else {
             const btns = Array.isArray(req.buttons) && req.buttons.length > 0
                 ? req.buttons
@@ -224,6 +239,8 @@ PanelWindow {
         Keys.onReturnPressed: {
             if (win.isFileMode) {
                 win._confirmFile();
+            } else if (win.isInputMode) {
+                win._finishOk(win.inputValue);
             } else {
                 const prim = (win.buttons || []).find(b => b.primary) || (win.buttons || [])[0];
                 if (prim) win._finishOk(prim.id);
@@ -240,7 +257,7 @@ PanelWindow {
         // ── 1) Compact Prompt Card (confirm / save changes / open with) ───────
         Rectangle {
             id: promptCard
-            visible: !win.isFileMode
+            visible: !win.isFileMode && !win.isInputMode
             anchors.centerIn: parent
             width: Math.min(parent.width - 80, Math.max(520, promptBtnRow.implicitWidth + 64))
             height: promptCol.implicitHeight + 56
@@ -308,6 +325,101 @@ PanelWindow {
                                 onClicked: win._finishOk(modelData.id)
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // ── 1b) Compact Input Card (rename / new item / wifi password) ────────
+        Rectangle {
+            id: inputCard
+            visible: win.isInputMode
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 80, 520)
+            height: inputCol.implicitHeight + 56
+            color: Theme.isDark ? "#161616" : Theme.bgElev
+            border.width: 1
+            border.color: Theme.isDark ? "#333333" : Theme.border
+
+            MouseArea { anchors.fill: parent }
+
+            ColumnLayout {
+                id: inputCol
+                anchors.fill: parent
+                anchors.margins: 28
+                spacing: 12
+
+                Text {
+                    text: win.title
+                    color: Theme.fg
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 34
+                    font.weight: Font.Light
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                }
+                Text {
+                    visible: win.body.length > 0
+                    text: win.body
+                    color: Theme.isDark ? "#cccccc" : Theme.fgMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: 14
+                    font.weight: Font.Normal
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    height: 40
+                    color: "#0d0d0d"
+                    border.width: inputField.activeFocus ? 2 : 1
+                    border.color: inputField.activeFocus ? Theme.accent : "#3a3a3a"
+                    TextInput {
+                        id: inputField
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: "#f2f2f2"
+                        selectionColor: Theme.accent
+                        selectedTextColor: win.darkOnAccent ? "#000000" : "#ffffff"
+                        echoMode: win.inputSecret ? TextInput.Password : TextInput.Normal
+                        font.family: Theme.fontUi
+                        font.pixelSize: 14
+                        font.weight: Font.Normal
+                        text: win.inputValue
+                        onTextChanged: win.inputValue = text
+                        Keys.onEscapePressed: win._finishCancel()
+                        Keys.onReturnPressed: win._finishOk(win.inputValue)
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        visible: inputField.text.length === 0 && win.inputPlaceholder.length > 0
+                        text: win.inputPlaceholder
+                        color: "#777777"
+                        font.family: Theme.fontUi
+                        font.pixelSize: 14
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                    spacing: 8
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        width: 108; height: 38
+                        color: Theme.accent
+                        Text { anchors.centerIn: parent; text: win.inputOkLabel; color: win.darkOnAccent ? "#000000" : "#ffffff"; font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Normal }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win._finishOk(win.inputValue) }
+                    }
+                    Rectangle {
+                        width: 108; height: 38
+                        color: inpCxlMa.containsMouse ? "#383838" : "#2a2a2a"
+                        Text { anchors.centerIn: parent; text: "cancel"; color: "#ffffff"; font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Normal }
+                        MouseArea { id: inpCxlMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win._finishCancel() }
                     }
                 }
             }

@@ -218,13 +218,9 @@ class AppHeader(QWidget):
     def _trigger_snap_split(self) -> None:
         """Unified Panorama multitasking: holding app title opens Panorama."""
         sound.play("plane")
-        import os, shutil, subprocess
-        shell_dir = os.environ.get("CONCOURSE_SHELL")
-        if not shell_dir:
-            cand = os.path.expanduser("~/data/Other/Modeling/METRO/concourse-niri/shell")
-            shell_dir = cand if os.path.isdir(cand) else (
-                "/mnt/metro/concourse-niri/shell" if os.path.isdir("/mnt/metro/concourse-niri/shell") else os.path.expanduser("~/data/Other/Modeling/METRO/shell")
-            )
+        import shutil, subprocess
+        from .theme import active_shell_dir
+        shell_dir = active_shell_dir()
         if shutil.which("quickshell"):
             subprocess.Popen(
                 ["quickshell", "-p", shell_dir, "ipc", "call", "metro", "toggleTasks"],

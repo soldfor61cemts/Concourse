@@ -19,6 +19,7 @@ ACCENTS = {
     "crimson": "#e51400",
     "amber": "#f0a30a",
     "cobalt": "#0050ef",
+    "steel": "#647687",
 }
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent

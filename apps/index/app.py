@@ -1298,9 +1298,10 @@ class IndexWindow(QMainWindow):
         if not self.selected or not self.selected.exists():
             return
         src = self.selected
-        dlg = RenameDialog(src.name, self)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
-            new_name = dlg.name_inp.text().strip()
+        from concourse_ui.dialog import ask_input
+        new_name = ask_input(self, "rename", src.name, initial=src.name, placeholder="new name…", ok_label="rename", accent=theme.accent)
+        if new_name is not None:
+            new_name = new_name.strip()
             dest, err = validate_rename_target(src, new_name)
             if err:
                 sound.play("error")
@@ -1321,8 +1322,8 @@ class IndexWindow(QMainWindow):
         if not self.selected or not self.selected.exists():
             return
         target = self.selected
-        dlg = ConfirmTrashDialog(target.name, self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        from concourse_ui.dialog import ask_confirm
+        if not ask_confirm(self, "move to trash?", f"move '{target.name}' to trash?", theme.accent):
             return
         if not shutil.which("gio"):
             sound.play("error")
@@ -1405,11 +1406,20 @@ class IndexWindow(QMainWindow):
             self.ins_meta.setText(f"undo failed: {exc}")
 
     def _open_with_dialog(self, path: Path) -> None:
-        sound.play("tick")
         mime = detect_mime_type(path)
+        rec_apps, other_apps = discover_desktop_apps(mime)
+        pool = (rec_apps + other_apps)[:5]
+        if pool:
+            from concourse_ui.dialog import ask_open_with
+            choices = [(str(i), str(a.get("name", "app")).lower()) for i, a in enumerate(pool)]
+            picked = ask_open_with(self, path.name, choices, theme.accent)
+            if picked is not None and picked.isdigit():
+                idx = int(picked)
+                if 0 <= idx < len(pool):
+                    launch_desktop_app(pool[idx], path)
+            return
         dlg = OpenWithDialog(path, mime, self)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_app:
-            sound.play("press")
             launch_desktop_app(dlg.selected_app, path)
 
     def _show_empty_menu(self, global_pos) -> None:

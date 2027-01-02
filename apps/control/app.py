@@ -30,7 +30,6 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
-    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -703,10 +702,11 @@ class ControlWindow(QMainWindow):
         def _connect_wifi(ssid: str, secured: bool) -> None:
             pw = ""
             if secured:
-                dlg = WifiPasswordDialog(ssid, self)
-                if dlg.exec() != QDialog.DialogCode.Accepted:
+                from concourse_ui.dialog import ask_input
+                entered = ask_input(self, "wi-fi password", f"enter password for {ssid}", placeholder="password…", secret=True, ok_label="connect", accent=theme.accent)
+                if entered is None:
                     return
-                pw = dlg.pw_inp.text()
+                pw = entered
             cmd = ["nmcli", "device", "wifi", "connect", ssid]
             if pw:
                 cmd.extend(["password", pw])
@@ -1033,12 +1033,18 @@ class ControlWindow(QMainWindow):
             res = ask_open_file(self, str(Path.home() / "Downloads"), "open file", theme.accent)
             status.setText(f"open file result: {res or 'cancelled'}")
 
+        def _test_input():
+            from concourse_ui.dialog import ask_input
+            res = ask_input(self, "rename", "enter a new name", initial="draft.md", placeholder="file name…", ok_label="rename", accent=theme.accent)
+            status.setText(f"input result: {res or 'cancelled'}")
+
         for i, (lbl, fn) in enumerate([
             ("test: save changes", _test_save),
             ("test: open with", _test_open_with),
             ("test: confirm", _test_confirm),
             ("test: save as", _test_save_as),
             ("test: open file", _test_open_file),
+            ("test: input prompt", _test_input),
         ]):
             pb = MetroButton(lbl)
             pb.clicked.connect(lambda _=False, f=fn: f())

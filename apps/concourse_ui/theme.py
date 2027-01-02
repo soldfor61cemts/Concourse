@@ -13,7 +13,7 @@ ACCENTS: dict[str, str] = {
     "teal": "#00aba9",
     "emerald": "#008a00",
     "lime": "#8cbf26",
-    "amber": "#d48800",
+    "amber": "#f0a30a",
     "crimson": "#e51400",
     "magenta": "#d80073",
     "violet": "#6a00ff",

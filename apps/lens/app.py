@@ -122,90 +122,13 @@ class LensWindow(QMainWindow):
         self.render_image()
 
     def pick_file(self) -> None:
-        """Custom Metro folder/image picker (matches Index redesign — zero ugly QFileDialog!)."""
-        dlg = QDialog(self)
-        dlg.setWindowTitle("open photo or folder")
-        dlg.setFixedSize(620, 480)
-        dlg.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
-        dlg.setStyleSheet(f"QDialog {{ background: {theme.bg_elev}; border: 2px solid {theme.accent}; }}")
-        cur = [Path.home() / "Pictures" if (Path.home() / "Pictures").is_dir() else Path.home()]
-
-        lay = QVBoxLayout(dlg)
-        lay.setContentsMargins(24, 20, 24, 20)
-        lay.setSpacing(12)
-        hdr = QLabel("open image or directory")
-        hdr.setStyleSheet(f"color: {theme.fg}; font-size: 28px; font-weight: 200; border: none;")
-        path_lbl = QLabel(str(cur[0]))
-        path_lbl.setStyleSheet(f"color: {theme.accent_text}; font-size: 12px; border: none;")
-        lay.addWidget(hdr)
-        lay.addWidget(path_lbl)
-
-        quick = QHBoxLayout()
-        lst = QListWidget()
-        lst.setStyleSheet(
-            f"QListWidget {{ background: {theme.bg}; border: 1px solid {theme.border}; color: {theme.fg}; font-size: 14px; }}"
-            f"QListWidget::item {{ padding: 10px 14px; border-bottom: 1px solid {theme.border}; }}"
-            f"QListWidget::item:selected {{ background: {theme.accent}; color: #ffffff; }}"
-        )
-
-        def populate(d: Path) -> None:
-            cur[0] = d
-            path_lbl.setText(str(d))
-            lst.clear()
-            try:
-                items = sorted(d.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))
-            except PermissionError:
-                items = []
-            for it in items:
-                if it.name.startswith("."):
-                    continue
-                if it.is_dir() or it.suffix.lower() in IMG_EXTS:
-                    li = QListWidgetItem(("▸  " if it.is_dir() else "◫  ") + it.name)
-                    li.setData(Qt.ItemDataRole.UserRole, str(it))
-                    lst.addItem(li)
-
-        for lbl, tgt in (("home", Path.home()), ("pictures", Path.home() / "Pictures"), ("downloads", Path.home() / "Downloads"), ("↑ up", None)):
-            b = MetroButton(lbl)
-            if tgt is None:
-                b.clicked.connect(lambda _=False: populate(cur[0].parent))
-            else:
-                b.clicked.connect(lambda _=False, t=tgt: t.is_dir() and populate(t))
-            quick.addWidget(b)
-        quick.addStretch(1)
-        lay.addLayout(quick)
-        lay.addWidget(lst, 1)
-
-        selected = [None]
-        def choose_item() -> None:
-            it = lst.currentItem()
-            if not it:
-                return
-            p = Path(it.data(Qt.ItemDataRole.UserRole))
-            if p.is_dir():
-                populate(p)
-            else:
-                selected[0] = p
-                dlg.accept()
-
-        lst.itemDoubleClicked.connect(lambda _it: choose_item())
-        btns = QHBoxLayout()
-        btn_dir = MetroButton("open this folder")
-        btn_dir.clicked.connect(lambda: (selected.__setitem__(0, cur[0]), dlg.accept()))
-        btn_ok = MetroButton("open", primary=True)
-        btn_ok.clicked.connect(choose_item)
-        btn_cancel = MetroButton("cancel")
-        btn_cancel.clicked.connect(dlg.reject)
-        btns.addWidget(btn_dir)
-        btns.addStretch(1)
-        btns.addWidget(btn_cancel)
-        btns.addWidget(btn_ok)
-        lay.addLayout(btns)
-        populate(cur[0])
-
-        if dlg.exec() and selected[0] is not None:
-            sound.play("press")
+        """Open photo via the global native Quickshell ShellDialogHost."""
+        from concourse_ui.dialog import ask_open_file
+        start = str(Path.home() / "Pictures") if (Path.home() / "Pictures").is_dir() else str(Path.home())
+        chosen = ask_open_file(self, start, "open image", theme.accent, tuple(IMG_EXTS))
+        if chosen:
             self.rotation_deg = 0
-            self.open_target(selected[0])
+            self.open_target(Path(chosen))
 
     def rotate(self, deg: int) -> None:
         if not self.images:

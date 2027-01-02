@@ -147,9 +147,13 @@ def _call_shell_dialog(payload: dict, timeout: float = 300.0) -> tuple[bool, str
     import time
     import uuid
 
-    shell_dir = os.environ.get("CONCOURSE_SHELL") or str(
-        Path(__file__).resolve().parent.parent.parent / "concourse-kwin" / "shell"
-    )
+    try:
+        from concourse_ui.theme import active_shell_dir
+        shell_dir = active_shell_dir()
+    except Exception:
+        shell_dir = os.environ.get("CONCOURSE_SHELL") or str(
+            Path(__file__).resolve().parent.parent.parent / "concourse-kwin" / "shell"
+        )
     req_id = uuid.uuid4().hex[:16]
     resp_path = Path(f"/tmp/concourse-dialog-{req_id}.json")
     try:
@@ -559,6 +563,48 @@ def ask_open_folder(
         return val
     d = MetroFileDialog(parent, "folder", start_path, title, accent)
     return d.selected_path if d.exec() == QDialog.DialogCode.Accepted else None
+
+
+def ask_input(
+    parent: QWidget | None,
+    title: str,
+    body: str = "",
+    initial: str = "",
+    placeholder: str = "",
+    secret: bool = False,
+    ok_label: str = "ok",
+    accent: str = "#8cbf26",
+) -> str | None:
+    """Ask for a single-line text or password value via the native ShellDialogHost."""
+    ok, val = _call_shell_dialog({
+        "mode": "input",
+        "title": title,
+        "body": body,
+        "initial_value": initial,
+        "placeholder": placeholder,
+        "secret": secret,
+        "ok_label": ok_label,
+    })
+    if ok:
+        return val
+    # Graceful compact PyQt6 fallback if shell IPC is unreachable
+    d = MetroDialog(parent, title, body, [("ok", ok_label, True), ("cancel", "cancel", False)], accent)
+    inp = QLineEdit(initial)
+    inp.setPlaceholderText(placeholder)
+    if secret:
+        inp.setEchoMode(QLineEdit.EchoMode.Password)
+    inp.setStyleSheet(
+        f"QLineEdit {{ background: #0d0d0d; color: #f2f2f2; border: 1px solid #3a3a3a; "
+        f"padding: 10px 12px; font-family: 'Open Sans'; font-size: 14px; font-weight: 400; }}"
+        f"QLineEdit:focus {{ border: 1px solid {accent}; }}"
+    )
+    d.layout().insertWidget(d.layout().count() - 2, inp)
+    d.setFixedSize(d.width(), d.height() + 52)
+    inp.setFocus()
+    inp.selectAll()
+    if d.exec() == QDialog.DialogCode.Accepted and d.chosen == "ok":
+        return inp.text()
+    return None
 
 
 if __name__ == "__main__":
