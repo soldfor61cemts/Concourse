@@ -25,9 +25,12 @@ QtObject {
     readonly property real turnInDeg: -72.0
     readonly property real turnStaggerPerPx: 0.09
 
-    // App open grow (for next step)
+    // App open grow
     readonly property int appGrowMs: 380
     readonly property int appGrowDelayMs: 90
+    readonly property int splashSlideMs: 420
+    readonly property int splashSlideStaggerMs: 45
+    readonly property real splashSlideOffsetPx: 90.0
 
     // Live tile flip
     readonly property int liveFlipIntervalMs: 2600

@@ -57,6 +57,8 @@ ShellRoot {
     property int splashDurationMs: 460
     property bool splashActive: false
     property bool splashExpanded: false
+    property bool splashIconShown: false
+    property bool splashTitleShown: false
     property bool splashHalfRight: false
     property real splashStartX: 0
     property real splashStartY: 0
@@ -74,7 +76,27 @@ ShellRoot {
         id: splashExpandTimer
         interval: Theme.reduceMotion ? 0 : Motion.appGrowDelayMs
         repeat: false
-        onTriggered: shellRoot.splashExpanded = true
+        onTriggered: {
+            shellRoot.splashExpanded = true;
+            splashIconDelayTimer.restart();
+        }
+    }
+
+    Timer {
+        id: splashIconDelayTimer
+        interval: Theme.reduceMotion ? 0 : 120
+        repeat: false
+        onTriggered: {
+            shellRoot.splashIconShown = true;
+            splashTitleDelayTimer.restart();
+        }
+    }
+
+    Timer {
+        id: splashTitleDelayTimer
+        interval: Theme.reduceMotion ? 0 : Motion.splashSlideStaggerMs
+        repeat: false
+        onTriggered: shellRoot.splashTitleShown = true
     }
 
     Timer {
@@ -116,10 +138,14 @@ ShellRoot {
 
     function _finishSplash() {
         splashExpandTimer.stop();
+        splashIconDelayTimer.stop();
+        splashTitleDelayTimer.stop();
         splashMinTimer.stop();
         splashMaxTimer.stop();
         splashActive = false;
         splashExpanded = false;
+        splashIconShown = false;
+        splashTitleShown = false;
         splashHalfRight = false;
         splashHasRect = false;
         splashIconSource = "";
@@ -149,6 +175,8 @@ ShellRoot {
         _preLaunchIds = (compositor ? compositor.openWindows : []).map(w => String(w.id));
         _splashMinElapsed = false;
         splashExpanded = false;
+        splashIconShown = false;
+        splashTitleShown = false;
         splashActive = true;
         SoundEngine.play("snap");
         splashExpandTimer.restart();
@@ -1211,7 +1239,7 @@ ShellRoot {
             copy.splice(idx, 1);
             shellRoot.notifications = copy;
         }
-        onLaunchBuiltin: (name) => shellRoot.openBuiltinApp(name)
+        onLaunchBuiltin: (name) => shellRoot.launchStandalone(name, false, deckView._lastTileRect)
         onLaunchPinned: (tile) => shellRoot.launchPinnedTile(tile)
         onCyclePinnedSize: (idx, curSize) => shellRoot.cyclePinnedSize(idx, curSize)
         onMovePinned: (idx, delta) => shellRoot.movePinnedTile(idx, delta)
@@ -2183,28 +2211,36 @@ ShellRoot {
             Column {
                 anchors.centerIn: parent
                 spacing: 16
-                opacity: shellRoot.splashExpanded ? 1.0 : 0.55
-                scale: shellRoot.splashExpanded ? 1.0 : 0.65
-                Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutExpo } }
-                Image {
-                    id: splashIconImg
+
+                Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 96
                     height: 96
-                    source: shellRoot.splashIconSource
-                    fillMode: Image.PreserveAspectFit
-                    visible: shellRoot.splashIconSource.length > 0 && status === Image.Ready
+                    opacity: shellRoot.splashIconShown ? 1.0 : 0.0
+                    transform: Translate {
+                        x: shellRoot.splashIconShown ? 0 : Motion.splashSlideOffsetPx
+                        Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.splashSlideMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.splashSlideMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+
+                    Image {
+                        id: splashIconImg
+                        anchors.fill: parent
+                        source: shellRoot.splashIconSource
+                        fillMode: Image.PreserveAspectFit
+                        visible: shellRoot.splashIconSource.length > 0 && status === Image.Ready
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        visible: !splashIconImg.visible
+                        text: shellRoot.splashGlyph
+                        color: "#ffffff"
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 96
+                        font.weight: Font.ExtraLight
+                    }
                 }
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !splashIconImg.visible
-                    text: shellRoot.splashGlyph
-                    color: "#ffffff"
-                    font.family: Theme.fontDisplay
-                    font.pixelSize: 96
-                    font.weight: Font.ExtraLight
-                }
+
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: shellRoot.splashTitle
@@ -2213,6 +2249,12 @@ ShellRoot {
                     font.pixelSize: 28
                     font.weight: Font.ExtraLight
                     font.letterSpacing: -1.5
+                    opacity: shellRoot.splashTitleShown ? 1.0 : 0.0
+                    transform: Translate {
+                        x: shellRoot.splashTitleShown ? 0 : Motion.splashSlideOffsetPx
+                        Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.splashSlideMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.splashSlideMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
                 }
             }
         }

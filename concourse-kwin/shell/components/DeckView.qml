@@ -108,6 +108,9 @@ PanelWindow {
     // Motion & UI state
     property bool _animatingOut: false
     property bool turnOutActive: false
+    property var _clickedTile: null
+    property var _lastTileRect: null
+    property color _lastTileColor: Theme.accent
     property int revealStep: 0
     property int _pushRight: 0
     property int _pushLeft: 0
@@ -301,6 +304,7 @@ PanelWindow {
         headerSwapAnim.stop();
         _animatingOut = false;
         turnOutActive = false;
+        _clickedTile = null;
         _pushRight = 0;
         _pushLeft = 0;
         headerPhase = 0;
@@ -319,7 +323,12 @@ PanelWindow {
     function _startExit() {
         enterAnim.stop();
         staggerTimer.stop();
-        if (splashExpanded) { rootWrap.opacity = 0.0; _animatingOut = false; return; }
+        if (splashExpanded) {
+            _animatingOut = true;
+            turnOutActive = true;
+            exitAnim.restart();
+            return;
+        }
         _animatingOut = true;
         turnOutActive = true;
         exitAnim.restart();
@@ -356,6 +365,16 @@ PanelWindow {
         property real tiltX: 0
         property real tiltY: 0
         property real pressScale: 1.0
+        property real turnAngle: 0
+        readonly property real screenX: {
+            const pt = mt.mapToItem(rootWrap, 0, 0);
+            return pt ? pt.x : mt.x;
+        }
+        readonly property real screenY: {
+            const pt = mt.mapToItem(rootWrap, 0, 0);
+            return pt ? pt.y : mt.y;
+        }
+        readonly property bool isClicked: deckWin._clickedTile === mt
         signal clicked()
         signal rightClicked()
 
@@ -367,22 +386,68 @@ PanelWindow {
         clip: true
         border.width: 1
         border.color: accentFill ? Qt.lighter(Theme.accent, 1.22) : deckWin.tileBorder
-        opacity: deckWin.revealStep >= step ? 1.0 : 0.0
+        opacity: isClicked ? 1.0 : ((deckWin.turnOutActive || deckWin.revealStep < step) ? 0.0 : 1.0)
 
-        Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : 280); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
         Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
         Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
         Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+
+        SequentialAnimation {
+            id: mtTurnOutAnim
+            PauseAnimation {
+                duration: Theme.reduceMotion ? 0 : Math.max(0, Math.min(260, Math.round((deckWin.width - mt.screenX) * Motion.turnStaggerPerPx + mt.screenY * Motion.turnStaggerPerPx)))
+            }
+            NumberAnimation {
+                target: mt; property: "turnAngle"
+                to: Motion.turnOutDeg
+                duration: Theme.reduceMotion ? 0 : Motion.turnOutMs
+                easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.turnOutCurve
+            }
+        }
+        SequentialAnimation {
+            id: mtTurnInAnim
+            PauseAnimation {
+                duration: Theme.reduceMotion ? 0 : Math.max(0, Math.min(260, Math.round(Math.max(0, mt.screenX) * Motion.turnStaggerPerPx + Math.max(0, mt.screenY) * Motion.turnStaggerPerPx)))
+            }
+            NumberAnimation {
+                target: mt; property: "turnAngle"
+                to: 0
+                duration: Theme.reduceMotion ? 0 : Motion.turnInMs
+                easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve
+            }
+        }
+        Connections {
+            target: deckWin
+            function onTurnOutActiveChanged() {
+                if (Theme.reduceMotion || mt.isClicked) { mt.turnAngle = 0; return; }
+                if (deckWin.turnOutActive) {
+                    mtTurnInAnim.stop();
+                    mtTurnOutAnim.restart();
+                } else if (deckWin.open) {
+                    mtTurnOutAnim.stop();
+                    mt.turnAngle = Motion.turnInDeg;
+                    mtTurnInAnim.restart();
+                }
+            }
+            function onOpenChanged() {
+                if (deckWin.open) {
+                    mtTurnOutAnim.stop();
+                    if (Theme.reduceMotion) { mt.turnAngle = 0; return; }
+                    mt.turnAngle = Motion.turnInDeg;
+                    mtTurnInAnim.restart();
+                }
+            }
+        }
 
         transform: [
             Scale { origin.x: mt.width / 2; origin.y: mt.height / 2; xScale: mt.pressScale; yScale: mt.pressScale },
             Rotation { origin.x: mt.width / 2; origin.y: mt.height / 2; axis { x: 0; y: 1; z: 0 } angle: mt.tiltY },
             Rotation { origin.x: mt.width / 2; origin.y: mt.height / 2; axis { x: 1; y: 0; z: 0 } angle: mt.tiltX },
             Rotation {
-                origin.x: -mt.x - 64; origin.y: mt.height / 2
+                origin.x: -mt.screenX; origin.y: mt.height / 2
                 axis { x: 0; y: 1; z: 0 }
-                angle: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutDeg : (deckWin.revealStep >= mt.step ? 0 : Motion.turnInDeg))
-                Behavior on angle { NumberAnimation { duration: Theme.reduceMotion ? 0 : (deckWin.turnOutActive ? Motion.turnOutMs : Motion.turnInMs); easing.type: Easing.BezierSpline; easing.bezierCurve: deckWin.turnOutActive ? Motion.turnOutCurve : Motion.settleCurve } }
+                angle: Theme.reduceMotion || mt.isClicked ? 0 : mt.turnAngle
             }
         ]
 
@@ -467,7 +532,15 @@ PanelWindow {
             onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; mt.tiltX = 0; mt.tiltY = 0; mt.pressScale = 1.0; } }
             onReleased: { mt.tiltX = 0; mt.tiltY = 0; mt.pressScale = 1.0; }
             onCanceled: { mt.tiltX = 0; mt.tiltY = 0; mt.pressScale = 1.0; }
-            onClicked: (ev) => { if (_dragged) return; if (ev.button === Qt.RightButton) mt.rightClicked(); else mt.clicked(); }
+            onClicked: (ev) => {
+                if (_dragged) return;
+                if (ev.button === Qt.RightButton) { mt.rightClicked(); return; }
+                const pt = mt.mapToItem(rootWrap, 0, 0);
+                deckWin._clickedTile = mt;
+                deckWin._lastTileRect = pt ? { x: pt.x, y: pt.y, w: mt.width, h: mt.height } : null;
+                deckWin._lastTileColor = mt.accentFill ? Theme.accent : mt.tileColor;
+                mt.clicked();
+            }
         }
     }
 
