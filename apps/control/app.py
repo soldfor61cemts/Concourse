@@ -212,6 +212,9 @@ class ControlWindow(QMainWindow):
             ("06  account", self._build_account()),
             ("07  developer", self._build_developer()),
             ("08  bluetooth", self._build_bluetooth()),
+            ("09  date & time", self._build_datetime()),
+            ("10  default apps", self._build_default_apps()),
+            ("11  input", self._build_input()),
         ]
         for idx, (label, widget) in enumerate(sections):
             b = QPushButton(label)
@@ -1059,32 +1062,41 @@ class ControlWindow(QMainWindow):
         status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
 
         top_row = QHBoxLayout()
-        btn_refresh = MetroButton("refresh")
         btn_on = MetroButton("power on", primary=True)
         btn_off = MetroButton("power off")
+        btn_scan = MetroButton("scan nearby (8s)")
+        btn_refresh = MetroButton("refresh")
         top_row.addWidget(btn_on)
         top_row.addWidget(btn_off)
+        top_row.addWidget(btn_scan)
         top_row.addWidget(btn_refresh)
         top_row.addStretch(1)
         l.addLayout(top_row)
 
-        dev_box = QVBoxLayout()
-        dev_box.setSpacing(8)
-        l.addLayout(dev_box)
+        l.addWidget(self._cap("PAIRED DEVICES"))
+        paired_box = QVBoxLayout()
+        paired_box.setSpacing(6)
+        l.addLayout(paired_box)
+
+        l.addSpacing(10)
+        l.addWidget(self._cap("NEARBY / DISCOVERED"))
+        nearby_box = QVBoxLayout()
+        nearby_box.setSpacing(6)
+        l.addLayout(nearby_box)
+
         l.addWidget(status)
         l.addStretch(1)
 
-        def _clear_devs() -> None:
-            while dev_box.count():
-                it = dev_box.takeAt(0)
-                w = it.widget()
-                if w is not None:
-                    w.hide()
-                    w.setParent(None)
-                    w.deleteLater()
+        def _clear_layout(box: QVBoxLayout) -> None:
+            while box.count():
+                it = box.takeAt(0)
+                cw = it.widget()
+                if cw is not None:
+                    cw.hide()
+                    cw.setParent(None)
+                    cw.deleteLater()
 
-        def _run_bt(args: list[str], msg: str) -> None:
-            sound.play("press")
+        def _run_bt(args: list[str], msg: str, delay_ms: int = 1200) -> None:
             try:
                 subprocess.Popen(
                     ["bluetoothctl", *args],
@@ -1092,60 +1104,445 @@ class ControlWindow(QMainWindow):
                     start_new_session=True, close_fds=True,
                 )
                 status.setText(msg)
-                QTimer.singleShot(1200, _refresh)
+                QTimer.singleShot(delay_ms, _refresh)
             except Exception as exc:
                 status.setText(f"error: {exc}")
 
-        def _refresh() -> None:
-            _clear_devs()
+        def _pair_and_connect(mac: str, name: str) -> None:
+            status.setText(f"pairing & connecting {name.lower()}…")
+            def _worker():
+                try:
+                    subprocess.run(["bluetoothctl", "pair", mac], capture_output=True, text=True, timeout=20)
+                    subprocess.run(["bluetoothctl", "trust", mac], capture_output=True, text=True, timeout=5)
+                    subprocess.run(["bluetoothctl", "connect", mac], capture_output=True, text=True, timeout=15)
+                except Exception:
+                    pass
+            import threading
+            threading.Thread(target=lambda: (_worker(),), daemon=True).start()
+            QTimer.singleShot(4500, _refresh)
+
+        def _forget_device(mac: str, name: str) -> None:
+            from concourse_ui.dialog import ask_confirm
+            if ask_confirm(self, "forget device?", f"remove pairing for {name} ({mac})?", theme.accent):
+                _run_bt(["remove", mac], f"removing {name.lower()}…", 1000)
+
+        def _scan_nearby() -> None:
             if not shutil.which("bluetoothctl"):
                 status.setText("bluetoothctl not installed")
                 return
-            try:
-                out = subprocess.check_output(
-                    ["bluetoothctl", "devices"], text=True, stderr=subprocess.DEVNULL, timeout=3,
-                )
-            except Exception as exc:
-                status.setText(f"unable to query bluetooth: {exc}")
-                return
-            lines = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("Device ")]
-            if not lines:
-                status.setText("no paired devices found (use bluetoothctl scan on)")
-                return
-            for ln in lines:
-                parts = ln.split(" ", 2)
-                if len(parts) < 3:
-                    continue
-                mac, name = parts[1], parts[2]
-                connected = False
+            btn_scan.setEnabled(False)
+            status.setText("scanning for nearby bluetooth devices (8s)…")
+            import threading
+            def _do_scan():
                 try:
-                    info = subprocess.check_output(
-                        ["bluetoothctl", "info", mac], text=True, stderr=subprocess.DEVNULL, timeout=2,
-                    )
-                    connected = "Connected: yes" in info
+                    subprocess.run(["bluetoothctl", "--timeout", "8", "scan", "on"], capture_output=True, text=True, timeout=12)
                 except Exception:
                     pass
-                card = QWidget()
-                card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-                card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.accent if connected else theme.border}; border-left: 3px solid {theme.accent if connected else theme.border_strong};")
-                cl = QHBoxLayout(card)
-                cl.setContentsMargins(16, 12, 16, 12)
-                lbl = QLabel(f"{name.lower()}\n{mac}  ·  {'connected' if connected else 'paired'}")
-                lbl.setStyleSheet(f"color: {theme.accent if connected else theme.fg}; font-size: 14px; border: none;")
-                cl.addWidget(lbl, 1)
+            threading.Thread(target=_do_scan, daemon=True).start()
+            QTimer.singleShot(8500, lambda: (btn_scan.setEnabled(True), _refresh()))
+
+        def _make_card(mac: str, name: str, paired: bool, connected: bool) -> QWidget:
+            card = QWidget()
+            card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            card.setStyleSheet(
+                f"background: {theme.bg_elev}; "
+                f"border: 1px solid {theme.accent if connected else theme.border}; "
+                f"border-left: 3px solid {theme.accent if connected else theme.border_strong};"
+            )
+            cl = QHBoxLayout(card)
+            cl.setContentsMargins(16, 12, 16, 12)
+            state_txt = "connected" if connected else ("paired" if paired else "available")
+            lbl = QLabel(f"{name.lower()}\n{mac}  ·  {state_txt}")
+            lbl.setStyleSheet(f"color: {theme.accent_text if connected else theme.fg}; font-size: 13px; border: none;")
+            cl.addWidget(lbl, 1)
+            if paired:
                 action_btn = MetroButton("disconnect" if connected else "connect", primary=not connected)
                 if connected:
                     action_btn.clicked.connect(lambda _=False, m=mac, n=name: _run_bt(["disconnect", m], f"disconnecting {n.lower()}…"))
                 else:
                     action_btn.clicked.connect(lambda _=False, m=mac, n=name: _run_bt(["connect", m], f"connecting {n.lower()}…"))
                 cl.addWidget(action_btn)
-                dev_box.addWidget(card)
-            status.setText(f"{len(lines)} paired device(s)")
+                forget_btn = MetroButton("forget")
+                forget_btn.clicked.connect(lambda _=False, m=mac, n=name: _forget_device(m, n))
+                cl.addWidget(forget_btn)
+            else:
+                pair_btn = MetroButton("pair & connect", primary=True)
+                pair_btn.clicked.connect(lambda _=False, m=mac, n=name: _pair_and_connect(m, n))
+                cl.addWidget(pair_btn)
+            return card
+
+        def _refresh() -> None:
+            _clear_layout(paired_box)
+            _clear_layout(nearby_box)
+            if not shutil.which("bluetoothctl"):
+                status.setText("bluetoothctl not installed")
+                return
+            powered = False
+            try:
+                show_out = subprocess.check_output(["bluetoothctl", "show"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+                powered = "Powered: yes" in show_out
+                all_out = subprocess.check_output(["bluetoothctl", "devices"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+                paired_out = subprocess.check_output(["bluetoothctl", "devices", "Paired"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+            except Exception as exc:
+                status.setText(f"unable to query bluetooth: {exc}")
+                return
+
+            paired_macs = set()
+            for ln in paired_out.splitlines():
+                parts = ln.strip().split(" ", 2)
+                if len(parts) >= 2 and parts[0] == "Device":
+                    paired_macs.add(parts[1])
+
+            p_count = 0
+            n_count = 0
+            for ln in all_out.splitlines():
+                parts = ln.strip().split(" ", 2)
+                if len(parts) < 3 or parts[0] != "Device":
+                    continue
+                mac, name = parts[1], parts[2]
+                is_paired = mac in paired_macs
+                connected = False
+                if is_paired:
+                    try:
+                        info = subprocess.check_output(["bluetoothctl", "info", mac], text=True, stderr=subprocess.DEVNULL, timeout=2)
+                        connected = "Connected: yes" in info
+                    except Exception:
+                        pass
+                    paired_box.addWidget(_make_card(mac, name, True, connected))
+                    p_count += 1
+                else:
+                    # Skip unnamed raw MAC-only advertisements unless user scans
+                    if name.replace(":", "-").lower() == mac.replace(":", "-").lower():
+                        continue
+                    nearby_box.addWidget(_make_card(mac, name, False, False))
+                    n_count += 1
+
+            if p_count == 0:
+                empty_p = QLabel("no paired devices")
+                empty_p.setStyleSheet(f"color: {theme.fg_dim}; font-size: 13px;")
+                paired_box.addWidget(empty_p)
+            if n_count == 0:
+                empty_n = QLabel("no nearby devices discovered — click scan nearby (8s)")
+                empty_n.setStyleSheet(f"color: {theme.fg_dim}; font-size: 13px;")
+                nearby_box.addWidget(empty_n)
+            status.setText(f"bluetooth {'on' if powered else 'off'}  ·  {p_count} paired  ·  {n_count} nearby")
 
         btn_on.clicked.connect(lambda: _run_bt(["power", "on"], "turning bluetooth on…"))
         btn_off.clicked.connect(lambda: _run_bt(["power", "off"], "turning bluetooth off…"))
+        btn_scan.clicked.connect(_scan_nearby)
         btn_refresh.clicked.connect(_refresh)
         QTimer.singleShot(50, _refresh)
+        return w
+
+    def _build_datetime(self) -> QWidget:
+        import datetime
+        w, l = self._page("date & time")
+
+        clock_lbl = QLabel("")
+        clock_lbl.setStyleSheet(f"color: {theme.fg}; font-family: 'Open Sans'; font-size: 46px; font-weight: 300;")
+        date_lbl = QLabel("")
+        date_lbl.setStyleSheet(f"color: {theme.accent_text}; font-family: 'Noto Sans Mono'; font-size: 13px;")
+        l.addWidget(clock_lbl)
+        l.addWidget(date_lbl)
+        l.addSpacing(12)
+
+        status = QLabel("")
+        status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+
+        l.addWidget(self._cap("AUTOMATIC TIME (NTP)"))
+        ntp_row = QHBoxLayout()
+        ntp_lbl = QLabel("set date & time automatically")
+        ntp_row.addWidget(ntp_lbl)
+        ntp_row.addStretch(1)
+        ntp_on = False
+        tz_cur = "UTC"
+        try:
+            td = subprocess.check_output(["timedatectl", "show"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+            for ln in td.splitlines():
+                if ln.startswith("NTP="):
+                    ntp_on = ln.split("=", 1)[1].strip() == "yes"
+                elif ln.startswith("Timezone="):
+                    tz_cur = ln.split("=", 1)[1].strip()
+        except Exception:
+            pass
+        ntp_tog = MetroToggle(ntp_on)
+        def _set_ntp(val: bool) -> None:
+            try:
+                res = subprocess.run(["timedatectl", "set-ntp", "true" if val else "false"], capture_output=True, text=True, timeout=10)
+                status.setText("automatic time updated" if res.returncode == 0 else (res.stderr.strip() or "permission denied"))
+            except Exception as exc:
+                status.setText(f"failed: {exc}")
+        ntp_tog.toggled.connect(_set_ntp)
+        ntp_row.addWidget(ntp_tog)
+        l.addLayout(ntp_row)
+
+        l.addSpacing(8)
+        l.addWidget(self._cap("TIMEZONE"))
+        tz_lbl = QLabel(f"current:  {tz_cur}")
+        tz_lbl.setStyleSheet(f"color: {theme.fg}; font-family: 'Noto Sans Mono'; font-size: 13px;")
+        l.addWidget(tz_lbl)
+
+        tz_btns = QHBoxLayout()
+        def _set_tz(zone: str) -> None:
+            try:
+                res = subprocess.run(["timedatectl", "set-timezone", zone], capture_output=True, text=True, timeout=15)
+                if res.returncode == 0:
+                    tz_lbl.setText(f"current:  {zone}")
+                    status.setText(f"timezone set to {zone}")
+                else:
+                    status.setText(res.stderr.strip() or "failed to set timezone")
+            except Exception as exc:
+                status.setText(f"failed: {exc}")
+
+        for z_lbl, z_val in (("UTC", "UTC"), ("India (IST)", "Asia/Kolkata"), ("US East", "America/New_York"), ("US West", "America/Los_Angeles"), ("London", "Europe/London")):
+            b = MetroButton(z_lbl)
+            b.clicked.connect(lambda _=False, z=z_val: _set_tz(z))
+            tz_btns.addWidget(b)
+        b_custom = MetroButton("custom…", primary=True)
+        def _custom_tz() -> None:
+            from concourse_ui.dialog import ask_input
+            val = ask_input(self, "set timezone", "enter an IANA timezone (e.g. Asia/Tokyo, Europe/Berlin)", initial=tz_cur, placeholder="Region/City", ok_label="apply", accent=theme.accent)
+            if val and val.strip():
+                _set_tz(val.strip())
+        b_custom.clicked.connect(_custom_tz)
+        tz_btns.addWidget(b_custom)
+        tz_btns.addStretch(1)
+        l.addLayout(tz_btns)
+
+        l.addSpacing(8)
+        l.addWidget(self._cap("MANUAL DATE / TIME"))
+        b_man = MetroButton("set date & time manually…")
+        def _manual_time() -> None:
+            from concourse_ui.dialog import ask_input
+            now_s = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            val = ask_input(self, "set date & time", "format: YYYY-MM-DD HH:MM:SS (disable NTP first)", initial=now_s, ok_label="apply", accent=theme.accent)
+            if val and val.strip():
+                try:
+                    res = subprocess.run(["timedatectl", "set-time", val.strip()], capture_output=True, text=True, timeout=15)
+                    status.setText("time updated" if res.returncode == 0 else (res.stderr.strip() or "failed"))
+                except Exception as exc:
+                    status.setText(f"failed: {exc}")
+        b_man.clicked.connect(_manual_time)
+        l.addWidget(b_man)
+
+        l.addWidget(status)
+        l.addStretch(1)
+
+        def _tick() -> None:
+            now = datetime.datetime.now()
+            clock_lbl.setText(now.strftime("%H:%M:%S"))
+            date_lbl.setText(now.strftime("%A, %B %d, %Y"))
+        _tick()
+        t = QTimer(w)
+        t.setInterval(1000)
+        t.timeout.connect(_tick)
+        t.start()
+        return w
+
+    def _build_default_apps(self) -> QWidget:
+        w, l = self._page("default apps")
+        status = QLabel("defaults sync with xdg-mime and concourse-open.py")
+        status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+
+        l.addWidget(self._cap("SYSTEM MIME DEFAULTS"))
+        rows_box = QVBoxLayout()
+        rows_box.setSpacing(6)
+        l.addLayout(rows_box)
+
+        l.addSpacing(12)
+        l.addWidget(self._cap("PER-EXTENSION OVERRIDES (e.g. .fcstd → freecad)"))
+        ext_box = QVBoxLayout()
+        ext_box.setSpacing(6)
+        l.addLayout(ext_box)
+
+        l.addWidget(status)
+        l.addStretch(1)
+
+        mru_path = Path.home() / ".config" / "concourse" / "open-with-mru.json"
+        categories = [
+            ("web browser", "text/html"),
+            ("folders / files", "inode/directory"),
+            ("plain text", "text/plain"),
+            ("pdf documents", "application/pdf"),
+            ("images", "image/png"),
+            ("archives (.zip)", "application/zip"),
+            ("audio", "audio/mpeg"),
+            ("video", "video/mp4"),
+        ]
+
+        def _clear(box: QVBoxLayout) -> None:
+            while box.count():
+                it = box.takeAt(0)
+                cw = it.widget()
+                if cw is not None:
+                    cw.hide(); cw.setParent(None); cw.deleteLater()
+
+        def _list_desktop_apps() -> list[tuple[str, str]]:
+            out = []
+            seen = set()
+            for base in (Path.home() / ".local/share/applications", Path("/usr/share/applications")):
+                if not base.is_dir():
+                    continue
+                for fp in sorted(base.glob("*.desktop")):
+                    if fp.name in seen:
+                        continue
+                    try:
+                        name = ""
+                        in_e = False
+                        for ln in fp.read_text(encoding="utf-8", errors="ignore").splitlines():
+                            s = ln.strip()
+                            if s.startswith("["):
+                                in_e = (s == "[Desktop Entry]")
+                                continue
+                            if in_e and s.startswith("Name=") and not name:
+                                name = s.split("=", 1)[1].strip()
+                            if in_e and s.startswith("NoDisplay=true"):
+                                name = ""
+                                break
+                        if name:
+                            seen.add(fp.name)
+                            out.append((fp.name, name.lower()))
+                    except Exception:
+                        continue
+            out.sort(key=lambda x: x[1])
+            return out
+
+        def _change_mime(label: str, mime: str) -> None:
+            from concourse_ui.dialog import ask_input
+            val = ask_input(self, f"default for {label}", f"enter .desktop id for {mime} (e.g. org.mozilla.firefox.desktop)", placeholder="app.desktop", ok_label="set default", accent=theme.accent)
+            if val and val.strip():
+                did = val.strip()
+                if not did.endswith(".desktop"):
+                    did += ".desktop"
+                try:
+                    res = subprocess.run(["xdg-mime", "default", did, mime], capture_output=True, text=True, timeout=5)
+                    status.setText(f"set {mime} → {did}" if res.returncode == 0 else (res.stderr.strip() or "failed"))
+                except Exception as exc:
+                    status.setText(f"failed: {exc}")
+                _refresh()
+
+        def _clear_ext(ext_k: str) -> None:
+            try:
+                data = json.loads(mru_path.read_text(encoding="utf-8")) if mru_path.is_file() else {}
+                data.get("ext_defaults", {}).pop(ext_k, None)
+                mru_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                status.setText(f"cleared override for {ext_k}")
+            except Exception as exc:
+                status.setText(f"failed: {exc}")
+            _refresh()
+
+        def _refresh() -> None:
+            _clear(rows_box)
+            _clear(ext_box)
+            for label, mime in categories:
+                cur = "unset"
+                if shutil.which("xdg-mime"):
+                    try:
+                        cur = subprocess.check_output(["xdg-mime", "query", "default", mime], text=True, stderr=subprocess.DEVNULL, timeout=1.5).strip() or "unset"
+                    except Exception:
+                        pass
+                card = QWidget()
+                card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+                card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.border};")
+                cl = QHBoxLayout(card)
+                cl.setContentsMargins(16, 10, 16, 10)
+                lbl = QLabel(f"{label}  ·  {mime}")
+                lbl.setStyleSheet(f"color: {theme.fg}; font-size: 13px; border: none;")
+                val = QLabel(cur)
+                val.setStyleSheet(f"color: {theme.accent_text}; font-family: 'Noto Sans Mono'; font-size: 12px; border: none;")
+                btn = MetroButton("change")
+                btn.clicked.connect(lambda _=False, lb=label, m=mime: _change_mime(lb, m))
+                cl.addWidget(lbl, 1)
+                cl.addWidget(val)
+                cl.addWidget(btn)
+                rows_box.addWidget(card)
+
+            ext_defs = {}
+            try:
+                if mru_path.is_file():
+                    ext_defs = json.loads(mru_path.read_text(encoding="utf-8")).get("ext_defaults", {})
+            except Exception:
+                ext_defs = {}
+            if not ext_defs:
+                emp = QLabel("no per-extension overrides saved yet (check 'always open with' in Index)")
+                emp.setStyleSheet(f"color: {theme.fg_dim}; font-size: 12px;")
+                ext_box.addWidget(emp)
+            else:
+                for ek, did in sorted(ext_defs.items()):
+                    card = QWidget()
+                    card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+                    card.setStyleSheet(f"background: {theme.bg_elev}; border: 1px solid {theme.border};")
+                    cl = QHBoxLayout(card)
+                    cl.setContentsMargins(16, 10, 16, 10)
+                    lbl = QLabel(f"{ek}  →  {did}")
+                    lbl.setStyleSheet(f"color: {theme.fg}; font-family: 'Noto Sans Mono'; font-size: 12px; border: none;")
+                    btn = MetroButton("clear")
+                    btn.clicked.connect(lambda _=False, k=ek: _clear_ext(k))
+                    cl.addWidget(lbl, 1)
+                    cl.addWidget(btn)
+                    ext_box.addWidget(card)
+
+        QTimer.singleShot(50, _refresh)
+        return w
+
+    def _build_input(self) -> QWidget:
+        import configparser
+        w, l = self._page("input & touchpad")
+        cfg_path = Path.home() / ".config" / "concourse-kwin" / "kcminputrc"
+        status = QLabel("changes write to isolated ~/.config/concourse-kwin/kcminputrc")
+        status.setStyleSheet(f"color: {theme.fg_muted}; font-size: 12px;")
+
+        cp = configparser.ConfigParser()
+        cp.optionxform = str  # preserve KDE key casing
+        tp_sec = ""
+        if cfg_path.is_file():
+            try:
+                cp.read(cfg_path, encoding="utf-8")
+                for sec in cp.sections():
+                    if "touchpad" in sec.lower():
+                        tp_sec = sec
+                        break
+            except Exception:
+                pass
+
+        nat_on = cp.get(tp_sec, "NaturalScroll", fallback="true").lower() == "true" if tp_sec else True
+        tap_on = cp.get(tp_sec, "TapToClick", fallback="false").lower() == "true" if tp_sec else False
+
+        def _write_tp(key: str, val: str) -> None:
+            if not tp_sec:
+                status.setText("no touchpad section found in kcminputrc")
+                return
+            try:
+                cp.set(tp_sec, key, val)
+                with cfg_path.open("w", encoding="utf-8") as fh:
+                    cp.write(fh, space_around_delimiters=False)
+                status.setText(f"saved {key}={val} (reconfigure or re-login to apply)")
+            except Exception as exc:
+                status.setText(f"failed: {exc}")
+
+        l.addWidget(self._cap(tp_sec or "TOUCHPAD"))
+        r1 = QHBoxLayout()
+        r1.addWidget(QLabel("natural scrolling"))
+        r1.addStretch(1)
+        t_nat = MetroToggle(nat_on)
+        t_nat.toggled.connect(lambda v: _write_tp("NaturalScroll", "true" if v else "false"))
+        r1.addWidget(t_nat)
+        l.addLayout(r1)
+
+        r2 = QHBoxLayout()
+        r2.addWidget(QLabel("tap to click"))
+        r2.addStretch(1)
+        t_tap = MetroToggle(tap_on)
+        t_tap.toggled.connect(lambda v: _write_tp("TapToClick", "true" if v else "false"))
+        r2.addWidget(t_tap)
+        l.addLayout(r2)
+
+        l.addSpacing(8)
+        b_re = MetroButton("reconfigure kwin", primary=True)
+        b_re.clicked.connect(lambda: (subprocess.Popen(["qdbus-qt6", "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), status.setText("kwin reconfigured")))
+        l.addWidget(b_re)
+        l.addWidget(status)
+        l.addStretch(1)
         return w
 
     def closeEvent(self, event) -> None:  # noqa: N802
