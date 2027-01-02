@@ -165,6 +165,7 @@ if (typeof registerShortcut === "function") {
     // Capture
     registerShortcut("ConcourseScreenshot", "Concourse: Screenshot", "Print", function() { fireAction("screenshot"); });
     registerShortcut("ConcourseScreenshotAlt", "Concourse: Region Screenshot", "Meta+Shift+S", function() { fireAction("screenshotRegion"); });
+    registerShortcut("ConcoursePipCorner", "Concourse: Toggle PiP Top/Bottom Corner", "Meta+Shift+P", function() { togglePipCorner(); });
 
     // Hardware Volume & Brightness keys -> Concourse vertical Metro OSD
     registerShortcut("ConcourseVolUp", "Concourse: Volume Up", "Volume Up", function() { fireAction("volumeUp"); });
@@ -189,57 +190,26 @@ if (typeof registerShortcut === "function") {
     registerShortcut("ConcoursePlane3", "Concourse: Plane 03", "Meta+3", function() { switchPlane(3); });
 }
 
-// Auto-dodge PiP away from terminal bottom prompt when typing in Tunnel/terminals,
-// and auto-fade PiP on mouse cursor proximity so it never blocks UI underneath.
-var _pipSavedPos = {};
-
+// Universal PiP helpers: cursor proximity fade (works in every app) + Meta+Shift+P corner toggle
 function isPipWindow(w) {
     if (!w) return false;
     var t = (w.caption || "").toLowerCase();
     return t.indexOf("picture-in-picture") !== -1 || t.indexOf("picture in picture") !== -1;
 }
 
-function isTerminalWindow(w) {
-    if (!w) return false;
-    var rc = (w.resourceClass || "").toString().toLowerCase();
-    var cap = (w.caption || "").toString().toLowerCase();
-    return rc.indexOf("tunnel") !== -1 || cap.indexOf("tunnel") !== -1 ||
-           rc.indexOf("kitty") !== -1 || rc.indexOf("alacritty") !== -1 ||
-           rc.indexOf("konsole") !== -1 || rc.indexOf("wezterm") !== -1 ||
-           rc.indexOf("gnome-terminal") !== -1;
-}
-
-function dodgePipForActive(active) {
+function togglePipCorner() {
     var wins = workspace.windowList ? workspace.windowList() : [];
-    var termActive = isTerminalWindow(active);
-    var area = workspace.clientArea ? workspace.clientArea(KWin.PlacementArea, active || workspace.activeScreen, workspace.currentDesktop) : null;
     for (var i = 0; i < wins.length; i++) {
         var w = wins[i];
-        if (!isPipWindow(w) || w.move || w.resize) continue;
-        var id = String(w.internalId);
+        if (!isPipWindow(w)) continue;
         var g = w.frameGeometry;
-        var screenH = area ? area.height : 1080;
-        var screenY = area ? area.y : 0;
-        if (termActive) {
-            // Only move up if PiP is currently sitting in the lower half overlapping the prompt area
-            if (g.y + g.height / 2 > screenY + screenH * 0.55) {
-                if (!_pipSavedPos[id]) {
-                    _pipSavedPos[id] = { x: g.x, y: g.y };
-                }
-                w.frameGeometry = { x: g.x, y: screenY + 48, width: g.width, height: g.height };
-            }
-        } else if (_pipSavedPos[id]) {
-            var prev = _pipSavedPos[id];
-            delete _pipSavedPos[id];
-            w.frameGeometry = { x: prev.x, y: prev.y, width: g.width, height: g.height };
-        }
+        var area = workspace.clientArea ? workspace.clientArea(KWin.PlacementArea, w.output || workspace.activeScreen, workspace.currentDesktop) : null;
+        var sy = area ? area.y : 0;
+        var sh = area ? area.height : 1080;
+        var inBottom = (g.y + g.height / 2) > (sy + sh / 2);
+        var nextY = inBottom ? (sy + 48) : (sy + sh - g.height - 24);
+        w.frameGeometry = { x: g.x, y: nextY, width: g.width, height: g.height };
     }
-}
-
-if (typeof workspace.windowActivated !== "undefined") {
-    workspace.windowActivated.connect(function(w) {
-        if (w && !isPipWindow(w)) dodgePipForActive(w);
-    });
 }
 
 if (typeof workspace.cursorPosChanged !== "undefined") {
@@ -265,8 +235,5 @@ if (typeof workspace.cursorPosChanged !== "undefined") {
 var existing = workspace.windowList ? workspace.windowList() : [];
 for (var j = 0; j < existing.length; j++) {
     attachWindow(existing[j]);
-}
-if (workspace.activeWindow && !isPipWindow(workspace.activeWindow)) {
-    dodgePipForActive(workspace.activeWindow);
 }
 pushState();

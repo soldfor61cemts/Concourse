@@ -171,7 +171,7 @@ PanelWindow {
                                 color: Theme.accentText
                                 font.family: Theme.fontUi
                                 font.pixelSize: 12
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Normal
                             }
 
                             Rectangle {

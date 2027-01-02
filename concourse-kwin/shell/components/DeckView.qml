@@ -701,7 +701,7 @@ PanelWindow {
                 color: mt.accentFill ? "#f5f5f5" : "#c8c8c8"
                 font.family: Theme.fontUi
                 font.pixelSize: 13
-                font.weight: Font.Medium
+                font.weight: Font.Normal
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -874,7 +874,7 @@ PanelWindow {
                     color: deckWin.driftTextColor
                     font.family: Theme.fontDisplay
                     font.pixelSize: Math.max(60, Math.round(deckWin.height * 0.14))
-                    font.weight: Font.Bold
+                    font.weight: Font.Light
                     transform: Translate { x: (640 - panFlick.contentX) * 0.70 + (Theme.reduceMotion ? 0 : Math.sin(deckWin.driftPhase) * 34) }
                 }
                 Text {
@@ -882,7 +882,7 @@ PanelWindow {
                     color: deckWin.driftTextColor
                     font.family: Theme.fontDisplay
                     font.pixelSize: Math.max(60, Math.round(deckWin.height * 0.14))
-                    font.weight: Font.Bold
+                    font.weight: Font.Light
                     transform: Translate { x: (640 - panFlick.contentX) * 0.45 + (Theme.reduceMotion ? 0 : Math.sin(deckWin.driftPhase + 2.0) * 40) }
                 }
                 Text {
@@ -890,7 +890,7 @@ PanelWindow {
                     color: deckWin.driftTextColor
                     font.family: Theme.fontDisplay
                     font.pixelSize: Math.max(60, Math.round(deckWin.height * 0.14))
-                    font.weight: Font.Bold
+                    font.weight: Font.Light
                     transform: Translate { x: (640 - panFlick.contentX) * 0.85 + (Theme.reduceMotion ? 0 : Math.sin(deckWin.driftPhase + 4.0) * 28) }
                 }
             }
@@ -1320,7 +1320,7 @@ PanelWindow {
                                             color: "#ffffff"
                                             font.family: Theme.fontUi
                                             font.pixelSize: 12
-                                            font.weight: Font.Medium
+                                            font.weight: Font.Normal
                                         }
                                         Item { Layout.fillHeight: true }
                                         Text {
