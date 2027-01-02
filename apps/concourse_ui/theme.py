@@ -34,6 +34,7 @@ class Theme(QObject):
         self.accent_name: str = "emerald"
         self.glass_mode: bool = True
         self.deck_style: str = "minimal"  # "minimal" | "prism"
+        self.deck_layout: str = "classic"  # "classic" | "panorama"
         self.dense: bool = False
         self.reduce_motion: bool = False
         self.sounds_enabled: bool = True
@@ -61,7 +62,7 @@ class Theme(QObject):
             if CONFIG_PATH.exists():
                 data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
                 for key in (
-                    "theme_mode", "accent_name", "glass_mode", "deck_style", "dense",
+                    "theme_mode", "accent_name", "glass_mode", "deck_style", "deck_layout", "dense",
                     "reduce_motion", "sounds_enabled", "wallpaper_path",
                     "bar_mode", "bar_visibility", "lock_timeout",
                     "sleep_timeout", "splash_duration_ms", "last_manifest_file",
@@ -82,6 +83,7 @@ class Theme(QObject):
                         "accent_name": self.accent_name,
                         "glass_mode": self.glass_mode,
                         "deck_style": self.deck_style,
+                        "deck_layout": self.deck_layout,
                         "dense": self.dense,
                         "reduce_motion": self.reduce_motion,
                         "sounds_enabled": self.sounds_enabled,

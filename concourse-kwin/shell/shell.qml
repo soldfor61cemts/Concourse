@@ -337,6 +337,7 @@ ShellRoot {
                     if (s.accent_name && Theme.accentName !== s.accent_name) Theme.accentName = s.accent_name;
                     if (typeof s.glass_mode === "boolean" && Theme.glassMode !== s.glass_mode) Theme.glassMode = s.glass_mode;
                     if (typeof s.deck_style === "string" && Theme.deckStyle !== s.deck_style) Theme.deckStyle = s.deck_style;
+                    if (typeof s.deck_layout === "string" && Theme.deckLayout !== s.deck_layout) Theme.deckLayout = s.deck_layout;
                     if (typeof s.dense === "boolean" && Theme.dense !== s.dense) Theme.dense = s.dense;
                     if (typeof s.reduce_motion === "boolean" && Theme.reduceMotion !== s.reduce_motion) Theme.reduceMotion = s.reduce_motion;
                     if (typeof s.sounds_enabled === "boolean" && Theme.soundsEnabled !== s.sounds_enabled) Theme.soundsEnabled = s.sounds_enabled;
@@ -1177,7 +1178,7 @@ ShellRoot {
     }
 
     // =========================================================
-    // 2. DECK (4-column Metro grid filling available height)
+    // 2. DECK (live-toggleable: classic 4-col grid <-> panorama 5-row strip)
     // =========================================================
     DeckView {
         id: deckView
@@ -1186,7 +1187,56 @@ ShellRoot {
         pinnedTiles: shellRoot.pinnedTiles
         allDesktopApps: typeof DesktopEntries !== "undefined" && DesktopEntries.applications ? DesktopEntries.applications.values : []
         notifications: shellRoot.notifications
-        open: shellRoot.deckOpen
+        open: shellRoot.deckOpen && Theme.isPanoramaDeck
+        fromSearch: shellRoot.deckFromSearch
+        prevView: shellRoot._prevViewMode
+        weekdayStr: shellRoot.weekdayStr
+        dateStr: shellRoot.dateStr
+        timeStr: shellRoot.timeStr
+        topMargin: shellRoot.contentTopMargin
+        splashExpanded: shellRoot.splashExpanded
+        onGoDesktop: shellRoot.showDesktop()
+        onGoAllApps: {
+            shellRoot.deckFromSearch = false;
+            SoundEngine.play("plane");
+            shellRoot.viewMode = "apps";
+        }
+        onOpenSearch: {
+            shellRoot.deckFromSearch = true;
+            SoundEngine.play("toggle");
+            shellRoot.searchOpen = true;
+        }
+        onDismissNotification: (idx) => {
+            const copy = shellRoot.notifications.slice();
+            copy.splice(idx, 1);
+            shellRoot.notifications = copy;
+        }
+        onLaunchBuiltin: (name) => shellRoot.openBuiltinApp(name)
+        onLaunchPinned: (tile) => shellRoot.launchPinnedTile(tile)
+        onCyclePinnedSize: (idx, curSize) => shellRoot.cyclePinnedSize(idx, curSize)
+        onMovePinned: (idx, delta) => shellRoot.movePinnedTile(idx, delta)
+        onCyclePinnedColor: (idx) => shellRoot.cyclePinnedColor(idx)
+        onRemovePinned: (idx) => shellRoot.unpinTile(idx)
+        onResumeWindow: (winId) => {
+            SoundEngine.play("snap");
+            shellRoot.viewMode = "desktop";
+            compositor.focusAndMaximize(winId);
+        }
+        onOpenRecentFile: (filePath) => {
+            SoundEngine.play("press");
+            Quickshell.execDetached(["xdg-open", filePath]);
+            shellRoot.viewMode = "desktop";
+        }
+    }
+
+    DeckClassicView {
+        id: deckClassicView
+        compositor: compositor
+        sysMon: sysMon
+        pinnedTiles: shellRoot.pinnedTiles
+        allDesktopApps: typeof DesktopEntries !== "undefined" && DesktopEntries.applications ? DesktopEntries.applications.values : []
+        notifications: shellRoot.notifications
+        open: shellRoot.deckOpen && !Theme.isPanoramaDeck
         fromSearch: shellRoot.deckFromSearch
         prevView: shellRoot._prevViewMode
         weekdayStr: shellRoot.weekdayStr
