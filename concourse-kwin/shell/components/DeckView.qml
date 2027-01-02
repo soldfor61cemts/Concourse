@@ -325,6 +325,7 @@ PanelWindow {
         exitAnim.restart();
     }
     onOpenChanged: { if (open) _startEnter(); else if (!_animatingOut && rootWrap.opacity > 0.01) _startExit(); }
+    Component.onCompleted: { if (open) _startEnter(); }
 
     ParallelAnimation {
         id: enterAnim
@@ -501,7 +502,7 @@ PanelWindow {
             id: rootWrap
             anchors.fill: parent
             color: deckWin.isPrism ? "#0b101b" : (Theme.isDark ? "#000000" : Theme.bg)
-            opacity: 1.0
+            opacity: 0.0
 
             // Full-bleed blurred wallpaper backdrop (smooth Desktop <-> Deck transition!)
             Image {
