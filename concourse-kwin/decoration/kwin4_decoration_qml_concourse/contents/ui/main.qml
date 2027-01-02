@@ -16,13 +16,13 @@ Decoration {
     alpha: false
 
     readonly property int headerH: 58
-    readonly property color accentColor: "#008a00"
-    readonly property color bgElev: "#101714"
-    readonly property color bgHover: "#1c2622"
-    readonly property color fgActive: "#ffffff"
-    readonly property color fgInactive: "#7f8f88"
-    readonly property color borderActive: "#23302b"
-    readonly property color borderInactive: "#1a231f"
+    readonly property color accentColor: "#8cbf26"
+    readonly property color bgElev: "#161616"
+    readonly property color bgHover: "#262626"
+    readonly property color fgActive: "#f2f2f2"
+    readonly property color fgInactive: "#888888"
+    readonly property color borderActive: "#333333"
+    readonly property color borderInactive: "#222222"
     readonly property bool isActive: decoration.client.active
     readonly property bool isMax: decoration.client.maximized
 

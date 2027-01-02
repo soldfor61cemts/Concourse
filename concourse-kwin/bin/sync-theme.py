@@ -245,6 +245,36 @@ gtk-enable-animations=1
         (d / "settings.ini").write_text(ini, encoding="utf-8")
 
 
+def _write_kwin_decoration(accent: str, is_dark: bool) -> None:
+    import re
+    bg_elev = "#161616" if is_dark else "#e6e6e6"
+    bg_hover = "#262626" if is_dark else "#d6d6d6"
+    fg_act = "#f2f2f2" if is_dark else "#111111"
+    fg_inact = "#888888" if is_dark else "#666666"
+    b_act = "#333333" if is_dark else "#c0c0c0"
+    b_inact = "#222222" if is_dark else "#d4d4d4"
+    dec_path = Path.home() / ".local" / "share" / "kwin" / "decorations" / "kwin4_decoration_qml_concourse" / "contents" / "ui" / "main.qml"
+    if not dec_path.is_file():
+        return
+    txt = dec_path.read_text(encoding="utf-8")
+    repls = {
+        "accentColor": accent,
+        "bgElev": bg_elev,
+        "bgHover": bg_hover,
+        "fgActive": fg_act,
+        "fgInactive": fg_inact,
+        "borderActive": b_act,
+        "borderInactive": b_inact,
+    }
+    for prop, val in repls.items():
+        txt = re.sub(
+            rf'(readonly property color {prop}:\s*)"#[0-9a-fA-F]{{6}}"',
+            rf'\1"{val}"',
+            txt,
+        )
+    dec_path.write_text(txt, encoding="utf-8")
+
+
 def sync_all() -> None:
     cfg = {}
     if SETTINGS_PATH.is_file():
@@ -258,6 +288,7 @@ def sync_all() -> None:
 
     _write_kde_colors(accent, is_dark)
     _write_gtk_theme(accent, is_dark)
+    _write_kwin_decoration(accent, is_dark)
 
     ff_sync = SCRIPT_DIR / "sync-firefox-theme.py"
     if ff_sync.is_file():
