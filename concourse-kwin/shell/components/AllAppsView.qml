@@ -310,7 +310,7 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     margins.top: topMargin
     color: "transparent"
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
@@ -535,6 +535,18 @@ PanelWindow {
                             Repeater {
                                 model: win.topFiveApps
                                 delegate: Rectangle {
+                                    id: topAppTile
+                                    property real tiltX: 0
+                                    property real tiltY: 0
+                                    property real pressScale: 1.0
+                                    Behavior on tiltX { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                                    Behavior on tiltY { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                                    Behavior on pressScale { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.tiltMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                                    transform: [
+                                        Scale { origin.x: topAppTile.width / 2; origin.y: topAppTile.height / 2; xScale: topAppTile.pressScale; yScale: topAppTile.pressScale },
+                                        Rotation { origin.x: topAppTile.width / 2; origin.y: topAppTile.height / 2; axis { x: 0; y: 1; z: 0 } angle: topAppTile.tiltY },
+                                        Rotation { origin.x: topAppTile.width / 2; origin.y: topAppTile.height / 2; axis { x: 1; y: 0; z: 0 } angle: topAppTile.tiltX }
+                                    ]
                                     readonly property bool running: win.isRunning(modelData)
                                     readonly property bool isKb: win.kbIdx === index
                                     readonly property string iconSrc: win.resolveIcon(modelData)
@@ -604,7 +616,13 @@ PanelWindow {
                                         anchors.fill: parent
                                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         cursorShape: Qt.PointingHandCursor
+                                        property real _px: 0; property real _py: 0; property bool _dragged: false
+                                        onPressed: (ev) => { _dragged = false; _px = ev.x; _py = ev.y; const t = Motion.calcTilt(ev.x, ev.y, topAppTile.width, topAppTile.height); topAppTile.tiltX = t.rx; topAppTile.tiltY = t.ry; topAppTile.pressScale = t.scale; }
+                                        onPositionChanged: (ev) => { if (pressed && !_dragged && Math.hypot(ev.x - _px, ev.y - _py) > Motion.dragCancelPx) { _dragged = true; topAppTile.tiltX = 0; topAppTile.tiltY = 0; topAppTile.pressScale = 1.0; } }
+                                        onReleased: { topAppTile.tiltX = 0; topAppTile.tiltY = 0; topAppTile.pressScale = 1.0; }
+                                        onCanceled: { topAppTile.tiltX = 0; topAppTile.tiltY = 0; topAppTile.pressScale = 1.0; }
                                         onClicked: (ev) => {
+                                            if (_dragged) return;
                                             if (ev.button === Qt.RightButton) {
                                                 const pt = mapToItem(win.contentItem, ev.x, ev.y);
                                                 win.ctxApp = modelData;

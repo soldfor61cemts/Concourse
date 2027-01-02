@@ -2076,15 +2076,20 @@ Item {
 
     // ── 5) Toast Notification Stack (top-right, hover holds toast) ────────────
     PanelWindow {
+        id: toastWin
         visible: root.activeToasts.length > 0
         anchors { top: true; right: true }
-        margins.top: 24
+        margins.top: 16
+        margins.right: 0
         implicitWidth: 340
-        implicitHeight: Math.max(80, toastCol.implicitHeight + 8)
+        implicitHeight: Math.max(80, toastCol.implicitHeight + 12)
         color: "transparent"
+        WlrLayershell.namespace: "concourse-toast"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        readonly property bool darkOnAccent: (0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52
 
         Column {
             id: toastCol
@@ -2098,6 +2103,19 @@ Item {
                     height: tc.implicitHeight + 28
                     color: Theme.accent
                     property bool hovered: false
+                    property real enterAngle: Theme.reduceMotion ? 0 : -75
+                    opacity: Theme.reduceMotion ? 1.0 : 0.0
+                    Component.onCompleted: {
+                        enterAngle = 0;
+                        opacity = 1.0;
+                    }
+                    Behavior on enterAngle { NumberAnimation { duration: Theme.reduceMotion ? 0 : 430; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                    Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutCubic } }
+                    transform: Rotation {
+                        origin.x: toastCard.width; origin.y: toastCard.height / 2
+                        axis { x: 0; y: 1; z: 0 }
+                        angle: toastCard.enterAngle
+                    }
                     Timer {
                         interval: 4200
                         running: !toastCard.hovered
@@ -2106,11 +2124,11 @@ Item {
                     }
                     Column {
                         id: tc
-                        x: 16; y: 14
+                        x: 18; y: 14
                         width: 290
                         spacing: 3
-                        Text { text: modelData.title; color: "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Normal; width: parent.width; elide: Text.ElideRight }
-                        Text { text: modelData.body; color: "#e6ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12; width: parent.width; wrapMode: Text.Wrap }
+                        Text { text: modelData.title; color: toastWin.darkOnAccent ? "#000000" : "#ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Normal; width: parent.width; elide: Text.ElideRight }
+                        Text { text: modelData.body; color: toastWin.darkOnAccent ? "#d9000000" : "#e6ffffff"; font.family: Theme.fontDisplay; font.pixelSize: 12; width: parent.width; wrapMode: Text.Wrap }
                     }
                     Text {
                         anchors.top: parent.top
@@ -2118,7 +2136,7 @@ Item {
                         anchors.topMargin: 8
                         anchors.rightMargin: 12
                         text: "×"
-                        color: "#ffffff"
+                        color: toastWin.darkOnAccent ? "#000000" : "#ffffff"
                         font.pixelSize: 14
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.removeToast(modelData.id) }
                     }

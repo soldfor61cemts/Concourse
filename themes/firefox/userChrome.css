@@ -1,0 +1,23 @@
+/* Concourse Metro styling for Firefox Picture-in-Picture & clean chrome.
+ * Copy to <firefox-profile>/chrome/userChrome.css and enable
+ * toolkit.legacyUserProfileCustomizations.stylesheets = true in about:config.
+ * Note: Video content & PiP hover controls live in Firefox's privileged chrome window;
+ * KWin handles no-titlebar + keep-above + corner snapping via kwinrulesrc.
+ */
+:root {
+  --concourse-accent: #8cbf26;
+}
+
+#controls {
+  border-radius: 0 !important;
+  background: rgba(17, 17, 17, 0.92) !important;
+}
+
+#controls button {
+  border-radius: 0 !important;
+}
+
+#controls button:hover {
+  background: var(--concourse-accent) !important;
+  color: #000000 !important;
+}

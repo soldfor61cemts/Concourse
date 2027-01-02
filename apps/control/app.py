@@ -346,6 +346,14 @@ class ControlWindow(QMainWindow):
         prism_row.addWidget(prism_tog)
         dl.addLayout(prism_row)
 
+        pano_row = QHBoxLayout()
+        pano_row.addWidget(QLabel("panorama deck layout (5-row horizontal strip)"))
+        pano_row.addStretch(1)
+        pano_tog = MetroToggle(theme.deck_layout == "panorama")
+        pano_tog.toggled.connect(lambda val: (setattr(theme, "deck_layout", "panorama" if val else "classic"), theme.save()))
+        pano_row.addWidget(pano_tog)
+        dl.addLayout(pano_row)
+
         dl.addWidget(self._cap("APP LAUNCH SPLASH DURATION"))
         sp_row = QHBoxLayout()
         for label, ms in (("off", 0), ("250ms", 250), ("460ms", 460), ("800ms", 800), ("1.2s", 1200)):

@@ -37,8 +37,21 @@ QtObject {
         "alarm":           "0.72"
     })
 
+    // UI navigation/click/hover sounds removed per surfaces pass; keep system alerts & volume ticks.
+    readonly property var mutedUiSounds: ({
+        "press": true,
+        "plane": true,
+        "snap": true,
+        "tick": true,
+        "toggle": true,
+        "click": true,
+        "hover": true,
+        "scroll": true
+    })
+
     function play(name) {
         if (!Theme.soundsEnabled) return;
+        if (mutedUiSounds[name]) return;
         const resolved = aliases[name] || name;
         const vol = volumes[resolved] || "0.30";
         const p1 = resolvedDir + resolved + ".wav";

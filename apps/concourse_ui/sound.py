@@ -65,8 +65,15 @@ VOLUMES: dict[str, str] = {
 }
 
 
+MUTED_UI_SOUNDS: set[str] = {
+    "press", "plane", "snap", "tick", "toggle", "click", "hover", "scroll",
+}
+
+
 def play(name: str) -> None:
     if not theme.sounds_enabled:
+        return
+    if name in MUTED_UI_SOUNDS:
         return
     resolved = ALIASES.get(name, name)
     path = SOUNDS_DIR / f"{resolved}.wav"

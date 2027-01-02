@@ -1,5 +1,8 @@
 singleton Theme 1.0 Theme.qml
 singleton SoundEngine 1.0 SoundEngine.qml
+singleton Motion 1.0 Motion.qml
+MetroDialog 1.0 MetroDialog.qml
+LauncherCover 1.0 LauncherCover.qml
 AppHeader 1.0 AppHeader.qml
 LiveTile 1.0 LiveTile.qml
 CompositorAdapter 1.0 CompositorAdapter.qml
@@ -10,4 +13,5 @@ AppMenuDrawer 1.0 AppMenuDrawer.qml
 Taskbar 1.0 Taskbar.qml
 CheatSheet 1.0 CheatSheet.qml
 DeckView 1.0 DeckView.qml
+DeckClassicView 1.0 DeckClassicView.qml
 AllAppsView 1.0 AllAppsView.qml

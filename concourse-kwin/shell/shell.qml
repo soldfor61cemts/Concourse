@@ -57,6 +57,8 @@ ShellRoot {
     property int splashDurationMs: 460
     property bool splashActive: false
     property bool splashExpanded: false
+    property bool splashIconShown: false
+    property bool splashTitleShown: false
     property bool splashHalfRight: false
     property real splashStartX: 0
     property real splashStartY: 0
@@ -72,9 +74,29 @@ ShellRoot {
 
     Timer {
         id: splashExpandTimer
-        interval: 16
+        interval: Theme.reduceMotion ? 0 : Motion.appGrowDelayMs
         repeat: false
-        onTriggered: shellRoot.splashExpanded = true
+        onTriggered: {
+            shellRoot.splashExpanded = true;
+            splashIconDelayTimer.restart();
+        }
+    }
+
+    Timer {
+        id: splashIconDelayTimer
+        interval: Theme.reduceMotion ? 0 : 120
+        repeat: false
+        onTriggered: {
+            shellRoot.splashIconShown = true;
+            splashTitleDelayTimer.restart();
+        }
+    }
+
+    Timer {
+        id: splashTitleDelayTimer
+        interval: Theme.reduceMotion ? 0 : Motion.splashSlideStaggerMs
+        repeat: false
+        onTriggered: shellRoot.splashTitleShown = true
     }
 
     Timer {
@@ -116,10 +138,14 @@ ShellRoot {
 
     function _finishSplash() {
         splashExpandTimer.stop();
+        splashIconDelayTimer.stop();
+        splashTitleDelayTimer.stop();
         splashMinTimer.stop();
         splashMaxTimer.stop();
         splashActive = false;
         splashExpanded = false;
+        splashIconShown = false;
+        splashTitleShown = false;
         splashHalfRight = false;
         splashHasRect = false;
         splashIconSource = "";
@@ -149,6 +175,8 @@ ShellRoot {
         _preLaunchIds = (compositor ? compositor.openWindows : []).map(w => String(w.id));
         _splashMinElapsed = false;
         splashExpanded = false;
+        splashIconShown = false;
+        splashTitleShown = false;
         splashActive = true;
         SoundEngine.play("snap");
         splashExpandTimer.restart();
@@ -337,6 +365,7 @@ ShellRoot {
                     if (s.accent_name && Theme.accentName !== s.accent_name) Theme.accentName = s.accent_name;
                     if (typeof s.glass_mode === "boolean" && Theme.glassMode !== s.glass_mode) Theme.glassMode = s.glass_mode;
                     if (typeof s.deck_style === "string" && Theme.deckStyle !== s.deck_style) Theme.deckStyle = s.deck_style;
+                    if (typeof s.deck_layout === "string" && Theme.deckLayout !== s.deck_layout) Theme.deckLayout = s.deck_layout;
                     if (typeof s.dense === "boolean" && Theme.dense !== s.dense) Theme.dense = s.dense;
                     if (typeof s.reduce_motion === "boolean" && Theme.reduceMotion !== s.reduce_motion) Theme.reduceMotion = s.reduce_motion;
                     if (typeof s.sounds_enabled === "boolean" && Theme.soundsEnabled !== s.sounds_enabled) Theme.soundsEnabled = s.sounds_enabled;
@@ -1177,7 +1206,7 @@ ShellRoot {
     }
 
     // =========================================================
-    // 2. DECK (4-column Metro grid filling available height)
+    // 2. DECK (live-toggleable: classic 4-col grid <-> panorama 5-row strip)
     // =========================================================
     DeckView {
         id: deckView
@@ -1186,7 +1215,56 @@ ShellRoot {
         pinnedTiles: shellRoot.pinnedTiles
         allDesktopApps: typeof DesktopEntries !== "undefined" && DesktopEntries.applications ? DesktopEntries.applications.values : []
         notifications: shellRoot.notifications
-        open: shellRoot.deckOpen
+        open: shellRoot.deckOpen && Theme.isPanoramaDeck
+        fromSearch: shellRoot.deckFromSearch
+        prevView: shellRoot._prevViewMode
+        weekdayStr: shellRoot.weekdayStr
+        dateStr: shellRoot.dateStr
+        timeStr: shellRoot.timeStr
+        topMargin: shellRoot.contentTopMargin
+        splashExpanded: shellRoot.splashExpanded
+        onGoDesktop: shellRoot.showDesktop()
+        onGoAllApps: {
+            shellRoot.deckFromSearch = false;
+            SoundEngine.play("plane");
+            shellRoot.viewMode = "apps";
+        }
+        onOpenSearch: {
+            shellRoot.deckFromSearch = true;
+            SoundEngine.play("toggle");
+            shellRoot.searchOpen = true;
+        }
+        onDismissNotification: (idx) => {
+            const copy = shellRoot.notifications.slice();
+            copy.splice(idx, 1);
+            shellRoot.notifications = copy;
+        }
+        onLaunchBuiltin: (name) => shellRoot.launchStandalone(name, false, deckView._lastTileRect)
+        onLaunchPinned: (tile) => shellRoot.launchPinnedTile(tile)
+        onCyclePinnedSize: (idx, curSize) => shellRoot.cyclePinnedSize(idx, curSize)
+        onMovePinned: (idx, delta) => shellRoot.movePinnedTile(idx, delta)
+        onCyclePinnedColor: (idx) => shellRoot.cyclePinnedColor(idx)
+        onRemovePinned: (idx) => shellRoot.unpinTile(idx)
+        onResumeWindow: (winId) => {
+            SoundEngine.play("snap");
+            shellRoot.viewMode = "desktop";
+            compositor.focusAndMaximize(winId);
+        }
+        onOpenRecentFile: (filePath) => {
+            SoundEngine.play("press");
+            Quickshell.execDetached(["xdg-open", filePath]);
+            shellRoot.viewMode = "desktop";
+        }
+    }
+
+    DeckClassicView {
+        id: deckClassicView
+        compositor: compositor
+        sysMon: sysMon
+        pinnedTiles: shellRoot.pinnedTiles
+        allDesktopApps: typeof DesktopEntries !== "undefined" && DesktopEntries.applications ? DesktopEntries.applications.values : []
+        notifications: shellRoot.notifications
+        open: shellRoot.deckOpen && !Theme.isPanoramaDeck
         fromSearch: shellRoot.deckFromSearch
         prevView: shellRoot._prevViewMode
         weekdayStr: shellRoot.weekdayStr
@@ -2085,6 +2163,12 @@ ShellRoot {
         onClearNotifications: shellRoot.notifications = []
     }
 
+    // Flat Metro cover for noisy third-party splash/updater windows (Discord updater, Steam loading)
+    LauncherCover {
+        id: launcherCover
+        compositor: compositor
+    }
+
     // =========================================================
     // 11. REAL TILE-TO-APP LAUNCH SPLASH (parallel launch + smooth fade!)
     // =========================================================
@@ -2123,38 +2207,46 @@ ShellRoot {
             color: shellRoot.splashColor
             opacity: shellRoot.splashActive ? 1.0 : 0.0
             scale: shellRoot.splashActive ? 1.0 : 1.04
-            Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
-            Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
-            Behavior on width { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
-            Behavior on height { NumberAnimation { duration: Theme.reduceMotion ? 0 : 280; easing.type: Easing.OutExpo } }
+            Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.appGrowMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.appGrowCurve } }
+            Behavior on y { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.appGrowMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.appGrowCurve } }
+            Behavior on width { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.appGrowMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.appGrowCurve } }
+            Behavior on height { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.appGrowMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.appGrowCurve } }
             Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
 
             Column {
                 anchors.centerIn: parent
                 spacing: 16
-                opacity: shellRoot.splashExpanded ? 1.0 : 0.55
-                scale: shellRoot.splashExpanded ? 1.0 : 0.65
-                Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: Theme.reduceMotion ? 0 : 260; easing.type: Easing.OutExpo } }
-                Image {
-                    id: splashIconImg
+
+                Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 96
                     height: 96
-                    source: shellRoot.splashIconSource
-                    fillMode: Image.PreserveAspectFit
-                    visible: shellRoot.splashIconSource.length > 0 && status === Image.Ready
+                    opacity: shellRoot.splashIconShown ? 1.0 : 0.0
+                    transform: Translate {
+                        x: shellRoot.splashIconShown ? 0 : Motion.splashSlideOffsetPx
+                        Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.splashSlideMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.splashSlideMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+
+                    Image {
+                        id: splashIconImg
+                        anchors.fill: parent
+                        source: shellRoot.splashIconSource
+                        fillMode: Image.PreserveAspectFit
+                        visible: shellRoot.splashIconSource.length > 0 && status === Image.Ready
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        visible: !splashIconImg.visible
+                        text: shellRoot.splashGlyph
+                        color: "#ffffff"
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 96
+                        font.weight: Font.ExtraLight
+                    }
                 }
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !splashIconImg.visible
-                    text: shellRoot.splashGlyph
-                    color: "#ffffff"
-                    font.family: Theme.fontDisplay
-                    font.pixelSize: 96
-                    font.weight: Font.ExtraLight
-                }
+
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: shellRoot.splashTitle
@@ -2163,6 +2255,12 @@ ShellRoot {
                     font.pixelSize: 28
                     font.weight: Font.ExtraLight
                     font.letterSpacing: -1.5
+                    opacity: shellRoot.splashTitleShown ? 1.0 : 0.0
+                    transform: Translate {
+                        x: shellRoot.splashTitleShown ? 0 : Motion.splashSlideOffsetPx
+                        Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.splashSlideMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: Theme.reduceMotion ? 0 : Motion.splashSlideMs; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } }
                 }
             }
         }
