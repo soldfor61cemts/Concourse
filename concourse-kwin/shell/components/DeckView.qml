@@ -89,6 +89,7 @@ PanelWindow {
     property string latestShotTime: ""
     property string lastNoteName: "notes"
     property var recentAppNames: []
+    property var activity: ({})
     property int micPct: 80
     property bool micMuted: false
 
@@ -218,17 +219,15 @@ PanelWindow {
     }
 
     function refreshLiveData() {
+        if (!activityProc.running) activityProc.running = true;
         if (!alarmProc.running) alarmProc.running = true;
-        if (!recentProc.running) recentProc.running = true;
         if (!storageProc.running) storageProc.running = true;
         if (!clipProc.running) clipProc.running = true;
         if (!netProc.running) netProc.running = true;
         if (!btProc.running) btProc.running = true;
         if (!uptimeProc.running) uptimeProc.running = true;
-        if (!latestShotProc.running) latestShotProc.running = true;
         if (!recentAppsProc.running) recentAppsProc.running = true;
         if (!deskCountProc.running) deskCountProc.running = true;
-        if (!lastNoteProc.running) lastNoteProc.running = true;
         const dev = (typeof UPower !== "undefined") ? UPower.displayDevice : null;
         if (dev && dev.isPresent && dev.type === UPowerDeviceType.Battery) {
             hasBattery = true;
@@ -260,6 +259,19 @@ PanelWindow {
     }
 
     // ── Lightweight Live Data Processes ───────────────────────────────────────
+    Process {
+        id: activityProc
+        command: ["python3", (Quickshell.env("CONCOURSE_SHELL") || Quickshell.shellDir) + "/../bin/activity-index.py"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: (c) => {
+                try {
+                    const o = JSON.parse((c || "").trim());
+                    if (o && typeof o === "object") deckWin.activity = o;
+                } catch (e) {}
+            }
+        }
+    }
     Process {
         id: alarmProc
         command: ["python3", "-c", "import json,os,datetime; p=os.path.expanduser('~/.config/concourse/alarms.json'); arr=json.load(open(p)) if os.path.isfile(p) else []; now=datetime.datetime.now(); best=None\nfor a in arr:\n if not isinstance(a,dict) or not a.get('enabled'): continue\n t=str(a.get('time',''))\n if len(t)!=5 or t[2]!=':': continue\n dt=now.replace(hour=int(t[:2]),minute=int(t[3:]),second=0,microsecond=0)\n if dt<=now: dt+=datetime.timedelta(days=1)\n d=int((dt-now).total_seconds()//60)\n if best is None or d<best[0]: best=(d,t,str(a.get('label','')))\nprint(json.dumps({'none':True} if not best else {'time':best[1],'label':best[2]}))"]
@@ -317,7 +329,7 @@ PanelWindow {
     }
 
     // ── Timers & Animations ───────────────────────────────────────────────────
-    Timer { interval: 25000; repeat: true; running: deckWin.visible; onTriggered: deckWin.refreshLiveData() }
+    Timer { interval: 60000; repeat: true; running: deckWin.visible; onTriggered: deckWin.refreshLiveData() }
     Timer { interval: 1000; repeat: true; running: deckWin.visible && deckWin.activePlayer !== null && deckWin.activePlayer.isPlaying; onTriggered: { if (deckWin.activePlayer) deckWin.mprisPosSec = deckWin.activePlayer.position || 0; } }
     Timer { interval: 80; repeat: true; running: deckWin.open && !Theme.reduceMotion && !deckWin.isPrism; onTriggered: deckWin.driftPhase += 0.03 }
     Timer { interval: Motion.liveFlipIntervalMs; repeat: true; running: deckWin.open && !Theme.reduceMotion; onTriggered: { deckWin._flipTick = (deckWin._flipTick + 1) % 3; deckWin.flipLive = !deckWin.flipLive; } }
@@ -933,9 +945,9 @@ PanelWindow {
                                 // Col 2-3
                                 MTile { col: 2; row: 0; colSpan: 2; step: 2; isFlipTile: true; tileColor: deckWin.isPrism ? "#6e340e" : deckWin.tileBg
                                         label: "recent"
-                                        big: deckWin.recentFiles.length > 0 ? deckWin.recentFiles[0].name : "no files"
-                                        sub: deckWin.recentFiles.length > 0 ? "recently edited" : "empty"
-                                        onClicked: { if (deckWin.recentFiles.length > 0) deckWin.openRecentFile(deckWin.recentFiles[0].path); else deckWin.launchBuiltin("index"); } }
+                                        big: deckWin.activity.recent ? deckWin.activity.recent.title : "no files"
+                                        sub: deckWin.activity.recent ? deckWin.activity.recent.subtitle : "empty"
+                                        onClicked: { if (deckWin.activity.recent && deckWin.activity.recent.action) deckWin.openRecentFile(deckWin.activity.recent.action); else deckWin.launchBuiltin("index"); } }
                                 MTile { col: 2; row: 1; colSpan: 2; step: 3; tileColor: deckWin.isPrism ? "#4d3812" : deckWin.tileBg
                                         label: "index"; big: deckWin.desktopCount + " items"; sub: "desktop"
                                         onClicked: deckWin.launchBuiltin("index") }
@@ -945,15 +957,17 @@ PanelWindow {
                                         logoApp: "control"; label: "control"; onClicked: deckWin.launchBuiltin("control") }
                                 MTile { col: 2; row: 3; colSpan: 2; rowSpan: 2; step: 4; isFlipTile: true; tileColor: deckWin.isPrism ? "#2c244d" : deckWin.tileBg
                                         label: "screenshots"
-                                        big: deckWin.latestShotTime.length > 0 ? deckWin.latestShotTime : "—"
-                                        sub: deckWin.latestShotName.length > 0 ? "latest capture" : "no screenshots"
-                                        imgSrc: deckWin.latestShotPath.length > 0 ? ("file://" + deckWin.latestShotPath) : ""
-                                        onClicked: { if (deckWin.latestShotPath.length > 0) deckWin.openRecentFile(deckWin.latestShotPath); else deckWin.launchBuiltin("index"); } }
+                                        big: deckWin.activity.screenshots ? deckWin.activity.screenshots.title : "—"
+                                        sub: deckWin.activity.screenshots ? deckWin.activity.screenshots.subtitle : "no screenshots"
+                                        imgSrc: (deckWin.activity.screenshots && deckWin.activity.screenshots.image) ? ("file://" + deckWin.activity.screenshots.image) : ""
+                                        onClicked: { if (deckWin.activity.screenshots && deckWin.activity.screenshots.action) deckWin.openRecentFile(deckWin.activity.screenshots.action); else deckWin.launchBuiltin("index"); } }
 
                                 // Col 4-5
                                 MTile { col: 4; row: 0; colSpan: 2; step: 4; tileColor: deckWin.isPrism ? "#4c2270" : deckWin.tileBg
-                                        label: "notes"; big: deckWin.lastNoteName; sub: "manifest"
-                                        onClicked: deckWin.launchBuiltin("manifest") }
+                                        label: "notes"
+                                        big: deckWin.activity.notes ? deckWin.activity.notes.title : "notes"
+                                        sub: deckWin.activity.notes ? ("manifest · " + deckWin.activity.notes.subtitle) : "manifest"
+                                        onClicked: { if (deckWin.activity.notes && deckWin.activity.notes.action) deckWin.openRecentFile(deckWin.activity.notes.action); else deckWin.launchBuiltin("manifest"); } }
                                 MTile { col: 4; row: 1; step: 4; tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
                                         logoApp: "firefox"; label: "firefox"; onClicked: deckWin.launchByName("firefox") }
                                 MTile { col: 5; row: 1; step: 4; tileColor: deckWin.isPrism ? "#2c2f6e" : deckWin.tileBg
@@ -988,23 +1002,47 @@ PanelWindow {
                                 MTile { col: 6; row: 2; step: 5; tileColor: deckWin.isPrism ? "#1c2f4f" : deckWin.tileBg
                                         logoApp: "steam"; label: "steam"; onClicked: deckWin.launchByName("steam") }
                                 MTile { col: 7; row: 2; step: 5; tileColor: deckWin.isPrism ? "#4c2270" : deckWin.tileBg
-                                        logoApp: "obs"; label: "obs"; onClicked: deckWin.launchByName("obs") }
+                                        logoApp: deckWin.activity.obs ? "" : "obs"
+                                        label: "obs"
+                                        big: deckWin.activity.obs ? deckWin.activity.obs.title : ""
+                                        sub: deckWin.activity.obs ? deckWin.activity.obs.subtitle : ""
+                                        onClicked: { if (deckWin.activity.obs && deckWin.activity.obs.action) deckWin.openRecentFile(deckWin.activity.obs.action); else deckWin.launchByName("obs"); } }
                                 MTile { col: 6; row: 3; colSpan: 2; rowSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#2a3548" : "#2e2e2e"
                                         label: "all apps"; big: String(deckWin.appCount); sub: "browse installed →"
                                         onClicked: deckWin.goAllApps() }
 
-                                // Col 8-9: App Launchers / Live Activity Tiles
+                                // Col 8-9: Activity Index Live Tiles (fall back to clean logos when empty)
                                 MTile { col: 8; row: 0; step: 5; tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
-                                        logoApp: "freecad"; label: "freecad"; onClicked: deckWin.launchByName("freecad") }
+                                        logoApp: deckWin.activity.freecad ? "" : "freecad"
+                                        label: "freecad"
+                                        big: deckWin.activity.freecad ? deckWin.activity.freecad.title : ""
+                                        sub: deckWin.activity.freecad ? deckWin.activity.freecad.subtitle : ""
+                                        onClicked: { if (deckWin.activity.freecad && deckWin.activity.freecad.action) deckWin.openRecentFile(deckWin.activity.freecad.action); else deckWin.launchByName("freecad"); } }
                                 MTile { col: 9; row: 0; step: 5; tileColor: deckWin.isPrism ? "#1e5c2c" : deckWin.tileBg
-                                        logoApp: "kicad"; label: "kicad"; onClicked: deckWin.launchByName("kicad") }
+                                        logoApp: deckWin.activity.kicad ? "" : "kicad"
+                                        label: "kicad"
+                                        big: deckWin.activity.kicad ? deckWin.activity.kicad.title : ""
+                                        sub: deckWin.activity.kicad ? deckWin.activity.kicad.subtitle : ""
+                                        onClicked: { if (deckWin.activity.kicad && deckWin.activity.kicad.action) deckWin.openRecentFile(deckWin.activity.kicad.action); else deckWin.launchByName("kicad"); } }
                                 MTile { col: 8; row: 1; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#4d2308" : deckWin.tileBg
-                                        logoApp: "matlab"; label: "matlab"; onClicked: deckWin.launchByName("matlab") }
+                                        logoApp: deckWin.activity.games ? "" : "steam"
+                                        label: "games"
+                                        big: deckWin.activity.games ? deckWin.activity.games.title : ""
+                                        sub: deckWin.activity.games ? deckWin.activity.games.subtitle : ""
+                                        imgSrc: (deckWin.activity.games && deckWin.activity.games.image) ? ("file://" + deckWin.activity.games.image) : ""
+                                        onClicked: { if (deckWin.activity.games && deckWin.activity.games.action) { SoundEngine.play("snap"); Quickshell.execDetached(["xdg-open", deckWin.activity.games.action]); } else deckWin.launchByName("steam"); } }
                                 MTile { col: 8; row: 2; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#17566e" : deckWin.tileBg
-                                        label: "downloads"; big: deckWin.recentFiles.length > 1 ? deckWin.recentFiles[1].name : "open"; sub: "files"
-                                        onClicked: { if (deckWin.recentFiles.length > 1) deckWin.openRecentFile(deckWin.recentFiles[1].path); else deckWin.launchBuiltin("index"); } }
+                                        label: "downloads"
+                                        big: deckWin.activity.downloads ? deckWin.activity.downloads.title : "empty"
+                                        sub: deckWin.activity.downloads ? deckWin.activity.downloads.subtitle : "downloads"
+                                        onClicked: { if (deckWin.activity.downloads && deckWin.activity.downloads.action) deckWin.openRecentFile(deckWin.activity.downloads.action); else deckWin.launchBuiltin("index"); } }
                                 MTile { col: 8; row: 3; step: 5; tileColor: deckWin.isPrism ? "#6e1c47" : deckWin.tileBg
-                                        logoApp: "krita"; label: "krita"; onClicked: deckWin.launchByName("krita") }
+                                        logoApp: deckWin.activity.krita ? "" : "krita"
+                                        label: "krita"
+                                        big: deckWin.activity.krita ? deckWin.activity.krita.title : ""
+                                        sub: deckWin.activity.krita ? deckWin.activity.krita.subtitle : ""
+                                        imgSrc: (deckWin.activity.krita && deckWin.activity.krita.image) ? ("file://" + deckWin.activity.krita.image) : ""
+                                        onClicked: { if (deckWin.activity.krita && deckWin.activity.krita.action) deckWin.openRecentFile(deckWin.activity.krita.action); else deckWin.launchByName("krita"); } }
                                 MTile { col: 9; row: 3; step: 5; tileColor: deckWin.isPrism ? "#4c2270" : deckWin.tileBg
                                         logoApp: "pulse"; label: "pulse"; onClicked: deckWin.launchBuiltin("pulse") }
                                 MTile { col: 8; row: 4; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#2c3f54" : deckWin.tileBg
