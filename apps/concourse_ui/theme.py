@@ -111,7 +111,9 @@ class Theme(QObject):
             pass
         try:
             import subprocess, sys
-            sync_script = Path(__file__).resolve().parent.parent.parent / "concourse-kwin" / "bin" / "sync-firefox-theme.py"
+            sync_script = Path(__file__).resolve().parent.parent.parent / "concourse-kwin" / "bin" / "sync-theme.py"
+            if not sync_script.is_file():
+                sync_script = Path(__file__).resolve().parent.parent.parent / "concourse-kwin" / "bin" / "sync-firefox-theme.py"
             if sync_script.is_file():
                 subprocess.Popen(
                     [sys.executable, str(sync_script)],
