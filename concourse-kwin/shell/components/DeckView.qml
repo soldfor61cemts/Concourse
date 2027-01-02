@@ -408,6 +408,7 @@ PanelWindow {
     Timer { id: headerCycleTimer; interval: 3600; repeat: true; running: deckWin.open && !Theme.reduceMotion; onTriggered: headerSwapAnim.restart() }
     Timer { id: staggerTimer; interval: Theme.reduceMotion ? 0 : 40; repeat: true; onTriggered: { deckWin.revealStep += 1; if (deckWin.revealStep >= 6) staggerTimer.stop(); } }
     Timer { id: pushDecay; interval: 600; repeat: false; onTriggered: { deckWin._pushRight = 0; deckWin._pushLeft = 0; } }
+    Timer { id: toggleRefreshTimer; interval: 900; repeat: false; onTriggered: deckWin.refreshLiveData() }
 
     SequentialAnimation {
         id: headerSwapAnim
@@ -1109,22 +1110,27 @@ PanelWindow {
                                 MTile { col: 0; row: 2; colSpan: 2; rowSpan: 1; step: 2; tileColor: deckWin.isPrism ? "#6e1c47" : deckWin.tileBg
                                         label: "now playing"
                                         big: (deckWin.activePlayer && deckWin.activePlayer.trackTitle) ? deckWin.cleanTrackTitle(deckWin.activePlayer.trackTitle) : "nothing"
-                                        sub: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.cleanTrackArtist(deckWin.activePlayer.trackArtist) : "playing"
-                                        onClicked: { if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying(); else deckWin.launchBuiltin("pulse"); } }
+                                        sub: (deckWin.activePlayer && deckWin.activePlayer.trackArtist) ? deckWin.cleanTrackArtist(deckWin.activePlayer.trackArtist) : "right-click for pulse"
+                                        onClicked: { if (deckWin.activePlayer && deckWin.activePlayer.canTogglePlaying) deckWin.activePlayer.togglePlaying(); else deckWin.launchBuiltin("pulse"); }
+                                        onRightClicked: deckWin.launchBuiltin("pulse") }
                                 MTile { col: 0; row: 3; step: 2; tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
                                         label: "clock"; big: deckWin.timeStr; sub: deckWin.weekdayStr
-                                        onClicked: deckWin.launchBuiltin("chronos") }
+                                        onClicked: deckWin.launchBuiltin("chronos")
+                                        onRightClicked: deckWin.launchBuiltin("control") }
                                 MTile { col: 1; row: 3; step: 2; tileColor: deckWin.isPrism ? "#1e5c2c" : deckWin.tileBg
                                         label: deckWin.hasBattery ? "battery" : "storage"
                                         big: deckWin.hasBattery ? (deckWin.batteryPct + "%") : deckWin.storageFree
                                         sub: deckWin.hasBattery ? (deckWin.onAcPower ? "plugged in" : "on battery") : "free"
-                                        onClicked: deckWin.launchBuiltin("control") }
+                                        onClicked: deckWin.launchBuiltin("control")
+                                        onRightClicked: deckWin.launchBuiltin("control") }
                                 MTile { col: 0; row: 4; step: 3; tileColor: deckWin.isPrism ? "#17566e" : deckWin.tileBg
                                         label: "cpu"; big: (deckWin.sysMon ? deckWin.sysMon.cpuPercent : 0) + "%"; sub: "ram " + (deckWin.sysMon ? deckWin.sysMon.ramPercent : 0) + "%"
-                                        onClicked: deckWin.launchBuiltin("control") }
+                                        onClicked: deckWin.launchBuiltin("control")
+                                        onRightClicked: deckWin.launchBuiltin("control") }
                                 MTile { col: 1; row: 4; step: 3; tileColor: deckWin.isPrism ? "#214b7d" : deckWin.tileBg
                                         label: "alarm"; big: deckWin.nextAlarmText; sub: deckWin.nextAlarmSub
-                                        onClicked: deckWin.launchBuiltin("chronos") }
+                                        onClicked: deckWin.launchBuiltin("chronos")
+                                        onRightClicked: deckWin.launchBuiltin("control") }
 
                                 // Col 2-3
                                 MTile { col: 2; row: 0; colSpan: 2; step: 2; isFlipTile: true; tileColor: deckWin.isPrism ? "#6e340e" : deckWin.tileBg
@@ -1162,17 +1168,38 @@ PanelWindow {
                                         sub: deckWin.clipboardEntries.length > 0 ? "click to copy" : "clipboard"
                                         onClicked: { if (deckWin.clipboardEntries.length > 0) { SoundEngine.play("press"); Quickshell.execDetached(["wl-copy", String(deckWin.clipboardEntries[0])]); } } }
                                 MTile { col: 4; row: 3; step: 5; tileColor: deckWin.isPrism ? "#174b6e" : deckWin.tileBg
-                                        label: "wifi"; big: deckWin.netTitle; sub: deckWin.netSub
-                                        onClicked: deckWin.launchBuiltin("control") }
+                                        accentFill: deckWin.netTitle === "on"
+                                        label: "wifi"; big: deckWin.netTitle; sub: deckWin.netSub || "right-click settings"
+                                        onClicked: {
+                                            const turnOff = (deckWin.netTitle === "on");
+                                            Quickshell.execDetached(["nmcli", "radio", "wifi", turnOff ? "off" : "on"]);
+                                            deckWin.netTitle = turnOff ? "off" : "on";
+                                            toggleRefreshTimer.restart();
+                                        }
+                                        onRightClicked: deckWin.launchBuiltin("control") }
                                 MTile { col: 5; row: 3; step: 5; tileColor: deckWin.isPrism ? "#273370" : deckWin.tileBg
-                                        label: "bt"; big: deckWin.btTitle; sub: deckWin.btSub
-                                        onClicked: deckWin.launchBuiltin("control") }
+                                        accentFill: deckWin.btTitle === "on"
+                                        label: "bt"; big: deckWin.btTitle; sub: deckWin.btSub || "right-click settings"
+                                        onClicked: {
+                                            const turnOff = (deckWin.btTitle === "on");
+                                            Quickshell.execDetached(["bluetoothctl", "power", turnOff ? "off" : "on"]);
+                                            deckWin.btTitle = turnOff ? "off" : "on";
+                                            toggleRefreshTimer.restart();
+                                        }
+                                        onRightClicked: deckWin.launchBuiltin("control") }
                                 MTile { col: 4; row: 4; step: 5; tileColor: deckWin.isPrism ? "#14574e" : deckWin.tileBg
-                                        label: "mic"; big: deckWin.micMuted ? "mute" : (deckWin.micPct + "%"); sub: "input"
-                                        onClicked: { Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]); SoundEngine.play("tick"); } }
+                                        accentFill: deckWin.micMuted
+                                        label: "mic"; big: deckWin.micMuted ? "mute" : (deckWin.micPct + "%"); sub: "right-click settings"
+                                        onClicked: {
+                                            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
+                                            deckWin.micMuted = !deckWin.micMuted;
+                                            toggleRefreshTimer.restart();
+                                        }
+                                        onRightClicked: deckWin.launchBuiltin("control") }
                                 MTile { col: 5; row: 4; step: 5; tileColor: deckWin.isPrism ? "#14574e" : deckWin.tileBg
                                         label: "uptime"; big: deckWin.uptimeText; sub: "linux"
-                                        onClicked: deckWin.launchBuiltin("control") }
+                                        onClicked: deckWin.launchBuiltin("control")
+                                        onRightClicked: deckWin.launchBuiltin("control") }
 
                                 // Col 6-7
                                 MTile { col: 6; row: 0; colSpan: 2; step: 5; tileColor: deckWin.isPrism ? "#1e5c2c" : deckWin.tileBg

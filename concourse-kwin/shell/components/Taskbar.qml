@@ -1651,9 +1651,17 @@ Item {
                             MouseArea {
                                 id: tMa
                                 anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.toggleQuick(modelData.key)
+                                onClicked: (ev) => {
+                                    if (ev.button === Qt.RightButton) {
+                                        root.closeAll();
+                                        root.launchConcourse("control");
+                                    } else {
+                                        root.toggleQuick(modelData.key);
+                                    }
+                                }
                             }
                         }
                     }
