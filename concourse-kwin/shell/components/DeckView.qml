@@ -47,8 +47,10 @@ PanelWindow {
 
     readonly property bool isPrism: Theme.isPrism
     readonly property int animMs: Theme.reduceMotion ? 0 : 260
-    readonly property int gap: 6
-    readonly property color tileBg: isPrism ? "#1b2434" : (Theme.isDark ? "#181818" : Theme.bgElev)
+    readonly property int gap: isPrism ? 6 : 5
+    readonly property int denseUnit: Math.max(64, Math.min(116, Math.round(height * 0.105)))
+    readonly property int heroTitleSize: isPrism ? 64 : Math.max(72, Math.min(168, Math.round(height * 0.145)))
+    readonly property color tileBg: isPrism ? "#1b2434" : (Theme.isDark ? "#1b1b1b" : Theme.bgElev)
     readonly property color tileBorder: isPrism ? "#2effffff" : (Theme.isDark ? "#262626" : Theme.border)
     readonly property color dimFg: isPrism ? "#dde6f5" : (Theme.isDark ? "#888888" : "#666666")
 
@@ -785,9 +787,9 @@ PanelWindow {
                             text: deckWin.headerDisplayText
                             color: headerMa.containsMouse ? Theme.accentText : Theme.fg
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 64
+                            font.pixelSize: deckWin.heroTitleSize
                             font.weight: Font.ExtraLight
-                            font.letterSpacing: -2
+                            font.letterSpacing: deckWin.isPrism ? -2 : -Math.round(deckWin.heroTitleSize * 0.04)
                             transform: Translate { id: headerWordTx; x: -deckWin.parallaxX * 0.30; y: 0; Behavior on x { NumberAnimation { duration: Theme.reduceMotion ? 0 : 180; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.settleCurve } } }
                             Behavior on color { ColorAnimation { duration: 140 } }
                         }
