@@ -22,17 +22,44 @@ PanelWindow {
 
     property bool active: false
     property string reqId: ""
-    property string mode: "prompt"   // prompt | input | open | save | folder
+    property string mode: "prompt"   // prompt | input | create | open | save | folder
     property string title: ""
     property string body: ""
     property var buttons: []         // [{ id, label, primary }]
     property var exts: []            // [".png", ".jpg"] optional filter
 
-    // Input prompt state (rename, new item, wifi password)
+    // Optional "always open with" checkbox (for open_with prompts)
+    property bool showRemember: false
+    property bool rememberChecked: false
+
+    // Input / Create prompt state (rename, new item, wifi password)
     property string inputValue: ""
     property string inputPlaceholder: ""
     property bool inputSecret: false
     property string inputOkLabel: "ok"
+    property bool typeDropdownOpen: false
+    property bool typeManuallyPicked: false
+    property string selectedCreateType: "auto"  // auto | folder | file | note | script
+    readonly property var createTypeOptions: [
+        { id: "auto",   label: "auto detect" },
+        { id: "folder", label: "folder" },
+        { id: "file",   label: "file" },
+        { id: "note",   label: "markdown (.md)" },
+        { id: "script", label: "script (.sh)" }
+    ]
+
+    // File picker filter dropdown state
+    property int selectedFilterIdx: 0
+    property bool fileFilterOpen: false
+    readonly property var fileFilterOptions: [
+        { label: "all files",       exts: [] },
+        { label: "text (.txt)",     exts: [".txt"] },
+        { label: "markdown (.md)",  exts: [".md", ".markdown"] },
+        { label: "python (.py)",    exts: [".py"] },
+        { label: "script (.sh)",    exts: [".sh"] },
+        { label: "json (.json)",    exts: [".json"] },
+        { label: "images",          exts: [".png", ".jpg", ".jpeg", ".webp", ".gif"] }
+    ]
 
     // File picker state
     property string currentDir: ""
@@ -43,9 +70,35 @@ PanelWindow {
     property bool loadingDir: false
 
     readonly property bool isFileMode: mode === "open" || mode === "save" || mode === "folder"
-    readonly property bool isInputMode: mode === "input"
+    readonly property bool isInputMode: mode === "input" || mode === "create"
+    readonly property bool isCreateMode: mode === "create"
     readonly property bool darkOnAccent: (0.299 * Theme.accent.r + 0.587 * Theme.accent.g + 0.114 * Theme.accent.b) > 0.52
     readonly property string homeDir: Quickshell.env("HOME") || "/home"
+
+    function _inferCreateType(raw) {
+        const s = String(raw || "").trim();
+        if (!s) return "folder";
+        if (s.endsWith("/")) return "folder";
+        const base = s.split("/").pop();
+        if (base.indexOf(".") > 0 && /\.[a-zA-Z0-9]{1,10}$/.test(base)) {
+            if (base.toLowerCase().endsWith(".md")) return "note";
+            if (base.toLowerCase().endsWith(".sh")) return "script";
+            return "file";
+        }
+        return "folder";
+    }
+
+    function _effectiveCreateType() {
+        if (selectedCreateType !== "auto") return selectedCreateType;
+        return _inferCreateType(inputValue);
+    }
+
+    function _createTypeLabel() {
+        const eff = _effectiveCreateType();
+        if (selectedCreateType === "auto") return "auto → " + eff;
+        const hit = createTypeOptions.find(o => o.id === selectedCreateType);
+        return hit ? hit.label : eff;
+    }
 
     function _writeResponse(req, obj) {
         if (!req || req.length === 0) return;
@@ -77,9 +130,14 @@ PanelWindow {
         }
         reqId = String(id || "");
         mode = String(req.mode || "prompt");
-        title = String(req.title || (mode === "save" ? "save as" : (mode === "folder" ? "select folder" : (mode === "open" ? "open file" : ""))));
+        title = String(req.title || (mode === "save" ? "save as" : (mode === "folder" ? "select folder" : (mode === "open" ? "open file" : (mode === "create" ? "create item" : "")))));
         body = String(req.body || "");
         exts = Array.isArray(req.exts) ? req.exts.map(e => String(e).toLowerCase()) : [];
+        showRemember = Boolean(req.show_remember);
+        rememberChecked = false;
+        typeDropdownOpen = false;
+        fileFilterOpen = false;
+        selectedFilterIdx = 0;
 
         if (isFileMode) {
             const startRaw = String(req.start_path || homeDir);
@@ -98,9 +156,11 @@ PanelWindow {
             fileNameField.forceActiveFocus();
         } else if (isInputMode) {
             inputValue = String(req.initial_value || "");
-            inputPlaceholder = String(req.placeholder || "");
+            inputPlaceholder = String(req.placeholder || (isCreateMode ? "e.g. hello.txt or projects/" : ""));
             inputSecret = Boolean(req.secret);
-            inputOkLabel = String(req.ok_label || "ok");
+            inputOkLabel = String(req.ok_label || (isCreateMode ? "create" : "ok"));
+            selectedCreateType = String(req.default_type || "auto");
+            typeManuallyPicked = false;
             active = true;
             inputField.forceActiveFocus();
             inputField.selectAll();
@@ -114,11 +174,15 @@ PanelWindow {
         }
     }
 
-    function _finishOk(val) {
+    function _finishOk(val, extraType) {
         const id = reqId;
+        const rem = rememberChecked;
+        const ct = extraType ? String(extraType) : (isCreateMode ? _effectiveCreateType() : "");
         active = false;
         reqId = "";
-        _writeResponse(id, { status: "ok", value: String(val) });
+        typeDropdownOpen = false;
+        fileFilterOpen = false;
+        _writeResponse(id, { status: "ok", value: String(val), remember: rem, item_type: ct });
     }
 
     function _finishCancel() {
@@ -150,8 +214,15 @@ PanelWindow {
             _finishOk(currentDir || homeDir);
             return;
         }
-        const raw = String(fileNameInput || "").trim();
+        let raw = String(fileNameInput || "").trim();
         if (!raw) return;
+        // On Save, append chosen filter extension if user omitted one
+        if (mode === "save" && selectedFilterIdx > 0) {
+            const fExts = fileFilterOptions[selectedFilterIdx].exts || [];
+            if (fExts.length > 0 && raw.indexOf(".") === -1) {
+                raw += fExts[0];
+            }
+        }
         const target = raw.startsWith("/") ? raw : ((currentDir.replace(/\/+$/, "") || "") + "/" + raw);
         // Check if target matches a known directory entry in current listing
         for (let i = 0; i < entries.length; i++) {
@@ -292,7 +363,36 @@ PanelWindow {
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                 }
-                Item { Layout.preferredHeight: 10 }
+                // Optional "always open with" checkbox
+                Row {
+                    visible: win.showRemember
+                    spacing: 10
+                    Rectangle {
+                        width: 18; height: 18
+                        color: win.rememberChecked ? Theme.accent : "#0d0d0d"
+                        border.width: 1
+                        border.color: win.rememberChecked ? Theme.accent : "#555555"
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text {
+                            anchors.centerIn: parent
+                            visible: win.rememberChecked
+                            text: "✓"
+                            color: win.darkOnAccent ? "#000000" : "#ffffff"
+                            font.pixelSize: 12
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.rememberChecked = !win.rememberChecked }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "always open files of this type with this app"
+                        color: "#cfcfcf"
+                        font.family: Theme.fontUi
+                        font.pixelSize: 13
+                        font.weight: Font.Normal
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.rememberChecked = !win.rememberChecked }
+                    }
+                }
+                Item { Layout.preferredHeight: 6 }
                 RowLayout {
                     id: promptBtnRow
                     Layout.fillWidth: true
@@ -408,6 +508,81 @@ PanelWindow {
                     Layout.fillWidth: true
                     Layout.topMargin: 8
                     spacing: 8
+                    Rectangle {
+                        id: createTypeBtn
+                        visible: win.isCreateMode
+                        width: 152; height: 38
+                        color: ctMa.containsMouse ? "#383838" : "#222222"
+                        border.width: win.typeDropdownOpen ? 1 : 0
+                        border.color: Theme.accent
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 10
+                            anchors.right: parent.right; anchors.rightMargin: 22
+                            text: win._createTypeLabel()
+                            color: "#f2f2f2"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.right: parent.right; anchors.rightMargin: 8
+                            text: "▾"
+                            color: "#aaaaaa"
+                            font.pixelSize: 12
+                        }
+                        MouseArea {
+                            id: ctMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.typeDropdownOpen = !win.typeDropdownOpen
+                        }
+                        Rectangle {
+                            visible: win.typeDropdownOpen
+                            x: 0; y: -ctPop.implicitHeight - 4
+                            width: parent.width
+                            height: ctPop.implicitHeight + 8
+                            color: "#1c1c1c"
+                            border.width: 1
+                            border.color: Theme.accent
+                            z: 50
+                            Column {
+                                id: ctPop
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                spacing: 1
+                                Repeater {
+                                    model: win.createTypeOptions
+                                    delegate: Rectangle {
+                                        width: ctPop.width; height: 30
+                                        color: ctoMa.containsMouse ? Theme.accent : (win.selectedCreateType === modelData.id ? "#2a2a2a" : "transparent")
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left; anchors.leftMargin: 8
+                                            text: modelData.label
+                                            color: ctoMa.containsMouse ? (win.darkOnAccent ? "#000000" : "#ffffff") : "#e8e8e8"
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                        }
+                                        MouseArea {
+                                            id: ctoMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                win.selectedCreateType = modelData.id;
+                                                win.typeManuallyPicked = (modelData.id !== "auto");
+                                                win.typeDropdownOpen = false;
+                                                inputField.forceActiveFocus();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Item { Layout.fillWidth: true }
                     Rectangle {
                         width: 108; height: 38
@@ -574,30 +749,108 @@ PanelWindow {
                     }
                 }
 
-                // Dark Metro filename input (no bright white box!)
-                Rectangle {
+                // Dark Metro filename input + file type dropdown (no bright white box!)
+                RowLayout {
                     visible: win.mode !== "folder"
                     Layout.fillWidth: true
-                    height: 40
-                    color: "#0d0d0d"
-                    border.width: fileNameField.activeFocus ? 2 : 1
-                    border.color: fileNameField.activeFocus ? Theme.accent : "#3a3a3a"
-                    TextInput {
-                        id: fileNameField
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        verticalAlignment: TextInput.AlignVCenter
-                        color: "#f2f2f2"
-                        selectionColor: Theme.accent
-                        selectedTextColor: win.darkOnAccent ? "#000000" : "#ffffff"
-                        font.family: Theme.fontUi
-                        font.pixelSize: 14
-                        font.weight: Font.Normal
-                        text: win.fileNameInput
-                        onTextChanged: win.fileNameInput = text
-                        Keys.onEscapePressed: win._finishCancel()
-                        Keys.onReturnPressed: win._confirmFile()
+                    spacing: 8
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 40
+                        color: "#0d0d0d"
+                        border.width: fileNameField.activeFocus ? 2 : 1
+                        border.color: fileNameField.activeFocus ? Theme.accent : "#3a3a3a"
+                        TextInput {
+                            id: fileNameField
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: "#f2f2f2"
+                            selectionColor: Theme.accent
+                            selectedTextColor: win.darkOnAccent ? "#000000" : "#ffffff"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 14
+                            font.weight: Font.Normal
+                            text: win.fileNameInput
+                            onTextChanged: win.fileNameInput = text
+                            Keys.onEscapePressed: win._finishCancel()
+                            Keys.onReturnPressed: win._confirmFile()
+                        }
+                    }
+                    Rectangle {
+                        width: 156; height: 40
+                        color: ffMa.containsMouse ? "#383838" : "#222222"
+                        border.width: win.fileFilterOpen ? 1 : 1
+                        border.color: win.fileFilterOpen ? Theme.accent : "#3a3a3a"
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 10
+                            anchors.right: parent.right; anchors.rightMargin: 22
+                            text: (win.fileFilterOptions[win.selectedFilterIdx] || win.fileFilterOptions[0]).label
+                            color: "#f2f2f2"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.right: parent.right; anchors.rightMargin: 8
+                            text: "▾"
+                            color: "#aaaaaa"
+                            font.pixelSize: 12
+                        }
+                        MouseArea {
+                            id: ffMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.fileFilterOpen = !win.fileFilterOpen
+                        }
+                        Rectangle {
+                            visible: win.fileFilterOpen
+                            x: 0; y: -ffPop.implicitHeight - 4
+                            width: parent.width
+                            height: ffPop.implicitHeight + 8
+                            color: "#1c1c1c"
+                            border.width: 1
+                            border.color: Theme.accent
+                            z: 50
+                            Column {
+                                id: ffPop
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                spacing: 1
+                                Repeater {
+                                    model: win.fileFilterOptions
+                                    delegate: Rectangle {
+                                        width: ffPop.width; height: 30
+                                        color: ffoMa.containsMouse ? Theme.accent : (win.selectedFilterIdx === index ? "#2a2a2a" : "transparent")
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left; anchors.leftMargin: 8
+                                            text: modelData.label
+                                            color: ffoMa.containsMouse ? (win.darkOnAccent ? "#000000" : "#ffffff") : "#e8e8e8"
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                        }
+                                        MouseArea {
+                                            id: ffoMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                win.selectedFilterIdx = index;
+                                                win.fileFilterOpen = false;
+                                                win.exts = (modelData.exts || []).slice();
+                                                win._loadDir(win.currentDir);
+                                                fileNameField.forceActiveFocus();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -136,10 +136,9 @@ class MetroDialog(QDialog):
         self.accept()
 
 
-def _call_shell_dialog(payload: dict, timeout: float = 300.0) -> tuple[bool, str | None]:
+def _call_shell_dialog_full(payload: dict, timeout: float = 300.0) -> tuple[bool, str | None, dict]:
     """Invoke the native Quickshell ShellDialogHost over IPC.
-    Returns (handled_by_shell, chosen_value_or_None).
-    If handled_by_shell is False, caller falls back to local PyQt6 MetroDialog.
+    Returns (handled_by_shell, chosen_value_or_None, raw_reply_dict).
     """
     import json
     import os
@@ -164,9 +163,9 @@ def _call_shell_dialog(payload: dict, timeout: float = 300.0) -> tuple[bool, str
             timeout=4,
         )
         if res.returncode != 0:
-            return (False, None)
+            return (False, None, {})
     except Exception:
-        return (False, None)
+        return (False, None, {})
 
     deadline = time.monotonic() + timeout
     try:
@@ -175,20 +174,25 @@ def _call_shell_dialog(payload: dict, timeout: float = 300.0) -> tuple[bool, str
                 try:
                     data = json.loads(resp_path.read_text(encoding="utf-8"))
                 except Exception:
-                    return (False, None)
+                    return (False, None, {})
                 if data.get("status") == "ok":
-                    return (True, str(data.get("value") or ""))
+                    return (True, str(data.get("value") or ""), data)
                 if data.get("status") == "cancel":
-                    return (True, None)
-                return (False, None)
+                    return (True, None, data)
+                return (False, None, {})
             QApplication.processEvents()
             time.sleep(0.03)
-        return (True, None)
+        return (True, None, {})
     finally:
         try:
             resp_path.unlink(missing_ok=True)
         except Exception:
             pass
+
+
+def _call_shell_dialog(payload: dict, timeout: float = 300.0) -> tuple[bool, str | None]:
+    ok, val, _ = _call_shell_dialog_full(payload, timeout)
+    return (ok, val)
 
 
 def ask_confirm(parent: QWidget | None, title: str, body: str = "", accent: str = "#8cbf26") -> bool:
@@ -237,24 +241,61 @@ def ask_open_with(
     filename: str,
     apps: list[tuple[str, str]] | None = None,
     accent: str = "#8cbf26",
-) -> str | None:
+    show_remember: bool = False,
+):
     choices = apps or [("firefox", "firefox"), ("okular", "okular"), ("manifest", "manifest")]
-    ok, val = _call_shell_dialog({
+    ok, val, raw = _call_shell_dialog_full({
         "mode": "prompt",
         "title": "open with",
         "body": f"choose an app for {filename}",
+        "show_remember": show_remember,
         "buttons": (
             [{"id": k, "label": lbl, "primary": i == 0} for i, (k, lbl) in enumerate(choices)]
             + [{"id": "cancel", "label": "cancel", "primary": False}]
         ),
     })
     if ok:
-        return None if not val or val == "cancel" else val
+        picked = None if not val or val == "cancel" else val
+        if show_remember:
+            return (picked, bool(raw.get("remember", False)))
+        return picked
     btns = [(k, lbl, i == 0) for i, (k, lbl) in enumerate(choices)]
     btns.append(("cancel", "cancel", False))
     d = MetroDialog(parent, "open with", f"choose an app for {filename}", btns, accent)
     d.exec()
-    return None if not d.chosen or d.chosen == "cancel" else d.chosen
+    picked = None if not d.chosen or d.chosen == "cancel" else d.chosen
+    return (picked, False) if show_remember else picked
+
+
+def ask_create(
+    parent: QWidget | None,
+    title: str = "create item",
+    body: str = "enter a name — extensions like hello.txt auto-select file",
+    accent: str = "#8cbf26",
+) -> tuple[str | None, str]:
+    """Smart create dialog (Enter submits, dropdown picks auto/folder/file/note/script)."""
+    ok, val, raw = _call_shell_dialog_full({
+        "mode": "create",
+        "title": title,
+        "body": body,
+        "placeholder": "e.g. hello.txt or projects/",
+        "ok_label": "create",
+    })
+    if ok:
+        if not val or not val.strip():
+            return (None, "folder")
+        item_type = str(raw.get("item_type") or "file")
+        return (val.strip(), item_type)
+    name = ask_input(parent, title, body, placeholder="e.g. hello.txt or projects/", ok_label="create", accent=accent)
+    if not name or not name.strip():
+        return (None, "folder")
+    s = name.strip()
+    if s.endswith("/"):
+        return (s, "folder")
+    base = s.split("/")[-1]
+    if "." in base and not base.startswith("."):
+        return (s, "note" if base.lower().endswith(".md") else ("script" if base.lower().endswith(".sh") else "file"))
+    return (s, "folder")
 
 
 class MetroFileDialog(QDialog):

@@ -135,9 +135,57 @@ class ManifestWindow(QMainWindow):
         theme.changed.connect(self.apply_theme)
         self.load_file(self.current_file)
 
+    _INCOMPAT_EXTS = {
+        ".zip", ".tar", ".gz", ".bz2", ".xz", ".7z", ".rar", ".zst",
+        ".fcstd", ".kicad_pcb", ".kicad_sch", ".kicad_pro", ".step", ".stl", ".blend",
+        ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg",
+        ".mp4", ".mkv", ".webm", ".mov", ".avi", ".mp3", ".flac", ".wav", ".ogg",
+        ".iso", ".bin", ".appimage", ".exe", ".so", ".o", ".pyc", ".db", ".sqlite",
+    }
+
+    def _is_incompatible_file(self, p: Path) -> bool:
+        if p.suffix.lower() in self._INCOMPAT_EXTS:
+            return True
+        try:
+            with p.open("rb") as fh:
+                chunk = fh.read(2048)
+            return b"\x00" in chunk
+        except OSError:
+            return False
+
     def load_file(self, path: str) -> None:
-        self.current_file = path
+        # Smart URL routing: web/app links should never open in a text editor
+        low = str(path or "").strip().lower()
+        if low.startswith(("http://", "https://", "mailto:", "steam://")):
+            import subprocess
+            subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return
+
         p = Path(path)
+        if p.exists() and p.is_file() and self._is_incompatible_file(p):
+            import mimetypes, shutil, subprocess
+            from concourse_ui.dialog import ask_open_with
+            mime, _ = mimetypes.guess_type(str(p))
+            choices = [("xdg", "default system app"), ("index", "show in index")]
+            if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}:
+                choices.insert(0, ("lens", "lens (photos)"))
+            elif p.suffix.lower() in {".mp4", ".mkv", ".webm", ".mov", ".mp3", ".flac", ".wav"}:
+                choices.insert(0, ("pulse", "pulse (media)"))
+            picked, remember = ask_open_with(self, p.name, choices, theme.accent, show_remember=True)
+            if picked == "xdg":
+                subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            elif picked == "index":
+                subprocess.Popen(["xdg-open", str(p.parent)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            elif picked in ("lens", "pulse"):
+                launcher = Path(__file__).resolve().parents[2] / "concourse-kwin" / "bin" / "concourse-app"
+                if launcher.is_file():
+                    subprocess.Popen([str(launcher), picked, str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                if remember and mime and shutil.which("xdg-mime"):
+                    subprocess.Popen(["xdg-mime", "default", f"concourse-{picked}.desktop", mime], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.status_lbl.setText(f"routed {p.name}")
+            return
+
+        self.current_file = path
         if p.exists() and p.is_file():
             try:
                 self.editor.blockSignals(True)

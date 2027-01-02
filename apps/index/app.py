@@ -1412,11 +1412,22 @@ class IndexWindow(QMainWindow):
         if pool:
             from concourse_ui.dialog import ask_open_with
             choices = [(str(i), str(a.get("name", "app")).lower()) for i, a in enumerate(pool)]
-            picked = ask_open_with(self, path.name, choices, theme.accent)
+            picked, remember = ask_open_with(self, path.name, choices, theme.accent, show_remember=True)
             if picked is not None and picked.isdigit():
                 idx = int(picked)
                 if 0 <= idx < len(pool):
-                    launch_desktop_app(pool[idx], path)
+                    app_entry = pool[idx]
+                    if remember and mime:
+                        desk_id = str(app_entry.get("id") or "")
+                        if desk_id and not desk_id.endswith(".desktop"):
+                            desk_id += ".desktop"
+                        if desk_id and shutil.which("xdg-mime"):
+                            subprocess.Popen(
+                                ["xdg-mime", "default", desk_id, mime],
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                            )
+                    launch_desktop_app(app_entry, path)
             return
         dlg = OpenWithDialog(path, mime, self)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_app:
@@ -1720,27 +1731,30 @@ class IndexWindow(QMainWindow):
         )
 
     def open_new_dialog(self) -> None:
-        sound.play("tick")
-        dlg = NewItemDialog(self)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
-            raw = dlg.name_inp.text().strip()
-            if not raw:
-                return
-            if dlg.selected_type == "note" and "." not in raw:
-                raw += ".md"
-            elif dlg.selected_type == "script" and "." not in raw:
-                raw += ".sh"
-            target = self.current_path / raw
-            if dlg.selected_type == "folder":
+        from concourse_ui.dialog import ask_create
+        raw, item_type = ask_create(self, "new item", "e.g. hello.txt (auto file) or projects/ (folder)", theme.accent)
+        if not raw:
+            return
+        raw = raw.rstrip("/") if item_type == "folder" else raw
+        if item_type == "note" and "." not in raw:
+            raw += ".md"
+        elif item_type == "script" and "." not in raw:
+            raw += ".sh"
+        target = self.current_path / raw
+        try:
+            if item_type == "folder":
                 target.mkdir(parents=True, exist_ok=True)
-            elif dlg.selected_type == "script":
+            elif item_type == "script":
+                target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
                 target.chmod(0o755)
             else:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 target.touch()
-            sound.play("snap")
             self.load_dir(self.current_path, push_history=False)
             self._select(target)
+        except OSError as exc:
+            self.ins_meta.setText(f"create failed: {exc}")
 
     def _save_ui_state(self) -> None:
         self._save_active_tab()

@@ -1267,6 +1267,7 @@ class TunnelWindow(Gtk.Window):
         shell_dir = os.environ.get("CONCOURSE_SHELL")
         if not shell_dir:
             cand = METRO_ROOT / "concourse-niri" / "shell"
+            cand = METRO_ROOT / "concourse-kwin" / "shell"
             shell_dir = str(cand if cand.is_dir() else METRO_ROOT / "shell")
         if shutil.which("quickshell"):
             subprocess.Popen(
@@ -1278,20 +1279,73 @@ class TunnelWindow(Gtk.Window):
                 close_fds=True,
             )
 
-    def _on_term_button_press(self, _term, event, _entry) -> bool:
+    def _detect_context_target(self, term, event) -> tuple[str, str]:
+        """Return ('url' | 'file' | 'dir' | '', target_string) for right-click smart context."""
+        import re
+        raw = ""
+        try:
+            if term.get_has_selection():
+                term.copy_primary()
+                cb = Gtk.Clipboard.get(Gdk.SELECTION_PRIMARY)
+                raw = (cb.wait_for_text() or "").strip()
+        except Exception:
+            raw = ""
+        if not raw:
+            try:
+                hit, _tag = term.hyperlink_check_event(event), None
+                if hit:
+                    raw = str(hit).strip()
+            except Exception:
+                pass
+        if raw:
+            # Trim surrounding quotes/punctuation
+            cand = raw.strip("<>()[]{}\"'`,;")
+            if re.match(r"^(https?|mailto|steam)://", cand, re.IGNORECASE):
+                return ("url", cand)
+            expanded = os.path.expanduser(cand)
+            if not os.path.isabs(expanded):
+                rel = os.path.join(self._current_cwd(), expanded)
+                if os.path.exists(rel):
+                    expanded = rel
+            if os.path.isdir(expanded):
+                return ("dir", expanded)
+            if os.path.isfile(expanded):
+                return ("file", expanded)
+        return ("", "")
+
+    def _on_term_button_press(self, term, event, _entry) -> bool:
         if event.button == 3:
             menu = Gtk.Menu()
-            items = [
+            kind, target = self._detect_context_target(term, event)
+            items = []
+            if kind == "url":
+                items.extend([
+                    ("open link in browser", lambda u=target: subprocess.Popen(["xdg-open", u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
+                    ("copy link", lambda u=target: Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(u, -1)),
+                    None,
+                ])
+            elif kind == "file":
+                items.extend([
+                    ("open file", lambda f=target: subprocess.Popen(["xdg-open", f], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
+                    ("show folder in index", lambda f=target: subprocess.Popen(["xdg-open", os.path.dirname(f)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
+                    None,
+                ])
+            elif kind == "dir":
+                items.extend([
+                    ("open folder in index", lambda d=target: subprocess.Popen(["xdg-open", d], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)),
+                    None,
+                ])
+            items.extend([
                 ("copy", self.copy_selection),
                 ("paste", self.paste_clipboard),
                 ("select all", self.select_all),
                 None,
                 ("new tab", lambda: self.add_tab(self._current_cwd())),
                 ("clear screen", self.clear_active),
-                ("open in index", self.open_in_index),
+                ("open cwd in index", self.open_in_index),
                 None,
                 ("options drawer", self.toggle_drawer),
-            ]
+            ])
             for it in items:
                 if it is None:
                     menu.append(Gtk.SeparatorMenuItem())
