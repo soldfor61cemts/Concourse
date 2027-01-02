@@ -2,7 +2,7 @@
  * Concourse Metro KWin 6 Window Decoration (Aurorae v2 / KDecoration3 QML)
  *
  * True compositor-owned Server-Side Decoration matching Concourse AppHeader:
- *   - 58px height, #101714 elevated surface with subtle glass sheen
+ *   - 58px height, flat #161616 elevated surface (zero glass sheen / zero gradients)
  *   - 0px sharp corners, 1px hairline border (emerald accent when active)
  *   - Lowercase Open Sans Light 28px window title (native KWin caption)
  *   - Native Wayland ApplicationMenu button (org_kde_kwin_appmenu) right beside title
@@ -41,15 +41,6 @@ Decoration {
             anchors.right: parent.right
             height: root.headerH
             color: root.bgElev
-
-            // Glass sheen matching Concourse PyQt6/GTK AppHeader
-            Rectangle {
-                anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: root.isActive ? "#16ffffff" : "#08ffffff" }
-                    GradientStop { position: 1.0; color: "#00000000" }
-                }
-            }
 
             // Crisp bottom hairline divider
             Rectangle {
