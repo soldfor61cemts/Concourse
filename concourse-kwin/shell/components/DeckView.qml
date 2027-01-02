@@ -955,7 +955,7 @@ PanelWindow {
                 z: 10
                 transform: Translate { id: contentTx; y: 0 }
 
-                // Reliable viewport-wide wheel + touchpad scroll handler -> horizontal panorama scroll
+                // Reliable viewport-wide wheel + touchpad scroll & pinch gesture handlers
                 WheelHandler {
                     target: null
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -965,7 +965,8 @@ PanelWindow {
                         const ady = event.angleDelta.y;
                         const adx = event.angleDelta.x;
                         let d = 0;
-                        if (Math.abs(pdx) > 0 || Math.abs(pdy) > 0) {
+                        const isTouchpad = (Math.abs(pdx) > 0 || Math.abs(pdy) > 0);
+                        if (isTouchpad) {
                             d = Math.abs(pdx) > Math.abs(pdy) ? pdx : pdy;
                         } else {
                             d = Math.abs(adx) > Math.abs(ady) ? adx : ady;
@@ -990,10 +991,26 @@ PanelWindow {
                         } else {
                             deckWin._pushRight = 0;
                             deckWin._pushLeft = 0;
-                            const mult = (Math.abs(pdx) > 0 || Math.abs(pdy) > 0) ? 1.15 : 1.35;
+                            const mult = isTouchpad ? 2.1 : 2.6;
                             panFlick.contentX = Math.max(0, Math.min(maxX, panFlick.contentX - d * mult));
                         }
                         event.accepted = true;
+                    }
+                }
+
+                PinchHandler {
+                    target: null
+                    property bool _fired: false
+                    onActiveChanged: { if (!active) _fired = false; }
+                    onActiveScaleChanged: {
+                        if (_fired || !active) return;
+                        if (activeScale < 0.78) {
+                            _fired = true;
+                            deckWin.goDesktop();
+                        } else if (activeScale > 1.25) {
+                            _fired = true;
+                            deckWin.openSearch();
+                        }
                     }
                 }
 
@@ -1003,8 +1020,14 @@ PanelWindow {
                     contentWidth: stripRow.width + 180
                     contentHeight: height
                     flickableDirection: Flickable.HorizontalFlick
+                    flickDeceleration: 1800
+                    maximumFlickVelocity: 4500
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+                    Behavior on contentX {
+                        enabled: !panFlick.dragging && !panFlick.flicking && !Theme.reduceMotion
+                        NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
+                    }
 
                     Row {
                         id: stripRow
