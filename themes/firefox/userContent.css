@@ -1,0 +1,103 @@
+/* =========================================================
+   Concourse Metro — Firefox userContent.css
+   Drop into <profile>/chrome/userContent.css
+   Styles about:newtab and about:home into flat Metro tiles
+   (Fixed: forces dark background over wallpaper & uses Concourse accent)
+   ========================================================= */
+
+@-moz-document url("about:newtab"), url("about:home") {
+  :root {
+    --concourse-accent: #8cbf26;
+    --newtab-background-color: #0a0a0a !important;
+    --newtab-background-color-secondary: #1b1b1b !important;
+    --newtab-text-primary-color: #f2f2f2 !important;
+    --newtab-text-secondary-color: #9a9a9a !important;
+    --newtab-primary-action-background: var(--concourse-accent) !important;
+    --newtab-border-color: #2c2c2c !important;
+    --newtab-wallpaper-color: #0a0a0a !important;
+  }
+
+  html,
+  body,
+  .outer-wrapper,
+  .body-wrapper {
+    background-color: #0a0a0a !important;
+    background-image: none !important;
+    font-family: "Open Sans", "Segoe UI", system-ui, sans-serif !important;
+  }
+
+  /* Hide wallpaper attribution & floating corner pill glow */
+  .wallpaper-attribution,
+  .personalize-button .icon {
+    opacity: 0.45 !important;
+  }
+
+  /* Kill all rounding across New Tab */
+  .search-wrapper .search-handoff-button,
+  .search-wrapper input,
+  .top-site-outer .tile,
+  .top-site-outer .top-site-inner,
+  .top-site-outer .icon-wrapper,
+  .top-site-outer .rich-icon,
+  .card-outer,
+  .context-menu,
+  .personalize-button,
+  button {
+    border-radius: 0px !important;
+    box-shadow: none !important;
+  }
+
+  /* Boxed flat search bar on New Tab */
+  .search-wrapper .search-handoff-button,
+  .search-wrapper input {
+    background-color: #161616 !important;
+    border: 1px solid #333333 !important;
+    color: #f2f2f2 !important;
+  }
+
+  .search-wrapper .search-handoff-button:hover,
+  .search-wrapper input:focus {
+    border-color: var(--concourse-accent) !important;
+  }
+
+  /* Flat Metro Shortcut Tiles */
+  .top-site-outer {
+    margin: 0 !important;
+    padding: 4px !important;
+  }
+
+  .top-site-outer .tile {
+    width: 108px !important;
+    height: 108px !important;
+    background-color: #1e1e1e !important;
+    border: 1px solid #2e2e2e !important;
+    transition: border-color 0.12s ease, transform 0.14s cubic-bezier(0.1, 0.9, 0.2, 1) !important;
+  }
+
+  .top-site-outer:hover .tile {
+    border: 2px solid var(--concourse-accent) !important;
+    transform: scale(1.04) !important;
+  }
+
+  .top-site-outer .icon-wrapper {
+    background-color: transparent !important;
+  }
+
+  .top-site-outer .title {
+    color: #d8d8d8 !important;
+    text-transform: lowercase !important;
+    font-size: 12px !important;
+    font-weight: 400 !important;
+    padding-top: 6px !important;
+  }
+
+  .personalize-button {
+    background-color: #1e1e1e !important;
+    border: 1px solid #333333 !important;
+    color: #f2f2f2 !important;
+  }
+
+  .personalize-button:hover {
+    border-color: var(--concourse-accent) !important;
+  }
+}

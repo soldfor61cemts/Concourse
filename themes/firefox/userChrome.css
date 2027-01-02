@@ -1,13 +1,149 @@
-/* Concourse Metro styling for Firefox Picture-in-Picture & clean chrome.
- * Copy to <firefox-profile>/chrome/userChrome.css and enable
- * toolkit.legacyUserProfileCustomizations.stylesheets = true in about:config.
- * Note: Video content & PiP hover controls live in Firefox's privileged chrome window;
- * KWin handles no-titlebar + keep-above + corner snapping via kwinrulesrc.
- */
+/* =========================================================
+   Concourse Metro — Firefox userChrome.css
+   Flat black chrome, square 0px tabs, dark menus,
+   restyled download ("Opening file") prompt & PiP controls.
+   ========================================================= */
+
 :root {
   --concourse-accent: #8cbf26;
+  --concourse-bg: #0c0c0c;
+  --concourse-elev: #161616;
+  --concourse-border: #333333;
+  --concourse-fg: #f2f2f2;
+  --concourse-dim: #9a9a9a;
+  --toolbar-bgcolor: #111111 !important;
+  --lwt-accent-color: #0c0c0c !important;
+  --arrowpanel-background: #161616 !important;
+  --arrowpanel-color: #f2f2f2 !important;
+  --arrowpanel-border-color: #333333 !important;
+  --panel-border-radius: 0px !important;
+  --border-radius-small: 0px !important;
+  --border-radius-medium: 0px !important;
+  --tab-border-radius: 0px !important;
+  --toolbarbutton-border-radius: 0px !important;
 }
 
+/* Flat square tabs & toolbar */
+#navigator-toolbox,
+#TabsToolbar,
+#nav-bar,
+#PersonalToolbar {
+  background: var(--concourse-bg) !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.tab-background {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin-block: 0 !important;
+}
+
+.tab-background[selected="true"] {
+  background: var(--concourse-elev) !important;
+  border-top: 2px solid var(--concourse-accent) !important;
+}
+
+#urlbar-background,
+#urlbar[open] > #urlbar-background,
+#searchbar,
+.urlbar-input-container {
+  border-radius: 0 !important;
+  background: var(--concourse-elev) !important;
+  border: 1px solid var(--concourse-border) !important;
+  box-shadow: none !important;
+}
+
+#urlbar[focused="true"] > #urlbar-background {
+  border-color: var(--concourse-accent) !important;
+}
+
+/* Flat menus & popups */
+menupopup,
+panel,
+.panel-subview-body {
+  --panel-border-radius: 0px !important;
+  border-radius: 0 !important;
+}
+
+menupopup {
+  background: var(--concourse-elev) !important;
+  color: var(--concourse-fg) !important;
+  border: 1px solid var(--concourse-border) !important;
+}
+
+menuitem:hover,
+menu:hover,
+menuitem[_moz-menuactive="true"] {
+  background: var(--concourse-accent) !important;
+  color: #000000 !important;
+}
+
+/* Restyle Firefox's internal download ("Opening <file>") prompt */
+@-moz-document url("chrome://mozapps/content/downloads/unknownContentType.xhtml") {
+  window,
+  dialog,
+  #unknownContentType,
+  #container {
+    background: var(--concourse-elev) !important;
+    color: var(--concourse-fg) !important;
+    font-family: "Open Sans", system-ui, sans-serif !important;
+    border-radius: 0 !important;
+  }
+
+  #container {
+    padding: 18px 22px !important;
+  }
+
+  #location,
+  #type,
+  #source {
+    color: var(--concourse-fg) !important;
+  }
+
+  menulist,
+  menulist::part(label-box),
+  button {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  menulist {
+    background: #0d0d0d !important;
+    color: var(--concourse-fg) !important;
+    border: 1px solid #3a3a3a !important;
+    padding: 4px 8px !important;
+  }
+
+  radio[selected="true"] .radio-check {
+    background-color: var(--concourse-accent) !important;
+    border-color: var(--concourse-accent) !important;
+  }
+
+  button {
+    background: #2a2a2a !important;
+    color: #ffffff !important;
+    border: none !important;
+    padding: 8px 22px !important;
+    min-width: 96px !important;
+  }
+
+  button:hover {
+    background: #3a3a3a !important;
+  }
+
+  button[dlgtype="accept"] {
+    background: var(--concourse-accent) !important;
+    color: #000000 !important;
+    font-weight: 500 !important;
+  }
+
+  button[dlgtype="accept"]:hover {
+    filter: brightness(1.08) !important;
+  }
+}
+
+/* Picture-in-Picture controls */
 #controls {
   border-radius: 0 !important;
   background: rgba(17, 17, 17, 0.92) !important;

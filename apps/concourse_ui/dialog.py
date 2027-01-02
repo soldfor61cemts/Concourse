@@ -3,7 +3,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QPushButton, QVBoxLayout, QWidget,
+    QListWidgetItem, QPushButton, QSizeGrip, QVBoxLayout, QWidget,
 )
 
 
@@ -222,8 +222,13 @@ class MetroFileDialog(QDialog):
             QListWidget::item:hover {{ background: #222222; }}
             QListWidget::item:selected {{ background: {accent}; color: {fg_on_acc}; }}
             QLineEdit {{
-                background: #ffffff; color: #000000; border: none;
+                background: #0d0d0d; color: #f2f2f2; border: 1px solid #3a3a3a;
                 padding: 10px 12px; font-family: "Open Sans"; font-size: 14px;
+                selection-background-color: {accent}; selection-color: {fg_on_acc};
+            }}
+            QLineEdit:focus {{
+                border: 1px solid {accent};
+                background: #101010;
             }}
             QPushButton#actBtn {{
                 background: #2a2a2a; color: #ffffff; border: none;
@@ -312,11 +317,34 @@ class MetroFileDialog(QDialog):
 
         btn_row.addWidget(ok_btn)
         btn_row.addWidget(cancel_btn)
+        grip = QSizeGrip(self)
+        grip.setFixedSize(16, 16)
+        btn_row.addWidget(grip, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
         root.addLayout(btn_row)
 
-        self.setFixedSize(920, 560)
+        self._drag_offset = None
+        self.setMinimumSize(640, 420)
+        self.resize(920, 560)
         self._center(parent)
         self._reload()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and event.position().y() <= 84:
+            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._drag_offset = None
+        super().mouseReleaseEvent(event)
 
     def _center(self, parent: QWidget | None) -> None:
         if parent is not None and parent.isVisible():
