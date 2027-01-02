@@ -144,17 +144,37 @@ menuitem[_moz-menuactive="true"] {
   }
 }
 
-/* Picture-in-Picture controls */
-#controls {
-  border-radius: 0 !important;
-  background: rgba(17, 17, 17, 0.92) !important;
-}
+/* Picture-in-Picture (scoped strictly to player.xhtml so #controls never covers video!) */
+@-moz-document url("chrome://global/content/pictureinpicture/player.xhtml") {
+  html,
+  body,
+  .player-holder,
+  #controls {
+    background: transparent !important;
+  }
 
-#controls button {
-  border-radius: 0 !important;
-}
+  #controls-bottom {
+    background: rgba(12, 12, 12, 0.88) !important;
+    border-radius: 0 !important;
+    border-top: 2px solid var(--concourse-accent) !important;
+  }
 
-#controls button:hover {
-  background: var(--concourse-accent) !important;
-  color: var(--concourse-accent-fg) !important;
+  #controls button,
+  #close,
+  #unpip,
+  #playpause,
+  #audio {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  #controls button:hover,
+  #close:hover,
+  #unpip:hover,
+  #playpause:hover,
+  #audio:hover {
+    background-color: var(--concourse-accent) !important;
+    fill: var(--concourse-accent-fg) !important;
+    color: var(--concourse-accent-fg) !important;
+  }
 }

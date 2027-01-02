@@ -189,6 +189,32 @@ if (typeof registerShortcut === "function") {
     registerShortcut("ConcoursePlane3", "Concourse: Plane 03", "Meta+3", function() { switchPlane(3); });
 }
 
+// Auto-fade Picture-in-Picture windows when the cursor reaches them so PiP never blocks UI underneath
+function isPipWindow(w) {
+    if (!w) return false;
+    var t = (w.caption || "").toLowerCase();
+    return t.indexOf("picture-in-picture") !== -1 || t.indexOf("picture in picture") !== -1;
+}
+
+if (typeof workspace.cursorPosChanged !== "undefined") {
+    workspace.cursorPosChanged.connect(function() {
+        var pos = workspace.cursorPos;
+        var wins = workspace.windowList ? workspace.windowList() : [];
+        for (var i = 0; i < wins.length; i++) {
+            var w = wins[i];
+            if (!isPipWindow(w)) continue;
+            var g = w.frameGeometry;
+            var pad = 16;
+            var inside = (pos.x >= g.x - pad && pos.x <= g.x + g.width + pad &&
+                          pos.y >= g.y - pad && pos.y <= g.y + g.height + pad);
+            var target = (inside && !w.move && !w.resize) ? 0.30 : 1.0;
+            if (Math.abs((w.opacity || 1.0) - target) > 0.01) {
+                w.opacity = target;
+            }
+        }
+    });
+}
+
 // Attach already-open windows on script load
 var existing = workspace.windowList ? workspace.windowList() : [];
 for (var j = 0; j < existing.length; j++) {
