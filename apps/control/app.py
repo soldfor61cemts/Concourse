@@ -1000,6 +1000,36 @@ class ControlWindow(QMainWindow):
             grid.addWidget(b, i // 3, i % 3)
         l.addLayout(grid)
         l.addWidget(status)
+
+        l.addSpacing(12)
+        l.addWidget(self._cap("DIALOG & PROMPT PREVIEWS"))
+        pgrid = QGridLayout()
+        pgrid.setSpacing(8)
+
+        def _test_save():
+            from concourse_ui.dialog import ask_save_changes
+            res = ask_save_changes(self, "notes.txt", theme.accent)
+            status.setText(f"save changes result: {res}")
+
+        def _test_open_with():
+            from concourse_ui.dialog import ask_open_with
+            res = ask_open_with(self, "report.pdf", [("firefox", "firefox"), ("okular", "okular"), ("manifest", "manifest")], theme.accent)
+            status.setText(f"open with result: {res or 'cancelled'}")
+
+        def _test_confirm():
+            from concourse_ui.dialog import ask_confirm
+            res = ask_confirm(self, "log out?", "any unsaved work will be closed.", theme.accent)
+            status.setText(f"confirm result: {res}")
+
+        for i, (lbl, fn) in enumerate([
+            ("test: save changes", _test_save),
+            ("test: open with", _test_open_with),
+            ("test: confirm", _test_confirm),
+        ]):
+            pb = MetroButton(lbl)
+            pb.clicked.connect(lambda _=False, f=fn: f())
+            pgrid.addWidget(pb, 0, i)
+        l.addLayout(pgrid)
         l.addStretch(1)
         return w
 
