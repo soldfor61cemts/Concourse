@@ -41,7 +41,16 @@ command -v busctl >/dev/null 2>&1 && busctl --user call org.kde.kded6 /kded org.
 
 # Restore normal user XDG_CONFIG_HOME so Firefox, Steam, tunnel, index, agy use ~/.config as usual!
 export XDG_CONFIG_HOME="$USER_CFG_HOME"
-dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_CONFIG_HOME QT_QPA_PLATFORMTHEME >/dev/null 2>&1 || true
+# Clear any leftover Concourse-only theme vars from a previous crashed session first
+systemctl --user unset-environment QT_STYLE_OVERRIDE GTK_THEME QT_QUICK_CONTROLS_STYLE QT_QUICK_CONTROLS_UNIVERSAL_THEME >/dev/null 2>&1 || true
+# Session-only Kvantum Qt style (applied only when Kvantum is installed; never touches ~/.config/kdeglobals)
+if [ -f /usr/lib64/qt6/plugins/styles/libkvantum.so ] || [ -f /usr/lib/qt6/plugins/styles/libkvantum.so ]; then
+  export QT_STYLE_OVERRIDE="kvantum"
+  dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_CONFIG_HOME QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE >/dev/null 2>&1 || true
+else
+  unset QT_STYLE_OVERRIDE
+  dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_CONFIG_HOME QT_QPA_PLATFORMTHEME >/dev/null 2>&1 || true
+fi
 command -v kwalletd6 >/dev/null 2>&1 && (kwalletd6 >/dev/null 2>&1 &)
 
 # Event-driven Concourse <-> KWin DBus bridge
@@ -74,7 +83,7 @@ env QT_QPA_PLATFORM=wayland XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Concour
   /usr/libexec/xdg-desktop-portal >/tmp/concourse-portal.log 2>&1 &
 PORTAL_PID=\$!
 
-trap 'kill "\$BRIDGE_PID" "\$TAP_PID" "\$CLIP_PID" "\$PORTAL_PID" "\$FILE_PORTAL_PID" "\$PORTAL_KDE_PID" 2>/dev/null || true; rm -f "$SESSION_INIT" "\$LOGOUT_FLAG"' EXIT
+trap 'systemctl --user unset-environment QT_STYLE_OVERRIDE GTK_THEME QT_QUICK_CONTROLS_STYLE QT_QUICK_CONTROLS_UNIVERSAL_THEME >/dev/null 2>&1 || true; kill "\$BRIDGE_PID" "\$TAP_PID" "\$CLIP_PID" "\$PORTAL_PID" "\$FILE_PORTAL_PID" "\$PORTAL_KDE_PID" 2>/dev/null || true; rm -f "$SESSION_INIT" "\$LOGOUT_FLAG"' EXIT
 
 # Supervisor loop: reloading/restarting quickshell restarts cleanly instead of ending the session!
 while [ ! -f "\$LOGOUT_FLAG" ]; do
