@@ -403,8 +403,9 @@ class TunnelTheme:
             margin: 4px 12px;
         }}
         #aboutCard {{
-            background-color: {self.bg_elev};
-            border: 2px solid {self.accent};
+            background-color: #161616;
+            border: 1px solid #333333;
+            padding: 24px 28px;
         }}
         #aboutKicker {{
             color: {self.accent};
