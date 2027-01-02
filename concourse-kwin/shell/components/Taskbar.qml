@@ -2087,7 +2087,7 @@ Item {
         id: toastWin
         visible: root.activeToasts.length > 0
         anchors { top: true; right: true }
-        margins.top: 16
+        margins.top: 64
         margins.right: 0
         implicitWidth: 340
         implicitHeight: Math.max(80, toastCol.implicitHeight + 12)
